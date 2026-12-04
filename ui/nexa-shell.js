@@ -48,13 +48,15 @@
   }
   function navigate(page,afterCommit){
     page=NexaCore.route(page);
-    if(page===active){if(typeof afterCommit==='function')requestAnimationFrame(afterCommit);return;}
+    if(page===active){if(page==='todo'&&typeof afterCommit!=='function')clearTodoSearch();if(typeof afterCommit==='function')requestAnimationFrame(afterCommit);return;}
     if(navigating){pendingNavigation={page,afterCommit};return;}
     const from=active;
+    window.NexaMotion?.cancelTodoDrag?.();
     navigating=true;
     let committed=false;
     const commit=()=>{
       if(committed)return;committed=true;
+      if(from==='todo')clearTodoSearch();
       if(page==='todo'||page==='notes')applyMode(page);
       else if(currentMode!=='todo')applyMode('todo');
       pageState(page);

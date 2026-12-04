@@ -10,7 +10,8 @@ test('route cleanup uses existing Daily reset API and never forces body layout',
 });
 test('cached surfaces invalidate through all three persistence owners and midnight',()=>{
  const html=read('todo.html'),shell=read('nexa-shell.js');
- for(const [fn,key] of [['saveTodos','todo'],['persistNoteSchemaV2','notes'],['persistDailyTasksWithoutRender','daily']])a.match(html,new RegExp('function '+fn+'\\(\\) \\{\\s*nexaSurfaceState\\(\\)\\.'+key+' = true'));
+ a.match(html,/function saveTodos\(\) \{\s*localStorage\.setItem\(STORAGE_KEY, JSON\.stringify\(todos\)\);\s*refreshTodoConsumers\(\);/);
+ for(const [fn,key] of [['refreshTodoConsumers','todo'],['persistNoteSchemaV2','notes'],['persistDailyTasksWithoutRender','daily']])a.match(html,new RegExp('function '+fn+'\\(\\) \\{\\s*nexaSurfaceState\\(\\)\\.'+key+' = true'));
  for(const key of ['todo','notes','daily'])a.ok(html.includes('nexaSurfaceState().'+key+' = false'));
  a.ok(shell.includes('nexaSurfaceState().day!==dailyDateKey()'));
  a.ok(html.includes("if (mode === 'notes' && !window.NexaShell) loadNotes()"));

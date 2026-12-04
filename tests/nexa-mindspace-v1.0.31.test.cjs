@@ -18,7 +18,7 @@ test('1.0.31 star nodes breathe softly, selected star brightens, and reduced mot
   a.match(css,/@keyframes mindspaceHaloBreath/);
   a.match(css,/@keyframes mindspaceSelectedStar/);
   a.match(css,/\.mindspace-node\.is-selected \.mindspace-node-mark\{animation:mindspaceSelectedStar/);
-  a.match(css,/@media\(prefers-reduced-motion:reduce\)[\s\S]*\.mindspace-node-mark,\.mindspace-node-halo\{animation:none!important/);
+  a.match(css,/@media\(prefers-reduced-motion:reduce\)[\s\S]*\.mindspace-node-mark,\.mindspace-node-halo[^{}]*\{animation:none!important/);
 });
 
 test('1.0.31 focus synchronizes live DOM state and never leaves a second node title behind the detail card',()=>{

@@ -1,11 +1,11 @@
 (function(root,factory){
-  const api=factory();
+  const api=factory(typeof module==='object'&&module.exports?require('./nexa-todo.js'):root.NexaTodo);
   if(typeof module==='object' && module.exports) module.exports=api;
   else root.NexaCore=api;
-})(typeof window==='undefined'?globalThis:window,function(){
-  const routes=['home','todo','notes','daily','space'];
+})(typeof window==='undefined'?globalThis:window,function(Todo){
+  const routes=['home','todo','notes','timeline','space','daily'];
   function route(value){return routes.includes(value)?value:'home';}
-  function back(value){return route(value)==='home'?null:'home';}
+  function back(value){const current=route(value);if(current==='home')return null;if(current==='daily')return 'space';return 'home';}
   function dateKey(date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}
   function summary(todos,notes,daily,now){
     const data=dashboard(todos,notes,daily,now);
@@ -14,7 +14,7 @@
   function dashboard(todos,notes,daily,now){
     const key=dateKey(now);
     const sameDay=value=>Number(value)>0 && dateKey(new Date(Number(value)))===key;
-    const today=todos.filter(t=>sameDay(t.createdAt)||sameDay(t.reminderAt));
+    const today=todos.filter(t=>Todo.dateKeyForTodo(t)===key||sameDay(t.reminderAt));
     const eligible=daily.filter(t=>!Number(t.createdAt)||dateKey(new Date(Number(t.createdAt)))<=key);
     const completed=t=>t.status==='completed';
     const dailyDone=t=>(t.completedDates||[]).includes(key);

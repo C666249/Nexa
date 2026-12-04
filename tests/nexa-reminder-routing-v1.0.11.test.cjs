@@ -21,7 +21,7 @@ test('native focus is acknowledged before pending target is consumed and retries
   a.match(main,/window\.__focusTodoFromNative[\s\S]*accepted[\s\S]*pendingFocusTodoId = -1L[\s\S]*postDelayed\(\{ deliverPendingFocus\(\) \}, 140L\)/);
   a.match(main,/window\.__focusDailyFromNative[\s\S]*accepted[\s\S]*pendingFocusDailyTaskId = -1L[\s\S]*postDelayed\(\{ deliverPendingDailyFocus\(\) \}, 140L\)/);
   const html=read('ui/todo.html');
-  a.match(html,/window\.__focusTodoFromNative = function\(id\)[\s\S]*NexaShell\.navigate\('todo'\)[\s\S]*nexaFlashTarget[\s\S]*return true/);
+  a.match(html,/window\.__focusTodoFromNative = function\(id\)[\s\S]*const focusTarget = function\(\)[\s\S]*nexaFlashTarget[\s\S]*NexaShell\.navigate\('todo', focusTarget\)[\s\S]*return true/);
   a.match(html,/window\.__focusDailyFromNative = function\(id\)[\s\S]*openDailyDrawer\(id\)[\s\S]*nexaFlashTarget[\s\S]*return true/);
   a.match(html,/function nexaFlashTarget[\s\S]*nexa-target-highlight/);
 });

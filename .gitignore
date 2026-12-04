@@ -16,6 +16,8 @@ build/
 *.iml
 *.jks
 *.keystore
+*.p12
+*.dpapi
 *.pem
 .env
 .env.*

@@ -1,5 +1,5 @@
-Nexa Stable / production channel
-applicationId: com.nexa.app
-app name: Nexa
-versionName: 1.0.33
-versionCode: 38
+Nexa Todo Lab
+applicationId: com.nexa.app.lab
+app name: Nexa Lab
+versionName: 1.0.34-lab.3
+versionCode: 103403

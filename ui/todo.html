@@ -8,6 +8,7 @@
 <script src="marked.umd.js"></script>
 <script src="nexa-backup.js"></script>
 <script src="nexa-restore.js"></script>
+<script src="nexa-todo.js"></script>
 <style>
 /* ===== CSS Custom Properties ===== */
 :root {
@@ -355,6 +356,8 @@ body {
   border-radius: var(--radius-lg);
   box-shadow: 0 4px 20px rgba(139,119,101,0.08);
   display: flex;
+  overflow: visible;
+  isolation: isolate;
 }
 .tab {
   flex: 1; padding: 10px 4px;
@@ -362,11 +365,16 @@ body {
   color: var(--text-secondary);
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: var(--transition);
+  transition: color .18s ease, background .18s ease, box-shadow .18s ease;
   position: relative; z-index: 1;
   display: flex; align-items: center; justify-content: center;
   gap: 4px;
+  transform-origin: center center;
+  touch-action: manipulation;
+  -webkit-user-select: none; user-select: none;
 }
+.tab.active { z-index: 3; }
+.tab:focus-visible { outline: 2px solid rgba(68,159,184,.36); outline-offset: 2px; }
 .tab[data-tab="all"].active {
   color: #fff;
   background: linear-gradient(135deg, var(--ice-blue), var(--ice-blue-deep));
@@ -756,14 +764,13 @@ body {
   contain:layout paint style;
 }
 .todo-item.checklist-animating .todo-checklist-shell {
-  /* V1.40.6: collapse never fades the checklist to a blank card.
-   * Keep pixels visible and let overflow clip them while measured height shrinks.
-   * This avoids the one-frame white flash that was most obvious on long top rows. */
-  transition:height .24s cubic-bezier(.24,.72,.28,1);
+  /* 1.0.21 rebase: the shell itself is the drawer. It releases/closes real layout space
+   * while its rows are staged independently, matching the supplied reference instead of
+   * popping the whole checklist in as a single block. */
+  transition:height var(--nexa-checklist-duration,430ms) cubic-bezier(.18,.82,.22,1);
 }
 .todo-item.checklist-collapsing .todo-checklist-shell {
-  transition-duration:.20s;
-  transition-timing-function:cubic-bezier(.30,.68,.30,1);
+  transition-timing-function:cubic-bezier(.28,.62,.30,1);
 }
 .todo-checklist-shell.expanded {
   height:auto; pointer-events:auto;
@@ -774,7 +781,11 @@ body {
   border-top:1px solid rgba(213,197,178,.28);
   background:linear-gradient(180deg,rgba(255,252,244,.92),rgba(255,254,250,.62));
   border-radius:0 0 12px 12px;
+  transform-origin:top center;
 }
+.todo-item.checklist-animating .todo-checklist-items,
+.todo-item.checklist-animating .todo-subitem,
+.todo-item.checklist-animating .todo-checklist-add { will-change:transform,opacity; }
 .todo-subitem {
   min-height:34px; display:flex; align-items:center; gap:9px;
   padding:5px 2px; border-bottom:1px solid rgba(218,205,190,.22);
@@ -793,6 +804,7 @@ body {
 }
 .todo-subitem.done .todo-subcheck::after { content:'✓'; color:#fff; font-size:11px; font-weight:800; }
 .todo-subitem__text { flex:1; min-width:0; font-size:13px; color:#4f473f; line-height:1.35; word-break:break-word; }
+.todo-subitem__text.editing { outline:none; cursor:text; user-select:text; -webkit-user-select:text; background:rgba(246,195,65,.12); border-radius:4px; text-decoration:none!important; color:#4f473f!important; }
 .todo-subitem.done .todo-subitem__text { color:#a49b91; text-decoration:line-through; text-decoration-thickness:1.2px; }
 .todo-subitem__delete {
   width:25px; height:25px; border:0; border-radius:8px; background:transparent;
@@ -806,7 +818,8 @@ body {
 }
 .todo-checklist-add:active { background:rgba(246,195,65,.10); transform:scale(.99); }
 
-/* Checklist / single-todo composer. Kept intentionally light so ordinary To-Do remains fast. */
+/* Checklist / single-todo composer. The sheet itself uses NexaMotion.presentSheet so the
+ * new-task action shares the same bottom-origin spring language as the existing edit sheets. */
 .todo-create-overlay {
   position:fixed; inset:0; z-index:430; display:none; align-items:flex-end; justify-content:center;
   --todo-ime-space:0px; --todo-available-height:100vh;
@@ -819,10 +832,16 @@ body {
   max-height:min(78vh,var(--todo-available-height)); overflow-y:auto; overscroll-behavior:contain;
   border:1px solid rgba(216,202,184,.62); border-radius:22px;
   background:rgba(255,254,250,.96); box-shadow:0 16px 50px rgba(91,72,52,.20);
-  transform:translateY(24px) scale(.985); opacity:0;
-  animation:todoComposerIn .34s cubic-bezier(.22,1.22,.36,1) forwards;
+  transform-origin:50% 100%;
 }
-@keyframes todoComposerIn { to { transform:translateY(0) scale(1); opacity:1; } }
+/* Only the Todo create state turns the plus into a close-like cross. It returns naturally
+ * when the composer closes or submits; Note keeps its existing 45deg menu behavior. */
+body[data-nexa-page="todo"] #fab.todo-create-active {
+  transform:translateZ(0) rotate(90deg);
+  transition:transform 360ms cubic-bezier(.18,1.08,.28,1),box-shadow 220ms ease!important;
+}
+body[data-nexa-page="todo"] #fab.todo-create-active:active { transform:translateZ(0) rotate(90deg) scale(.92); }
+@media(prefers-reduced-motion:reduce){body[data-nexa-page="todo"] #fab.todo-create-active{transition-duration:0ms!important}}
 .todo-create-handle { width:38px; height:4px; border-radius:99px; background:#ddd3c8; margin:0 auto 10px; }
 .todo-create-mode { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; border-radius:13px; background:rgba(180,160,140,.10); }
 .todo-create-mode button { height:36px; border:0; border-radius:10px; background:transparent; color:#837568; font:700 13px/1 inherit; }
@@ -3226,11 +3245,11 @@ button.icon:active,
         </div>
       </div>
     </header>
-    <nav class="tabs-wrap">
-    <div class="tab active" data-tab="all">全部<span class="count" id="tab-all-count">0</span></div>
-    <div class="tab" data-tab="pending">未完成<span class="count" id="tab-pending-count">0</span></div>
-    <div class="tab" data-tab="in-progress">进行中<span class="count" id="tab-in-progress-count">0</span></div>
-    <div class="tab" data-tab="completed">已完成<span class="count" id="tab-completed-count">0</span></div>
+    <nav class="tabs-wrap" role="radiogroup" aria-label="待办状态筛选">
+    <div class="tab active" data-tab="all" role="radio" aria-checked="true" tabindex="0">全部<span class="count" id="tab-all-count">0</span></div>
+    <div class="tab" data-tab="pending" role="radio" aria-checked="false" tabindex="-1">未完成<span class="count" id="tab-pending-count">0</span></div>
+    <div class="tab" data-tab="in-progress" role="radio" aria-checked="false" tabindex="-1">进行中<span class="count" id="tab-in-progress-count">0</span></div>
+    <div class="tab" data-tab="completed" role="radio" aria-checked="false" tabindex="-1">已完成<span class="count" id="tab-completed-count">0</span></div>
   </nav>
   </div>
 
@@ -3770,6 +3789,8 @@ const fabBtn = document.getElementById('fab');
 const fabRecycleBtn = document.getElementById('fabRecycle');
 const toastEl = document.getElementById('toast');
 const tabs = document.querySelectorAll('.tab');
+const tabsWrap = document.querySelector('.tabs-wrap');
+let todoTabJelly = null;
 const completedCountEl = document.getElementById('completed-count');
 const totalCountEl = document.getElementById('total-count');
 const recycleModal = document.getElementById('recycleModal');
@@ -4472,7 +4493,7 @@ function loadTodos() {
       t.checklist = t.checklist
         .filter(function(item) { return item && String(item.text || '').trim(); })
         .map(function(item, index) {
-          return { id: Number(item.id) || (Number(t.id) * 1000 + index + 1), text: String(item.text || '').trim(), done: !!item.done };
+          return { ...item, id: Number(item.id) || (Number(t.id) * 1000 + index + 1), text: String(item.text || '').trim(), done: !!item.done };
         });
       if (t.checklist.length) {
         if (typeof t.checklistExpanded !== 'boolean') t.checklistExpanded = false;
@@ -4500,23 +4521,10 @@ function updateCategories() {
   categories = ['全部'].concat(ordered);
 }
 function todoOrderMap() {
-  try { var value = JSON.parse(localStorage.getItem(TODO_ORDER_KEY) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch (e) { return {}; }
+  try { var value = JSON.parse(localStorage.getItem(TODO_ORDER_KEY) || '{}'); return NexaTodo.normalizeOrder(value && typeof value === 'object' && !Array.isArray(value) ? value : {}); } catch (e) { return {dateFormat:'iso'}; }
 }
 function sortTodoGroup(items, dateKey) {
-  var map = todoOrderMap();
-  function rankFor(todo) {
-    var status = todo.status === 'completed' ? 'completed' : 'active';
-    var order = Array.isArray(map[dateKey + ':' + status]) ? map[dateKey + ':' + status] : (Array.isArray(map[dateKey]) ? map[dateKey] : []);
-    var index = order.map(Number).indexOf(Number(todo.id));
-    return index < 0 ? Number.MAX_SAFE_INTEGER : index;
-  }
-  return items.sort(function(a,b){
-    var ad=a.status==='completed'?1:0, bd=b.status==='completed'?1:0;
-    if (ad !== bd) return ad - bd;
-    var ar=rankFor(a), br=rankFor(b);
-    if (ar !== br) return ar - br;
-    return b.createdAt - a.createdAt;
-  });
+  return NexaTodo.sortDay(items, dateKey, todoOrderMap());
 }
 
 function getDefaultTodos() {
@@ -4555,8 +4563,12 @@ function nexaSurfaceState() {
   return nexaSurfaceState.value || (nexaSurfaceState.value = {todo:true,notes:true,daily:true,day:''});
 }
 function saveTodos() {
-  nexaSurfaceState().todo = true;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+  refreshTodoConsumers();
+}
+
+function refreshTodoConsumers() {
+  nexaSurfaceState().todo = true;
   if (window.NexaShell) window.NexaShell.dataChanged();
   updateCategories();
   updateCounts();
@@ -4566,10 +4578,8 @@ function saveTodos() {
 
 function syncToAndroid() {
   if (typeof AndroidBridge === 'undefined') return;
-  const today = new Date(); today.setHours(0,0,0,0);
-  const todayStart = today.getTime();
-  const todayEnd = todayStart + 86400000;
-  const todayTodos = todos.filter(t => t.createdAt >= todayStart && t.createdAt < todayEnd);
+  const todayKey = getDateKey(Date.now());
+  const todayTodos = todos.filter(t => NexaTodo.dateKeyForTodo(t) === todayKey);
   const completed = todayTodos.filter(t => t.status === 'completed').length;
   const total = todayTodos.length;
   const percent = total > 0 ? (completed / total * 100) : 0;
@@ -4581,13 +4591,7 @@ function syncToAndroid() {
       JSON.stringify(inProgress), JSON.stringify(todo), JSON.stringify(completedItems));
   }
   if (AndroidBridge.syncTodoSnapshot) {
-    const nativeSnapshot = todos.map(t => ({
-      id: t.id,
-      text: t.text,
-      status: t.status,
-      createdAt: t.createdAt,
-      reminderAt: t.reminderAt || null
-    }));
+    const nativeSnapshot = NexaTodo.nativeSnapshot(todos);
     AndroidBridge.syncTodoSnapshot(JSON.stringify(nativeSnapshot));
   }
 }
@@ -5908,12 +5912,9 @@ function hideNoteEditorShell() {
   document.documentElement.classList.remove('note-editor-open'); document.body.classList.remove('note-editor-open');
 }
 function closeNoteEditor(options) {
-  options=options||{};
-  const returnGhost=options.restoreOrigin!==false&&window.NexaMotion?.captureNoteReturn?.();
-  saveCurrentNote(); hideNoteEditorShell(); currentNoteId=null; noteEditorMode='read'; clearSuspendedNoteWorkspace();
+  options=options||{}; saveCurrentNote(); hideNoteEditorShell(); currentNoteId=null; noteEditorMode='read'; clearSuspendedNoteWorkspace();
   var origin=noteOpenOrigin; noteOpenOrigin=null;
   if(options.restoreOrigin!==false && origin) restoreNoteSurfaceContext(origin); else renderNoteList();
-  if(returnGhost)window.NexaMotion?.finishNoteReturn?.(returnGhost);
 }
 function navigateFromEditorToTopic(topicId) {
   saveCurrentNote(); closeNoteEditor({restoreOrigin:false});
@@ -6149,7 +6150,7 @@ function updateCounts() {
     filtered = filtered.filter(t => {
       const childMatch = Array.isArray(t.checklist) && t.checklist.some(function(item) { return String(item.text || '').toLowerCase().includes(q); });
       return t.text.toLowerCase().includes(q) || childMatch ||
-             formatDate(t.createdAt).toLowerCase().includes(q) ||
+             formatDate(NexaTodo.dateForTodo(t)).toLowerCase().includes(q) ||
              (t.category && t.category.toLowerCase().includes(q));
     });
   }
@@ -6181,8 +6182,7 @@ function formatDate(ts) {
 }
 
 function getDateKey(ts) {
-  var d = new Date(ts);
-  return d.getFullYear() + '-' + String(d.getMonth()).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  return NexaTodo.dateKey(new Date(ts));
 }
 
 // ===== Filter & Sort =====
@@ -6206,7 +6206,7 @@ function filterTodos() {
     filtered = filtered.filter(t => {
       const childMatch = Array.isArray(t.checklist) && t.checklist.some(function(item) { return String(item.text || '').toLowerCase().includes(q); });
       return t.text.toLowerCase().includes(q) || childMatch ||
-             formatDate(t.createdAt).toLowerCase().includes(q) ||
+             formatDate(NexaTodo.dateForTodo(t)).toLowerCase().includes(q) ||
              (t.category && t.category.toLowerCase().includes(q));
     });
   }
@@ -6217,16 +6217,18 @@ function filterTodos() {
 
 // ===== Render =====
 function render() {
+  window.NexaMotion?.cancelTodoDrag?.();
   nexaSurfaceState().todo = false;
   const filtered = filterTodos();
   const grouped = {};
   filtered.forEach(t => {
-    const key = getDateKey(t.createdAt);
+    const key = NexaTodo.dateKeyForTodo(t);
     if (!grouped[key]) grouped[key] = [];
     grouped[key].push(t);
   });
 
   todoListEl.innerHTML = '';
+  todoListEl.dataset.todayDate = getDateKey(Date.now());
 
   if (filtered.length === 0) {
     const msg = searchQuery ? '未找到匹配的待办事项' : '还没有待办事项';
@@ -6239,16 +6241,13 @@ function render() {
     return;
   }
 
-  // Sort date keys numerically (not string compare — "2" > "11" alphabetically)
-  const dateKeys = Object.keys(grouped).sort(function(a, b) {
-    return grouped[b][0].createdAt - grouped[a][0].createdAt;
-  });
+  const dateKeys = Object.keys(grouped).sort().reverse();
 
   dateKeys.forEach(dateKey => {
     const items = grouped[dateKey];
     // User order is stable inside a day; completed tasks settle below active work.
     sortTodoGroup(items, dateKey);
-    const dateText = formatDate(items[0].createdAt);
+    const dateText = formatDate(NexaTodo.dateForTodo(items[0]));
     const isToday = dateText === '今天';
 
     const divider = document.createElement('div');
@@ -6726,6 +6725,16 @@ function commitEdit() {
   if (!itemEl) return;
   const id = parseInt(itemEl.getAttribute('data-id'));
   const todo = todos.find(t => t.id === id);
+  const subRow = textEl.closest('.todo-subitem');
+  if (subRow) {
+    const entry = todo && (todo.checklist || []).find(item => Number(item.id) === Number(subRow.getAttribute('data-sub-id')));
+    if (!entry) return;
+    if (newText) {
+      if (newText !== entry.text) { entry.text = newText; saveTodos(); }
+    }
+    textEl.textContent = entry.text; // Empty child edits must never delete the parent.
+    return;
+  }
   if (todo && newText && newText !== todo.text) {
     const wasNew = !todo.text;  // FAB-created empty todo → needs full render
     todo.text = newText;
@@ -6744,6 +6753,53 @@ function commitEdit() {
 }
 
 // ===== Checklist todo helpers · V1.30.9 =====
+function mergeTodoPair(sourceId, targetId) {
+  if (editingEl) commitEdit();
+  const source = todos.find(t => t.id === Number(sourceId)), target = todos.find(t => t.id === Number(targetId));
+  const id = todos.reduce((max,t) => (t.checklist || []).reduce((n,x) => Math.max(n,Number(x.id)||0),Math.max(max,Number(t.id)||0)),Date.now()) + 1;
+  const merged = NexaTodo.mergePair(source, target, id);
+  if (!merged) return false;
+  const sourceIndex = todos.indexOf(source), targetIndex = todos.indexOf(target);
+  // Persist the Todo transaction before moving optional Space metadata. Roll back on storage failure.
+  const before = todos;
+  todos = todos.flatMap(t => t === target ? [merged] : t === source ? [] : [t]);
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(todos)); }
+  catch (error) { todos = before; showToast('合并未保存，请重试'); render(); return false; }
+  const undoMetadata = window.NexaWorkspace?.mergeTodoMetadata?.([source.id,target.id], merged.id);
+  if (undoMetadata === false) {
+    todos = before;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+    showToast('合并未保存：收藏或标签存储不可用'); render(); return false;
+  }
+  refreshTodoConsumers(); render();
+  const retained = merged.id === source.id || merged.id === target.id;
+  showUndoToast({kind:'todo-merge',id:merged.id,label:retained?'已合并到清单':'已合并为新清单',restore:function(){
+    const current = todos.find(t => t.id === merged.id);
+    if (!current) return;
+    const [restoredSource,restoredTarget] = NexaTodo.restorePair(source,target,current);
+    const previous = todos;
+    const extra = retained ? [] : (current.checklist || []).filter(item => item.id !== source.id && item.id !== target.id);
+    const next = todos.filter(t => t !== current);
+    [[sourceIndex,restoredSource],[targetIndex,restoredTarget]].sort((a,b)=>a[0]-b[0]).forEach(([index,t]) => {
+      next.splice(Math.min(index,next.length),0,t);
+    });
+    if (extra.length) {
+      const remaining = {...current,checklist:extra};
+      syncChecklistStatus(remaining);
+      next.push(remaining);
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    if (!extra.length && typeof undoMetadata === 'function' && !undoMetadata()) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(previous));
+      throw Error('撤销未保存');
+    }
+    todos = next;
+    refreshTodoConsumers(); render();
+  }});
+  return true;
+}
+document.addEventListener('nexa:todo-merge', function(e) { mergeTodoPair(e.detail?.sourceId, e.detail?.targetId); });
+
 function checklistProgress(todo) {
   const items = Array.isArray(todo && todo.checklist) ? todo.checklist : [];
   return { done: items.filter(function(item) { return !!item.done; }).length, total: items.length };
@@ -6763,38 +6819,49 @@ function persistTodosWithoutRender() {
   syncToAndroid();
 }
 
-// FMV-DISCLOSURE-CASCADE-001: real-height parent, bounded stagger, reverse on collapse.
 function clearChecklistRowAnimations(el) {
-  (el.__checklistRowAnimations || []).forEach(a=>a.cancel());
-  el.__checklistRowAnimations=[];
+  const running = Array.isArray(el && el.__checklistRowAnimations) ? el.__checklistRowAnimations : [];
+  running.forEach(function(anim){ try { anim.cancel(); } catch(e) {} });
+  if (el) el.__checklistRowAnimations = [];
 }
+
 function animateChecklistCascade(el, expanding, duration) {
-  const rows=Array.from(el.querySelectorAll('.todo-subitem,.todo-checklist-add'));
-  // Sample the currently painted state before interrupting the old animation.
-  const old=new Map(rows.map(row=>{const s=getComputedStyle(row);return [row,{opacity:Number(s.opacity),transform:s.transform==='none'?'translateY(0) scaleY(1)':s.transform}];}));
-  const interrupt=!!el.__checklistRowAnimations?.length;
+  if (!el) return;
   clearChecklistRowAnimations(el);
-  if(window.NexaMotion?.reduced?.()||!rows.length||!rows[0].animate)return;
+  const reduced = !!(window.NexaMotion && NexaMotion.reduced && NexaMotion.reduced());
+  const rows = Array.from(el.querySelectorAll('.todo-subitem,.todo-checklist-add'));
+  if (reduced || !rows.length || typeof rows[0].animate !== 'function') return;
   const maxStagger = expanding ? 180 : 120;
-  const step=rows.length>1?Math.min(expanding?42:32,maxStagger/(rows.length-1)):0;
-  const ordered=expanding?rows:rows.slice().reverse();
-  el.__checklistRowAnimations=ordered.map((row,index)=>{
-    const first=interrupt?old.get(row):expanding?{opacity:0,transform:'translate3d(0,-9px,0) scaleY(.82)'}:{opacity:1,transform:'translate3d(0,0,0) scaleY(1)'};
-    const last=expanding?{opacity:1,transform:'translate3d(0,0,0) scaleY(1)'}:{opacity:0,transform:'translate3d(0,-9px,0) scaleY(.84)'};
-    const delay=(expanding?58:0)+index*step;
-    return row.animate([first,last],{duration:Math.max(60,Math.min(expanding?245:175,duration-delay)),delay,easing:expanding?'cubic-bezier(.18,.86,.25,1)':'cubic-bezier(.36,0,.70,.34)',fill:'both'});
+  const step = rows.length > 1 ? Math.min(expanding ? 42 : 32, maxStagger / (rows.length - 1)) : 0;
+  const ordered = expanding ? rows : rows.slice().reverse();
+  el.__checklistRowAnimations = ordered.map(function(row,index){
+    const delay = (expanding ? 58 : 0) + index * step;
+    const frames = expanding
+      ? [
+          { opacity:0, transform:'translate3d(0,-9px,0) scaleY(.82)', transformOrigin:'top center' },
+          { opacity:.72, offset:.62, transform:'translate3d(0,-1.5px,0) scaleY(.98)', transformOrigin:'top center' },
+          { opacity:1, transform:'translate3d(0,0,0) scaleY(1)', transformOrigin:'top center' }
+        ]
+      : [
+          { opacity:1, transform:'translate3d(0,0,0) scaleY(1)', transformOrigin:'top center' },
+          { opacity:.22, transform:'translate3d(0,-6px,0) scaleY(.90)', transformOrigin:'top center' },
+          { opacity:0, transform:'translate3d(0,-9px,0) scaleY(.84)', transformOrigin:'top center' }
+        ];
+    return row.animate(frames,{ duration:expanding ? 245 : 175, delay:delay, easing:expanding?'cubic-bezier(.18,.86,.25,1)':'cubic-bezier(.36,0,.70,.34)', fill:'both' });
   });
 }
-function finishChecklistAnimation(el, shell, expanded, seq, duration) {
+
+function finishChecklistAnimation(el, shell, expanded, seq) {
   if (!el || !shell) return;
   if (el.__checklistTransitionEnd) shell.removeEventListener('transitionend', el.__checklistTransitionEnd);
   clearTimeout(el.__checklistAnimationTimer);
   const done = function() {
     if (el.__checklistAnimationSeq !== seq || !el.classList.contains('checklist-animating')) return;
     el.classList.remove('checklist-animating', 'checklist-collapsing');
-    clearChecklistRowAnimations(el);
     shell.style.height = '';
     shell.style.transition = '';
+    el.style.removeProperty('--nexa-checklist-duration');
+    clearChecklistRowAnimations(el);
     if (expanded) shell.classList.add('expanded');
     else shell.classList.remove('expanded');
     el.__checklistTransitionEnd = null;
@@ -6803,7 +6870,7 @@ function finishChecklistAnimation(el, shell, expanded, seq, duration) {
     if (ev.target === shell && ev.propertyName === 'height') done();
   };
   shell.addEventListener('transitionend', el.__checklistTransitionEnd);
-  el.__checklistAnimationTimer = setTimeout(done, duration+45);
+  el.__checklistAnimationTimer = setTimeout(done, Math.max(280, Number(el.__checklistMotionDuration) || 430) + 130);
 }
 
 function toggleChecklistExpanded(id) {
@@ -6818,6 +6885,7 @@ function toggleChecklistExpanded(id) {
   const expanding = !todo.checklistExpanded;
   const seq = (Number(el.__checklistAnimationSeq) || 0) + 1;
   el.__checklistAnimationSeq = seq;
+  clearChecklistRowAnimations(el);
   todo.checklistExpanded = expanding;
   persistTodosWithoutRender();
 
@@ -6852,16 +6920,17 @@ function toggleChecklistExpanded(id) {
 
   // Measure expanded content even though the shell is currently height-locked.
   const targetHeight = expanding ? shell.scrollHeight : 0;
-  const rowCount=el.querySelectorAll('.todo-subitem,.todo-checklist-add').length;
-  const duration=window.NexaMotion?.reduced?.()?1:expanding?Math.min(535,350+Math.min(rowCount,7)*24):Math.min(420,270+Math.min(rowCount,7)*18);
-  shell.style.setProperty('--fmv-checklist-duration',duration+'ms');
-  animateChecklistCascade(el,expanding,duration);
+  const rowCount = el.querySelectorAll('.todo-subitem,.todo-checklist-add').length;
+  const motionDuration = expanding ? Math.min(535, 350 + Math.min(rowCount, 7) * 24) : Math.min(420, 270 + Math.min(rowCount, 7) * 18);
+  el.__checklistMotionDuration = motionDuration;
+  el.style.setProperty('--nexa-checklist-duration', motionDuration + 'ms');
   requestAnimationFrame(function() {
     requestAnimationFrame(function() {
       if (el.__checklistAnimationSeq !== seq || !el.classList.contains('checklist-animating')) return;
       shell.style.transition = '';
       shell.style.height = targetHeight + 'px';
-      finishChecklistAnimation(el, shell, expanding, seq, duration);
+      animateChecklistCascade(el, expanding, motionDuration);
+      finishChecklistAnimation(el, shell, expanding, seq);
     });
   });
 }
@@ -6900,7 +6969,10 @@ function toggleChecklistItem(todoId, subId) {
   syncChecklistStatus(todo);
   persistTodosWithoutRender();
   const el = todoListEl.querySelector(`[data-id="${todoId}"]`);
-  if (el) refreshChecklistTodoDOM(el, todo);
+  if (el) {
+    refreshChecklistTodoDOM(el, todo);
+    if (window.NexaMotion?.drawStateGlyph) NexaMotion.drawStateGlyph(el.querySelector(`.todo-subitem[data-sub-id="${subId}"] .todo-subcheck`));
+  }
   updateCounts();
   const nowCompleted = todo.status === 'completed';
   if (nowCompleted && !wasCompleted && el && window.NexaMotion) {
@@ -6986,7 +7058,13 @@ function toggleTodo(id) {
     syncChecklistStatus(todo);
     persistTodosWithoutRender();
     const el = todoListEl.querySelector(`[data-id="${id}"]`);
-    if (el) refreshChecklistTodoDOM(el, todo);
+    if (el) {
+      refreshChecklistTodoDOM(el, todo);
+      if (window.NexaMotion?.drawStateGlyph) {
+        NexaMotion.drawStateGlyph(el.querySelector('.checkbox'));
+        Array.from(el.querySelectorAll('.todo-subitem .todo-subcheck')).slice(0,8).forEach(function(control,index){ NexaMotion.drawStateGlyph(control,markDone?index*28:0); });
+      }
+    }
     updateCounts();
     const nowCompleted = todo.status === 'completed';
     if (nowCompleted && !wasCompleted && el && window.NexaMotion) {
@@ -7002,7 +7080,10 @@ function toggleTodo(id) {
   else todo.status = 'todo';
   saveTodos();
   const el = todoListEl.querySelector(`[data-id="${id}"]`);
-  if (el) refreshTodoItemDOM(el, todo);
+  if (el) {
+    refreshTodoItemDOM(el, todo);
+    if (window.NexaMotion?.drawStateGlyph) NexaMotion.drawStateGlyph(el.querySelector('.checkbox'));
+  }
   updateStats();
   const nowCompleted = todo.status === 'completed';
   if (nowCompleted && !wasCompleted && el && window.NexaMotion) {
@@ -7067,7 +7148,7 @@ function deleteTodoById(id, silentOrOptions) {
   if (idx === -1) return;
   const deletedTodo = { ...todos[idx], checklist: Array.isArray(todos[idx].checklist) ? todos[idx].checklist.map(function(item){ return { ...item }; }) : [] };
   const el = todoListEl.querySelector(`[data-id="${id}"]`);
-  const dateKey = getDateKey(todos[idx].createdAt);
+  const dateKey = NexaTodo.dateKeyForTodo(todos[idx]);
   let motionTrace = null;
   const finish = () => {
     const currentIdx = todos.findIndex(t => t.id === id);
@@ -7085,7 +7166,6 @@ function deleteTodoById(id, silentOrOptions) {
   if (el && window.NexaMotion) {
     NexaMotion.curveAway(el, finish, {
       direction:-1,
-      ledgerFlight:true,
       fromX:Number(options.fromX)||0,
       capture:function(trace){ motionTrace=trace; }
     });
@@ -7335,6 +7415,7 @@ function toggleDailyToday(id) {
   // opaque foreground for one frame and exposed the edit/delete rail underneath on WebView.
   persistDailyTasksWithoutRender();
   refreshDailyTodayDOM(id);
+  if (window.NexaMotion?.drawStateGlyph) NexaMotion.drawStateGlyph(document.querySelector(`.daily-item[data-daily-id="${Number(id)}"] .daily-check`));
   if (window.NexaShell) window.NexaShell.refreshDaily();
 }
 function renderDailyDrawer() {
@@ -7368,14 +7449,15 @@ function renderDailyDrawer() {
 }
 function openDailyDrawer(focusId) {
   if (window.NexaShell) {
-    window.NexaShell.navigate('daily');
-    if (focusId) requestAnimationFrame(function(){
-      requestAnimationFrame(function(){
-        var row=document.querySelector('.daily-item[data-daily-id="'+Number(focusId)+'"]');
-        if(row){
-          try{row.scrollIntoView({behavior:'smooth',block:'center'});}catch(e){row.scrollIntoView();}
-          if(typeof nexaFlashTarget==='function')nexaFlashTarget(row,1650);
-        }
+    window.NexaShell.navigate('daily', function(){
+      if (focusId) requestAnimationFrame(function(){
+        requestAnimationFrame(function(){
+          var row=document.querySelector('.daily-item[data-daily-id="'+Number(focusId)+'"]');
+          if(row){
+            try{row.scrollIntoView({behavior:'smooth',block:'center'});}catch(e){row.scrollIntoView();}
+            if(typeof nexaFlashTarget==='function')nexaFlashTarget(row,1650);
+          }
+        });
       });
     });
     return;
@@ -7904,9 +7986,15 @@ window.__pullNativeTodoMutations = function() {
   if (!Array.isArray(mutations) || mutations.length === 0) return;
   let changed = false;
   mutations.forEach(m => {
-    const todo = todos.find(t => t.id === Number(m.id));
-    if (!todo) return;
-    if (m.type === 'status' && ['todo','in-progress','completed'].includes(m.status)) { todo.status = m.status; changed = true; }
+    const found = NexaTodo.findRecord(todos, m.id);
+    if (!found) return;
+    const todo = found.record;
+    if (m.type === 'status' && ['todo','in-progress','completed'].includes(m.status)) {
+      todo.status = m.status;
+      if (found.parent !== todo) { todo.done = m.status === 'completed'; syncChecklistStatus(found.parent); }
+      else if (todo.checklist?.length) { todo.checklist.forEach(item => item.done = m.status === 'completed'); syncChecklistStatus(todo); }
+      changed = true;
+    }
     else if (m.type === 'clearReminder') { todo.reminderAt = null; changed = true; }
   });
   try { if (AndroidBridge.ackTodoMutations) AndroidBridge.ackTodoMutations(); } catch(e) {}
@@ -7923,20 +8011,24 @@ window.__onNativeReminderPermissionState = function(state) {
 window.__focusTodoFromNative = function(id) {
   id = Number(id);
   if (!(id > 0)) return false;
+  const found = NexaTodo.findRecord(todos, id);
+  if (found && found.parent !== found.record) { found.parent.checklistExpanded = true; id = found.parent.id; }
+  const focusTarget = function(){
+    selectedCategory = '全部'; searchQuery = ''; searchInput.value = '';
+    searchClear.classList.remove('visible'); searchIcon.style.display = '';
+    setTodoFilterTab(document.querySelector('.tab[data-tab="all"]'));
+    renderCategoryBar(); render();
+    setTimeout(function() {
+      var el = todoListEl.querySelector('[data-id="'+id+'"]');
+      if (el) {
+        try{el.scrollIntoView({ behavior: 'smooth', block: 'center' });}catch(e){el.scrollIntoView();}
+        nexaFlashTarget(el,1650);
+      }
+    }, 70);
+  };
   // Reminder targets are an explicit route, not a hint. Override the last-opened surface first.
-  if (window.NexaShell) window.NexaShell.navigate('todo');
-  else if (typeof currentMode !== 'undefined' && currentMode !== 'todo') applyMode('todo');
-  currentTab = 'all'; selectedCategory = '全部'; searchQuery = ''; searchInput.value = '';
-  searchClear.classList.remove('visible'); searchIcon.style.display = '';
-  tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === 'all'));
-  renderCategoryBar(); render();
-  setTimeout(function() {
-    var el = todoListEl.querySelector('[data-id="'+id+'"]');
-    if (el) {
-      try{el.scrollIntoView({ behavior: 'smooth', block: 'center' });}catch(e){el.scrollIntoView();}
-      nexaFlashTarget(el,1650);
-    }
-  }, 130);
+  if (window.NexaShell) window.NexaShell.navigate('todo', focusTarget);
+  else { if (typeof currentMode !== 'undefined' && currentMode !== 'todo') applyMode('todo'); focusTarget(); }
   return true;
 };
 window.__openReminderTargetFromNative = function(kind,id) {
@@ -7961,29 +8053,30 @@ function toggleNoteCreateMenu() {
   closeNoteSearchModeDrawer();
   var active=!menu.classList.contains('active'); menu.classList.toggle('active',active); menu.setAttribute('aria-hidden',active?'false':'true');
 }
-function moveTodoCreatedAtToDate(todo,dateKey) {
-  if (!todo || !/^\d{4}-\d{2}-\d{2}$/.test(String(dateKey || ''))) return false;
-  var parts=String(dateKey).split('-').map(Number), old=new Date(Number(todo.createdAt)||Date.now()), now=new Date(), target;
-  if (dateKey === getDateKey(now.getTime())) target = now;
-  else target = new Date(parts[0],parts[1]-1,parts[2],old.getHours(),old.getMinutes(),old.getSeconds(),old.getMilliseconds());
-  if (!Number.isFinite(target.getTime())) return false;
-  todo.createdAt=target.getTime(); return true;
-}
-document.addEventListener('nexa:todo-reorder',function(e){
-  var detail=e.detail||{}, targetKey=String(detail.targetDateKey||detail.dateKey||''), sourceKey=String(detail.sourceDateKey||targetKey), status=detail.statusGroup==='completed'?'completed':'active', ids=Array.isArray(detail.ids)?detail.ids.map(Number):[], sourceIds=Array.isArray(detail.sourceIds)?detail.sourceIds.map(Number):[], movedId=Number(detail.movedId);
-  if(!targetKey||!ids.length||!movedId)return;
-  var map=todoOrderMap();
-  map[targetKey+':'+status]=ids;
-  if(sourceKey&&sourceKey!==targetKey){if(sourceIds.length)map[sourceKey+':'+status]=sourceIds;else delete map[sourceKey+':'+status];}
-  try{localStorage.setItem(TODO_ORDER_KEY,JSON.stringify(map));}catch(err){}
-  if(sourceKey!==targetKey){
-    var todo=todos.find(function(item){return Number(item.id)===movedId;});
-    if(todo&&moveTodoCreatedAtToDate(todo,targetKey)){
-      saveTodos(); render(); updateStats();
-      showToast(targetKey===getDateKey(Date.now())?'已移到今天':'已移动到 '+targetKey.replace(/-/g,'.'));
-    }
+function applyTodoDrop(detail) {
+  const previousOrder = todoOrderMap();
+  const result = NexaTodo.reorder(todos, previousOrder, detail);
+  if (!result) return false;
+  const movedDay = result.todos !== todos;
+  let savedOrder = false;
+  try {
+    localStorage.setItem(TODO_ORDER_KEY, JSON.stringify(result.order));
+    savedOrder = true;
+    if (movedDay) localStorage.setItem(STORAGE_KEY, JSON.stringify(result.todos));
+  } catch (error) {
+    if (savedOrder) localStorage.setItem(TODO_ORDER_KEY, JSON.stringify(previousOrder));
+    showToast('移动未保存，请重试');
+    return false;
   }
-});
+  const before = window.NexaMotion?.captureFlow?.(todoListEl);
+  todos = result.todos;
+  if (movedDay) refreshTodoConsumers();
+  render();
+  if (detail.todayShortcut) window.scrollTo({top:0,behavior:'instant'});
+  else window.NexaMotion?.animateReflow?.(before,todoListEl);
+  return true;
+}
+document.addEventListener('nexa:todo-reorder', e => applyTodoDrop(e.detail || {}));
 document.addEventListener('nexa:category-reorder',function(e){
   var order=(e.detail&&Array.isArray(e.detail.order)?e.detail.order:[]).filter(function(cat){return cat&&cat!=='全部';});
   try{localStorage.setItem(CATEGORY_ORDER_KEY,JSON.stringify(order));}catch(err){}
@@ -8035,7 +8128,7 @@ function setTodoCreateMode(mode) {
   }
 }
 
-function openTodoCreateComposer(mode) {
+function openTodoCreateComposer(mode, sourceEl) {
   if (!todoCreateOverlay) return;
   setTodoCreateMode(mode || 'single');
   todoCreateTitle.value = '';
@@ -8047,11 +8140,16 @@ function openTodoCreateComposer(mode) {
   updateTodoCreateReminderLabel();
   todoCreateOverlay.classList.add('active');
   todoCreateOverlay.setAttribute('aria-hidden', 'false');
-  setTimeout(function() { todoCreateTitle.focus(); }, 90);
+  fabBtn?.classList.add('todo-create-active');
+  const focusTitle=function(){ if(todoComposerIsOpen()) todoCreateTitle?.focus(); };
+  if (todoCreateSheet && window.NexaMotion && NexaMotion.presentSheet) {
+    requestAnimationFrame(function(){ NexaMotion.presentSheet(todoCreateSheet,{duration:480}).then(focusTitle); });
+  } else setTimeout(focusTitle,80);
 }
 
 function closeTodoCreateComposer() {
   if (!todoCreateOverlay) return;
+  fabBtn?.classList.remove('todo-create-active');
   if (pickerContext === 'create') closeCategoryPicker(false);
   setTodoCreateReminderCurtain(false, { commit:false });
   todoCreateOverlay.classList.remove('active');
@@ -8143,7 +8241,7 @@ fabBtn.addEventListener('click', () => {
     return;
   }
   if (editingEl) commitEdit();
-  openTodoCreateComposer('single');
+  openTodoCreateComposer('single', fabBtn);
 });
 
 // ===== Keyboard-aware Todo composer · V1.30.10 =====
@@ -8196,6 +8294,7 @@ todoCreateItems?.addEventListener('focus', syncTodoImeLayout);
 
 // ===== List event delegation =====
 todoListEl.addEventListener('click', (e) => {
+  if (editingEl && !editingEl.contains(e.target)) commitEdit();
   const checklistToggle = e.target.closest('.todo-checklist-toggle');
   if (checklistToggle) {
     e.stopPropagation();
@@ -8211,7 +8310,13 @@ todoListEl.addEventListener('click', (e) => {
     const todoId = parseInt(itemEl.getAttribute('data-id'));
     const subId = Number(subItem.getAttribute('data-sub-id'));
     if (e.target.closest('.todo-subitem__delete')) deleteChecklistItem(todoId, subId);
-    else toggleChecklistItem(todoId, subId);
+    else if (e.target.closest('.todo-subcheck')) toggleChecklistItem(todoId, subId);
+    else {
+      const textEl = e.target.closest('.todo-subitem__text');
+      const todo = todos.find(t => t.id === todoId);
+      const entry = todo && (todo.checklist || []).find(item => Number(item.id) === subId);
+      if (textEl && entry) startEdit(textEl, entry, e);
+    }
     return;
   }
   const checklistAdd = e.target.closest('.todo-checklist-add');
@@ -8265,7 +8370,7 @@ document.addEventListener('click', (e) => {
 
 // Keyboard support for editing
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && editingEl) {
+  if (e.key === 'Enter' && editingEl && !e.isComposing && e.keyCode !== 229) {
     e.preventDefault();
     commitEdit();
   }
@@ -8344,6 +8449,7 @@ todoListEl.addEventListener('touchstart', function(e) {
   const front=todoSwipeFront(row);if(front)front.style.transition='none';
 },{passive:true});
 todoListEl.addEventListener('touchmove', function(e) {
+  if (todoListEl.classList.contains('nexa-reorder-active') || todoSwipeGesture.row?.classList.contains('nexa-longpress-ready')) { resetTodoSwipeGesture(); return; }
   const g=todoSwipeGesture;if(!g.row||!e.touches.length)return;
   const dx=e.touches[0].clientX-g.startX,dy=e.touches[0].clientY-g.startY;
   if(!g.horizontal){
@@ -8428,6 +8534,16 @@ document.getElementById('noteSwipeTopicList')?.addEventListener('click',function
 });
 
 // ===== Search =====
+function clearTodoSearch() {
+  searchQuery = '';
+  searchInput.value = '';
+  searchClear.classList.remove('visible');
+  searchIcon.style.display = '';
+  searchInput.blur();
+  hideSearchHistory();
+  updateCounts();
+  render();
+}
 searchInput.addEventListener('input', (e) => {
   if (currentMode === 'notes') {
     noteSearchQuery = e.target.value;
@@ -8479,15 +8595,7 @@ searchClear.addEventListener('click', () => {
     clearNoteGlobalSearch({focus:true});
     return;
   }
-  searchQuery = '';
-  searchInput.value = '';
-  searchClear.classList.remove('visible');
-  searchIcon.style.display = '';
-  hideSearchHistory();
-  updateCounts();
-  render();
-  searchInput.focus();
-  showSearchHistory();
+  clearTodoSearch();
 });
 
 searchHistoryList.addEventListener('click', (e) => {
@@ -8522,16 +8630,56 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// ===== Tabs =====
-tabs.forEach(tab => {
-  tab.addEventListener('click', () => {
-    tabs.forEach(t => t.classList.remove('active'));
-    tab.classList.add('active');
-    currentTab = tab.dataset.tab;
-    if (editingEl) commitEdit();
-    render();
+// ===== Tabs · FMV-SELECT-JELLY-001 =====
+function ensureTodoTabJelly() {
+  if (todoTabJelly || !tabsWrap || !window.NexaMotion || typeof NexaMotion.createJellyRadio !== 'function') return todoTabJelly;
+  todoTabJelly = NexaMotion.createJellyRadio(tabsWrap, {
+    selector: '.tab', swell: 0.20, shrink: 0.05, barge: 6, jelly: 1, bounce: 0.25, stagger: 22, stiffness: 580
   });
+  return todoTabJelly;
+}
+function setTodoFilterTab(tab, options) {
+  if (!tab) return;
+  options = options || {};
+  tabs.forEach(function(t) {
+    var active = t === tab;
+    t.classList.toggle('active', active);
+    t.setAttribute('aria-checked', active ? 'true' : 'false');
+    t.setAttribute('tabindex', active ? '0' : '-1');
+  });
+  currentTab = tab.dataset.tab;
+  var jelly = ensureTodoTabJelly();
+  if (jelly) jelly.select(tab, { snap: !!options.snap });
+}
+function activateTodoFilterTab(tab, options) {
+  if (!tab) return;
+  setTodoFilterTab(tab, options);
+  if (editingEl) commitEdit();
+  render();
+}
+tabs.forEach(tab => {
+  tab.addEventListener('click', () => activateTodoFilterTab(tab));
 });
+if (tabsWrap) {
+  tabsWrap.addEventListener('keydown', function(e) {
+    var tab = e.target.closest && e.target.closest('.tab');
+    if (!tab) return;
+    var list = Array.from(tabs);
+    var index = list.indexOf(tab);
+    var next = index;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (index + 1) % list.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (index - 1 + list.length) % list.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = list.length - 1;
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activateTodoFilterTab(tab); return; }
+    else return;
+    e.preventDefault(); list[next].focus(); activateTodoFilterTab(list[next]);
+  });
+}
+window.addEventListener('DOMContentLoaded', function() {
+  var jelly = ensureTodoTabJelly();
+  if (jelly) jelly.sync({ snap: true });
+}, { once: true });
 
 
 // ===== AI Sent-message edit / copy / undo =====
@@ -9613,10 +9761,9 @@ function executeAction(action, meta) {
 
     case 'listTodos':
       if (action.filter && ['all','todo','in-progress','completed','pending'].indexOf(action.filter) !== -1) {
-        currentTab = action.filter === 'todo' ? 'pending' : action.filter;
-        document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
-        var targetTab = document.querySelector('.tab[data-tab="' + currentTab + '"]');
-        if (targetTab) targetTab.classList.add('active');
+        var nextTab = action.filter === 'todo' ? 'pending' : action.filter;
+        var targetTab = document.querySelector('.tab[data-tab="' + nextTab + '"]');
+        if (targetTab) setTodoFilterTab(targetTab);
         render();
         var labelMap = { pending: '未完成', 'in-progress': '进行中', completed: '已完成', all: '全部' };
         showToast('已筛选：' + (labelMap[currentTab] || currentTab));
@@ -10091,7 +10238,7 @@ let calendarLongPressShown = false;
 function showCalendarPreview(date, x, y) {
   calendarLongPressShown = true;
   const dateKey = getDateKey(date.getTime());
-  const dateTodos = todos.filter(t => getDateKey(t.createdAt) === dateKey);
+  const dateTodos = todos.filter(t => NexaTodo.dateKeyForTodo(t) === dateKey);
   
   let preview = document.getElementById('calendarPreview');
   if (!preview) {
@@ -10132,7 +10279,7 @@ function jumpToTodo(todoId) {
   const todo = todos.find(t => t.id === todoId);
   if (!todo) return;
   
-  const dateKey = getDateKey(todo.createdAt);
+  const dateKey = NexaTodo.dateKeyForTodo(todo);
   scrollToDate(dateKey);
   
   setTimeout(() => {
@@ -12795,10 +12942,16 @@ function handleBackPress() {
   el = document.getElementById('dailyDrawerOverlay');
   if (el && el.classList.contains('active')) { closeDailyDrawer(); return 'daily-drawer'; }
 
+  if (window.NexaMotion?.cancelTodoDrag?.()) return 'todo-drag';
+  if (currentMode === 'todo' && editingEl) { commitEdit(); return 'todo-edit'; }
   // Search suggestions/history are a layer too.
   if (searchHistoryEl && searchHistoryEl.classList.contains('active')) {
     hideSearchHistory();
     return 'search-history';
+  }
+  if (currentMode === 'todo' && (!window.NexaShell || window.NexaShell.page === 'todo') && (searchQuery || searchInput.value)) {
+    clearTodoSearch();
+    return 'todo-search';
   }
 
   // Nexa workspaces return home after their local layers have handled Back.
@@ -12996,9 +13149,10 @@ loadNotes();
 <script src="nexa-space.js"></script>
 <script src="nexa-toolbar.js"></script>
 <script src="nexa-motion.js"></script>
+<script src="nexa-mindspace.js"></script>
+<script src="nexa-timeline.js"></script>
 <script src="nexa-shell.js"></script>
 <script src="nexa-workspace.js"></script>
 <script src="nexa-highlight.js"></script>
-<script src="fmv-lab2.js"></script>
 </body>
 </html>

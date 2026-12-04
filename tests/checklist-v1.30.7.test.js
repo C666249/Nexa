@@ -17,7 +17,7 @@ for (const needle of required) {
   if (!html.includes(needle)) throw new Error(`missing checklist contract: ${needle}`);
 }
 // 1.40.6 replaced the old grid animation with measured height, preserving content during collapse.
-if (!html.includes("transition:height .24s") || !html.includes("const currentHeight = Math.max(0, shell.getBoundingClientRect().height)") || !html.includes("if (expanding) shell.classList.add('expanded')")) {
+if (!html.includes("transition:height var(--nexa-checklist-duration,430ms)") || !html.includes("const currentHeight = Math.max(0, shell.getBoundingClientRect().height)") || !html.includes("if (expanding) shell.classList.add('expanded')")) {
   throw new Error('missing measured-height, content-preserving expand/collapse motion');
 }
 const asset = fs.readFileSync('android/app/src/main/assets/todo.html', 'utf8');

@@ -11,8 +11,8 @@ android {
         applicationId = "com.nexa.app.lab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 103402
-        versionName = "1.0.34-lab.2"
+        versionCode = 103403
+        versionName = "1.0.34-lab.3"
         testInstrumentationRunner = "com.nexa.app.BackupInstrumentation"
     }
 
@@ -32,12 +32,11 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 
-    // Keep each ZIP independently buildable in Android Studio. No custom signingConfig here:
-    // debug builds intentionally use this computer's existing Android debug.keystore.
+    // The Lab publishing workflow signs Release with the fixed Lab key.
     applicationVariants.all {
         val variantBuildType = buildType.name
         outputs.all {
-            (this as com.android.build.gradle.internal.api.ApkVariantOutputImpl).outputFileName = "Nexa-Lab-1.0.34-2-${variantBuildType}.apk"
+            (this as com.android.build.gradle.internal.api.ApkVariantOutputImpl).outputFileName = "Nexa-Lab-${defaultConfig.versionName}-${variantBuildType}.apk"
         }
     }
 }

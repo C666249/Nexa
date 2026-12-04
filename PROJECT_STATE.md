@@ -1,9 +1,12 @@
 # Nexa Project State
 
-## Current cloud coexistence release: 1.0.36 (versionCode 42)
+The `lab-todo-gold34` branch builds Nexa Lab (`com.nexa.app.lab`, `1.0.34-lab.3`, code `103403`) from the original Stable 1.0.34 ZIP. See [the Todo Lab handoff](dev-logs/nexa-todo-lab.md).
 
-- Golden behavior baseline: Nexa 1.0.35 Stable commit 541fdf2353fb6922c1cb79d2e996e2868e6998b5.
-- Package id: com.nexa.app.cloud; visible app name remains Nexa.
-- Timeline, Todo gesture/reorder/cross-day drag, shell route, and motion owners are untouched from 1.0.35.
-- Default launcher icon is the purple starburst. Space > Tools & Settings can switch Star / classic N / warm checklist.
-- Full backup/restore remains the migration path from the old differently-signed installation.
+Current release: 1.0.34 / versionCode 39.
+
+Channels:
+- Stable: com.nexa.app / Nexa / 1.0.34
+- Beta: com.nexa.app.beta / Nexa β / 1.0.34-beta.1
+- Clou: com.nexa.app.clou / Nexa Clou / 1.0.34-clou.1
+
+1.0.34 fixes Todo search navigation and history dismissal, allows inline checklist child editing, and adds long-press drag merging of two single Todos into a new checklist. Both original reminders and source metadata survive. See RELEASE_NOTES_1.0.34.md and dev-logs/nexa-1.0.34.md. Android's newer 1.0.33 assets were reconciled into ui/ before implementation delivery; both mirrors are synchronized.

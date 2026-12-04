@@ -1,3 +1,9 @@
+# Nexa 1.0.34 — Todo 交互优化
+
+当前 versionCode：39。Todo 支持搜索逐级返回、× 同步收起历史、子项文字原位编辑，以及长按两条单项待办合成新清单。新清单保留原状态、提醒、分类元数据，并继承收藏和共享标签。详见 `RELEASE_NOTES_1.0.34.md`、`PROJECT_STATE.md` 和 `dev-logs/nexa-1.0.34.md`。
+
+打开根目录 `settings.gradle.kts`；使用现有 Gradle Wrapper 构建。当前 ZIP 的具体渠道以 `CHANNEL.txt` 为准。
+
 # Nexa 1.0.18 — Note 图片预览入口精简
 
 Current Stable: `com.nexa.app` / `Nexa` / `1.0.18` / code `23`.

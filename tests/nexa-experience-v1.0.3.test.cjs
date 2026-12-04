@@ -30,7 +30,7 @@ test('Space is split into hub and focused second-level pages instead of one endl
 test('Space search entry preserves its requested second-level destination without observer race', () => {
   const ws = read('ui/nexa-workspace.js');
   assert.match(ws, /preserveSpaceViewOnEntry=false/);
-  assert.match(ws, /spaceView='library'.*preserveSpaceViewOnEntry=true.*NexaShell\.navigate\('space'\)/s);
+  assert.match(ws, /spaceView='library'.*preserveSpaceViewOnEntry=true.*NexaShell\.navigate\('space',\(\)=>/s);
   assert.match(ws, /if\(!preserveSpaceViewOnEntry\)\{spaceView='hub'/);
 });
 
