@@ -24,6 +24,12 @@ jobs:
           node --check ui/nexa-workspace.js
           node --test tests/fmv-lab1.test.cjs
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Ensure SDK 35
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - name: Assemble isolated APK
         run: |
           chmod +x gradlew
