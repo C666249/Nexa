@@ -37,12 +37,17 @@ jobs:
           key=$(mktemp)
           trap 'rm -f "$key"' EXIT
           printf '%s' "$NEXA_LAB_KEYSTORE_B64" | base64 --decode > "$key"
-          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          dir=$(dirname "$tools")
+          dir="$ANDROID_HOME/build-tools/35.0.0"
+          if [ ! -x "$dir/apksigner" ]; then sdkmanager 'build-tools;35.0.0'; fi
+          tools="$dir/apksigner"
+          expected=$(tr -d '\r\n' < android/app/src/main/res/raw/nexa_lab_signer.txt)
+          actual=$(keytool -exportcert -keystore "$key" -alias nexa-lab -storepass:env NEXA_LAB_KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)
+          test "$expected" = "$actual"
           mkdir -p release-out
           files=(android/app/build/outputs/apk/release/*.apk)
           test "${#files[@]}" -eq 1
           "$tools" sign --ks "$key" --ks-key-alias nexa-lab --ks-pass env:NEXA_LAB_KEYSTORE_PASSWORD --out release-out/signed.apk "${files[0]}"
+          "$tools" verify --min-sdk-version 26 --print-certs release-out/signed.apk
           python3 tools/nexa_lab_release.py --apk release-out/signed.apk --commit "$GITHUB_SHA" \
             --out release-out/nexa-lab-update.json --aapt "$dir/aapt" --apksigner "$tools"
           code=$(jq -r .versionCode release-out/nexa-lab-update.json)
@@ -52,4 +57,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           bash tools/publish-nexa-lab.sh release-out
+
 
