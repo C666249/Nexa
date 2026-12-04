@@ -55,6 +55,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var webView: WebView
+    private lateinit var glassHost: NexaGlassOverlay
     private val backupStore by lazy { NexaBackupStore(this) }
     private var backupWebSnapshot = ""
     @Volatile private var backupBusy = false
@@ -184,7 +185,8 @@ class MainActivity : AppCompatActivity() {
             loadUrl("file:///android_asset/todo.html")
         }
 
-        setContentView(webView)
+        glassHost = NexaGlassOverlay(this, webView)
+        setContentView(glassHost.root)
         installImeInsetsBridge()
         registerNativeMutationReceiver()
 
@@ -226,6 +228,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        if (::glassHost.isInitialized) glassHost.close()
         if (externalImportLaunched) externalImportWentBackground = true
         super.onPause()
     }
@@ -246,12 +249,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (::glassHost.isInitialized) glassHost.close()
         try { unregisterReceiver(nativeMutationReceiver) } catch (_: Exception) {}
         super.onDestroy()
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (::glassHost.isInitialized && glassHost.close()) return
         if (!pageReady) {
             if (webView.canGoBack()) webView.goBack() else finish()
             return
@@ -866,6 +871,7 @@ private fun setLauncherIcon(keyRaw: String): String {
 }
 
     inner class AndroidBridge {
+        @JavascriptInterface fun openFmvGlassStudio() { runOnUiThread { if (::glassHost.isInitialized && !isFinishing && !isDestroyed) glassHost.open() } }
         @JavascriptInterface fun getLauncherIcon(): String = launcherIconKey()
         @JavascriptInterface fun setLauncherIcon(key: String): String = this@MainActivity.setLauncherIcon(key)
         @JavascriptInterface @Synchronized fun beginNexaBackup(web: String, importing: Boolean): String {

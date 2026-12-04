@@ -83,7 +83,7 @@
  function toolButton(label,sub,attrs){return '<button class="nexa-space-tool" '+attrs+'><span><strong>'+esc(label)+'</strong><small>'+esc(sub)+'</small></span><span class="nexa-space-tool-chevron">'+spaceIcon('chevron')+'</span></button>';}
  function renderTools(el){
   el.innerHTML=pageHead('工具与设置','常用工具独立成页，不再被上百条内容推到最底部。','')+
-   '<section class="nexa-paper nexa-space-tools-group"><h2>个性化</h2>'+toolButton('应用图标','星芒 / 经典 N / 暖色清单','data-nx-app-icon')+toolButton('笔记工具栏自定义','调整常驻工具和更多工具的顺序','data-nx-toolbar')+'</section>'+
+   '<section class="nexa-paper nexa-space-tools-group"><h2>个性化</h2>'+toolButton('液态玻璃调控室','FMV 原生折射 · 16 项参数 · 7 种预设','data-nx-fmv-glass')+toolButton('应用图标','星芒 / 经典 N / 暖色清单','data-nx-app-icon')+toolButton('笔记工具栏自定义','调整常驻工具和更多工具的顺序','data-nx-toolbar')+'</section>'+
    '<section class="nexa-paper nexa-space-tools-group"><h2>效率工具</h2>'+toolButton('AI 助手','用自然语言创建、查询和整理待办','data-nexa-action="ai"')+toolButton('回收站','恢复误删任务或永久清理','data-nexa-action="recycle"')+toolButton('每日总结提醒','设置每天固定时间的总结提醒','data-nexa-action="reminders"')+toolButton('使用指南','查看手势与主要功能说明','data-nexa-action="help"')+'</section>'+
    '<section class="nexa-paper nexa-space-tools-group"><h2>数据</h2>'+toolButton('数据迁移与备份','完整导出或从备份恢复 Nexa','data-nx-migration')+'</section>';
  }
@@ -172,6 +172,7 @@
   if(b.hasAttribute('data-nx-more')){libraryLimit+=SPACE_BATCH;renderResults();return;}
   if(b.hasAttribute('data-nx-favorite-more')){favoriteLimit+=SPACE_BATCH;renderFavoriteResults();return;}
   if(b.hasAttribute('data-nx-new')){manage(null);return;}
+  if(b.hasAttribute('data-nx-fmv-glass')){if(window.AndroidBridge?.openFmvGlassStudio)AndroidBridge.openFmvGlassStudio();else showToast('仅 Android Lab 支持原生玻璃调控室');return;}
   if(b.hasAttribute('data-nx-app-icon')){appIconPicker();return;}
   if(b.dataset.nxIconChoice){
    safe(()=>{

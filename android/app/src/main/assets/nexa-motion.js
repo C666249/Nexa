@@ -210,8 +210,34 @@
  function drawRings(scope){const rings=[...(scope?.querySelectorAll?.('.nexa-ring .value[data-nexa-progress]')||[])];if(!rings.length)return;const play=ringEntry!==homeEntry;ringEntry=homeEntry;rings.forEach(circle=>{const target=clamp(Number(circle.dataset.nexaProgress)||0,0,100);circle.setAttribute('stroke-dasharray',target+' 100');if(!play||reduced())return;if(typeof circle.animate==='function')circle.animate([{strokeDasharray:'0 100',opacity:.25},{strokeDasharray:target+' 100',opacity:1}],{duration:720,easing:ease.emphasized,fill:'none'});});}
 
  function navIndicator(nav,active){
-  if(!nav||!active)return;let indicator=nav.querySelector('.nexa-nav-indicator');if(!indicator){indicator=document.createElement('span');indicator.className='nexa-nav-indicator';indicator.setAttribute('aria-hidden','true');nav.prepend(indicator);}
-  const nr=nav.getBoundingClientRect(),ar=active.getBoundingClientRect();const x=ar.left-nr.left,y=ar.top-nr.top,w=ar.width,h=ar.height;indicator.style.setProperty('--nexa-nav-x',x+'px');indicator.style.setProperty('--nexa-nav-y',y+'px');indicator.style.setProperty('--nexa-nav-w',w+'px');indicator.style.setProperty('--nexa-nav-h',h+'px');
+  if(!nav||!active)return;let indicator=nav.querySelector('.nexa-nav-indicator');
+  if(!indicator){indicator=document.createElement('span');indicator.className='nexa-nav-indicator';indicator.setAttribute('aria-hidden','true');nav.prepend(indicator);}
+  const nr=nav.getBoundingClientRect(),ar=active.getBoundingClientRect();
+  if(!nr.width||!ar.width)return;
+  const x=ar.left-nr.left,y=ar.top-nr.top,w=ar.width,h=ar.height;
+  // FMV-NAV-LEDGER-TAB-001, original elasticTabAt geometry (420ms).
+  // Retarget from the currently rendered capsule rather than replaying a stale tab.
+  const state=indicator.__fmvTabState;
+  if(state&&state.targetX===x&&state.targetW===w&&state.targetY===y&&state.targetH===h)return;
+  if(state?.frame)cancelAnimationFrame(state.frame);
+  const from=state?state.left+state.width/2:x+w/2,fromW=state?state.width:w;
+  const fromY=state?state.y:y,fromH=state?state.h:h;
+  const next={left:state?state.left:x,width:fromW,y:fromY,h:fromH,frame:0,targetX:x,targetW:w,targetY:y,targetH:h};
+  indicator.__fmvTabState=next;
+  const paint=(left,width,scaleY,top,height)=>{next.left=left;next.width=width;next.y=top;next.h=height;
+    indicator.style.setProperty('--nexa-nav-x',left+'px');indicator.style.setProperty('--nexa-nav-y',top+'px');
+    indicator.style.setProperty('--nexa-nav-w',width+'px');indicator.style.setProperty('--nexa-nav-h',height+'px');
+    indicator.style.setProperty('--fmv-nav-scale-y',String(scaleY));};
+  if(!state||reduced()){paint(x,w,1,y,h);return;}
+  const begin=performance.now(),travel=x+w/2-from;
+  const tick=now=>{
+    if(indicator.__fmvTabState!==next||!indicator.isConnected)return;
+    const p=Math.min(1,Math.max(0,(now-begin)/420)),ease=1-Math.pow(1-p,3);
+    const center=from+travel*ease+Math.sin(2*Math.PI*p)*(1-p)*travel*.045;
+    const width=fromW+(w-fromW)*ease+Math.max(0,Math.sin(Math.PI*p))*Math.min(28,Math.abs(travel)*.24);
+    paint(center-width/2,width,1-.045*Math.sin(Math.PI*p),fromY+(y-fromY)*ease,fromH+(h-fromH)*ease);
+    if(p<1)next.frame=requestAnimationFrame(tick);else{next.frame=0;paint(x,w,1,y,h);}
+  };next.frame=requestAnimationFrame(tick);
  }
  function routeAxis(from,to){const order=['home','todo','notes','daily','space'],a=order.indexOf(from),b=order.indexOf(to);if(from==='home'&&to!=='home')return 'child';if(to==='home'&&from!=='home')return 'parent';if(a>=0&&b>=0)return b>a?'forward':'back';return 'forward';}
  function markRouteMotion(body,from,to){

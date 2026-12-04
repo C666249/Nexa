@@ -8,11 +8,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.nexa.app.cloud"
+        applicationId = "com.nexa.app.lab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 43
-        versionName = "1.0.37"
+        versionCode = 103401
+        versionName = "1.0.34-lab.1"
         testInstrumentationRunner = "com.nexa.app.BackupInstrumentation"
     }
 
@@ -37,7 +37,7 @@ android {
     applicationVariants.all {
         val variantBuildType = buildType.name
         outputs.all {
-            (this as com.android.build.gradle.internal.api.ApkVariantOutputImpl).outputFileName = "Nexa-Cloud-1.0.37-${variantBuildType}.apk"
+            (this as com.android.build.gradle.internal.api.ApkVariantOutputImpl).outputFileName = "Nexa-Lab-1.0.34-1-${variantBuildType}.apk"
         }
     }
 }
