@@ -1,0 +1,55 @@
+name: Publish fixed-signed Nexa Todo Lab
+on:
+  push:
+    branches: [lab-todo-gold34]
+    paths: ['android/**', 'ui/**', 'tools/nexa_lab_release.py', 'tools/publish-nexa-lab.sh', '.github/workflows/nexa-lab-todo.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: nexa-lab-todo-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'C666249/Nexa' && github.ref == 'refs/heads/lab-todo-gold34'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test the source and build the release
+        run: |
+          set -euo pipefail
+          for asset in ui/*; do cmp "$asset" "android/app/src/main/assets/${asset#ui/}"; done
+          node --test tests/*.test.cjs tests/*.test.js
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon
+      - name: Sign with the fixed key and verify the APK
+        env:
+          NEXA_LAB_KEYSTORE_B64: ${{ secrets.NEXA_LAB_KEYSTORE_B64 }}
+          NEXA_LAB_KEYSTORE_PASSWORD: ${{ secrets.NEXA_LAB_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$NEXA_LAB_KEYSTORE_B64" && test -n "$NEXA_LAB_KEYSTORE_PASSWORD"
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$NEXA_LAB_KEYSTORE_B64" | base64 --decode > "$key"
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          dir=$(dirname "$tools")
+          mkdir -p release-out
+          files=(android/app/build/outputs/apk/release/*.apk)
+          test "${#files[@]}" -eq 1
+          "$tools" sign --ks "$key" --ks-key-alias nexa-lab --ks-pass env:NEXA_LAB_KEYSTORE_PASSWORD --out release-out/signed.apk "${files[0]}"
+          python3 tools/nexa_lab_release.py --apk release-out/signed.apk --commit "$GITHUB_SHA" \
+            --out release-out/nexa-lab-update.json --aapt "$dir/aapt" --apksigner "$tools"
+          code=$(jq -r .versionCode release-out/nexa-lab-update.json)
+          mv release-out/signed.apk "release-out/Nexa-Lab-$code.apk"
+      - name: Publish an immutable version and advance the Lab channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tools/publish-nexa-lab.sh release-out
+
