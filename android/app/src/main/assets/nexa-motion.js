@@ -28,13 +28,23 @@
  function animateReflow(before,container){
   if(!before||!container||reduced())return;
   flowRows(container).forEach(el=>{const k=motionKey(el),old=k&&before.get(k);if(!old||!el.getBoundingClientRect)return;const now=el.getBoundingClientRect(),dx=old.left-now.left,dy=old.top-now.top;if(Math.abs(dx)<.5&&Math.abs(dy)<.5)return;
-   if(typeof el.animate==='function')el.animate([{transform:`translate3d(${dx}px,${dy}px,0)`,offset:0},{transform:'translate3d(0,0,0)',offset:1}],{duration:430,easing:ease.spring});
+   if(typeof el.animate==='function')el.animate([{transform:`translate3d(${dx}px,${dy}px,0)`,offset:0},{transform:'translate3d(0,0,0)',offset:1}],{duration:360,easing:ease.spring});
    else{el.style.transition='none';el.style.transform=`translate3d(${dx}px,${dy}px,0)`;raf2(()=>{el.style.transition=`transform 420ms ${ease.spring}`;el.style.transform='';});}
   });
+ }
+ // FMV-CARD-LEDGER-FLIGHT-001: cubic path, sampled by arc length, not linear t.
+ function ledgerDepartureTrace(rect,options){
+  const fromX=Number(options.fromX)||0,w=Math.max(1,Number(rect.width)||280),h=Math.max(1,Number(rect.height)||72),carry=Math.min(16,w*.045);
+  const xs=[fromX,fromX-carry*2.2,fromX+w*.24,fromX+Math.max(w*.88,300)],ys=[0,-6,-h*1.95,-Math.max(275,h*3.5)];
+  const cubic=(a,t)=>{const u=1-t;return u*u*u*a[0]+3*u*u*t*a[1]+3*u*t*t*a[2]+t*t*t*a[3];};
+  let points=[],total=0;for(let i=0;i<=90;i++){const t=i/90,x=cubic(xs,t),y=cubic(ys,t);if(i)total+=Math.hypot(x-points[i-1].x,y-points[i-1].y);points.push({x,y,d:total});}
+  const frames=[];for(let i=0;i<=24;i++){const p=i/24,dist=total*p;let j=1;while(j<90&&points[j].d<dist)j++;const a=points[j-1],b=points[j],q=(dist-a.d)/Math.max(1e-8,b.d-a.d),x=a.x+(b.x-a.x)*q,y=a.y+(b.y-a.y)*q,fade=clamp((p-.48)/.50,0,1);frames.push({offset:p,transform:`translate3d(${x}px,${y}px,0) rotate(${-12*p}deg) scale(${1-.20*p})`,opacity:1-fade*fade*(3-2*fade),filter:'blur(0)'});}
+  return {direction:1,fromX,x:xs[3],lift:ys[3],rotate:-12,duration:640,frames};
  }
  function departureTrace(element,options){
   options=options||{};
   const rect=element?.getBoundingClientRect?element.getBoundingClientRect():{width:280,height:72};
+  if(options.ledgerFlight)return ledgerDepartureTrace(rect,options);
   const direction=options.direction===-1?-1:1;
   const fromX=Number(options.fromX)||0;
   const x=direction*clamp((Number(rect.width)||280)*.58,132,224);
@@ -63,7 +73,7 @@
    element.style.transform=last.transform;element.style.opacity='0';element.style.filter='blur(1.4px)';setTimeout(complete,450);return Promise.resolve(trace);
   }
   const animation=element.animate(trace.frames,{duration:trace.duration,easing:ease.depart,fill:'forwards'});
-  const promise=animation.finished.catch(()=>{}).then(()=>{complete();return trace;});setTimeout(complete,560);return promise;
+  const promise=animation.finished.catch(()=>{}).then(()=>{complete();return trace;});setTimeout(complete,trace.duration+110);return promise;
  }
  function favoriteCurve(element,done,options){
   options=options||{};let finished=false;
@@ -369,14 +379,36 @@
 
  function installNotePeek(){if(!hasDOM()||document.__nexaNotePeekInstalled)return;document.__nexaNotePeekInstalled=true;const list=document.getElementById('noteList');if(!list)return;let timer=0,row=null,x=0,y=0,peekId=0,suppress=0;const clear=()=>{if(timer)clearTimeout(timer);timer=0;row=null;peekId=0;};list.addEventListener('touchstart',e=>{if(!e.touches.length||e.target.closest('.note-swipe-actions,.note-recent-card__path,button'))return;const r=e.target.closest('.note-swipe-row[data-note-swipe-id]');if(!r)return;row=r;peekId=0;x=e.touches[0].clientX;y=e.touches[0].clientY;timer=setTimeout(()=>{timer=0;if(!row)return;peekId=Number(row.dataset.noteSwipeId);suppress=Date.now()+650;showPeek(row,'note',peekId);},390);},{passive:true,capture:true});list.addEventListener('touchmove',e=>{if(!row||!e.touches.length)return;const dx=e.touches[0].clientX-x,dy=e.touches[0].clientY-y;if(peekId&&dy<-54&&Math.abs(dy)>Math.abs(dx)){document.dispatchEvent(new CustomEvent('nexa:peek-action',{detail:{kind:'note',id:peekId,action:'open'}}));closePeek();clear();suppress=Date.now()+650;return;}if(!peekId&&Math.hypot(dx,dy)>10)clear();},{passive:true,capture:true});list.addEventListener('touchend',()=>{if(timer)clear();else{row=null;peekId=0;}},{passive:true,capture:true});list.addEventListener('touchcancel',clear,{passive:true,capture:true});list.addEventListener('click',e=>{if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation();}},true);}
 
+ // FMV-HERO-CONTINUITY-001: note card and editor header share measured geometry.
+ let noteHero=null;
  function noteMorph(source,openFn){
   if(!source||typeof openFn!=='function'||reduced()||!hasDOM()){openFn?.();return;}
-  const editor=document.getElementById('noteEditor'),srcTitle=source.querySelector('.note-node-title'),dstTitle=document.getElementById('noteEditorTitle');
-  if(typeof document.startViewTransition==='function'&&editor){source.style.viewTransitionName='nexa-note-card';if(srcTitle)srcTitle.style.viewTransitionName='nexa-note-title';const vt=document.startViewTransition(()=>{source.style.viewTransitionName='';if(srcTitle)srcTitle.style.viewTransitionName='';openFn();editor.style.viewTransitionName='nexa-note-card';if(dstTitle)dstTitle.style.viewTransitionName='nexa-note-title';});vt.finished.catch(()=>{}).then(()=>{source.style.viewTransitionName='';if(srcTitle)srcTitle.style.viewTransitionName='';editor.style.viewTransitionName='';if(dstTitle)dstTitle.style.viewTransitionName='';});return;}
-  const r=source.getBoundingClientRect();openFn();if(!editor)return;const cx=r.left+r.width/2,cy=r.top+r.height/2,dx=cx-innerWidth/2,dy=cy-innerHeight/2;editor.animate?.([{opacity:.15,transform:`translate3d(${dx*.18}px,${dy*.18}px,0) scale(.94)`,borderRadius:'18px'},{opacity:1,transform:'none',borderRadius:'0'}],{duration:360,easing:ease.emphasized});
+  const editor=document.getElementById('noteEditor'),r=source.getBoundingClientRect();
+  noteHero={id:source.getAttribute('data-note-open-id')||source.closest('[data-note-open-id]')?.getAttribute('data-note-open-id'),rect:r};
+  openFn();if(!editor||!editor.animate)return;
+  const dest=editor.getBoundingClientRect();if(!dest.width||!dest.height)return;
+  const sx=Math.max(.04,r.width/dest.width),sy=Math.max(.04,r.height/dest.height);
+  editor.__fmvHero?.cancel();editor.__fmvHero=editor.animate([{transformOrigin:'top left',transform:`translate(${r.left-dest.left}px,${r.top-dest.top}px) scale(${sx},${sy})`,borderRadius:'18px',opacity:.72},{transformOrigin:'top left',transform:'none',borderRadius:'0',opacity:1}],{duration:420,easing:'cubic-bezier(.18,.82,.22,1)'});
  }
-
- function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
+ function captureNoteReturn(){
+  if(!noteHero||reduced())return null;const h=noteHero;noteHero=null;
+  const editor=document.getElementById('noteEditor');if(!editor||!editor.getBoundingClientRect().width)return null;
+  editor.__fmvHero?.cancel();
+  const r=editor.getBoundingClientRect(),ghost=document.createElement('div');
+  ghost.className='fmv-note-return-ghost';ghost.setAttribute('aria-hidden','true');
+  const title=document.createElement('strong');title.textContent=document.getElementById('noteEditorTitle')?.value||'Note';ghost.append(title);
+  Object.assign(ghost.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});document.body.append(ghost);
+  return {ghost,rect:r,hero:h};
+ }
+ function finishNoteReturn(state){
+  requestAnimationFrame(()=>{const {ghost,rect:r,hero}=state;if(!ghost.isConnected)return;
+   const source=hero.id?Array.from(document.querySelectorAll('[data-note-open-id]')).find(x=>x.getAttribute('data-note-open-id')===hero.id&&x.getBoundingClientRect().width):null;
+   const t=source?.getBoundingClientRect()||hero.rect;if(!t.width||!t.height){ghost.remove();return;}
+   const anim=ghost.animate([{transformOrigin:'top left',transform:'none',opacity:.96},{transformOrigin:'top left',transform:`translate(${t.left-r.left}px,${t.top-r.top}px) scale(${t.width/r.width},${t.height/r.height})`,opacity:.15,borderRadius:'18px'}],{duration:330,easing:'cubic-bezier(.3,.65,.3,1)'});
+   anim.finished.catch(()=>{}).then(()=>ghost.remove());setTimeout(()=>ghost.remove(),450);
+  });
+ }
+  function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
  if(hasDOM()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else setTimeout(install,0);}
- return {ease,reduced,captureFlow,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,enableTodoReorder,enableChipReorder,noteMorph,install};
+ return {ease,reduced,captureFlow,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,enableTodoReorder,enableChipReorder,noteMorph,captureNoteReturn,finishNoteReturn,install};
 });

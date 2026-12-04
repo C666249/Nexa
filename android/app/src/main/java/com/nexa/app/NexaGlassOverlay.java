@@ -19,6 +19,7 @@ public final class NexaGlassOverlay {
     private final Activity activity;
     private final WebView web;
     private FrameLayout overlay;
+    private NexaNativeNavGlass nativeNav;
     private Bitmap snapshot;
     private Rect captureRect;
     private int generation;
@@ -28,10 +29,14 @@ public final class NexaGlassOverlay {
         this.activity=activity;this.web=web;
         root=new FrameLayout(activity);root.setBackgroundColor(bg);
         root.addView(web,new FrameLayout.LayoutParams(-1,-1));
+        if(Build.VERSION.SDK_INT>=33){nativeNav=new NexaNativeNavGlass(activity,web,root);root.addView(nativeNav,new FrameLayout.LayoutParams(1,1));nativeNav.setVisibility(View.GONE);}
     }
     private int dp(float x){return Math.round(x*activity.getResources().getDisplayMetrics().density);}
+    public void updateNav(String json){if(nativeNav!=null){if(overlay!=null||pending)nativeNav.hide();else nativeNav.update(json);}}
+    public void hideNav(){if(nativeNav!=null)nativeNav.hide();}
     public void open(){
         if(overlay!=null||pending)return;
+        hideNav();
         if(Build.VERSION.SDK_INT<33){Toast.makeText(activity,"Android 13+ 才支持原生光学折射",Toast.LENGTH_SHORT).show();return;}
         if(root.getWidth()<=0||root.getHeight()<=0)return;
         final int ticket=++generation;

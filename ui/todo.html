@@ -5908,9 +5908,12 @@ function hideNoteEditorShell() {
   document.documentElement.classList.remove('note-editor-open'); document.body.classList.remove('note-editor-open');
 }
 function closeNoteEditor(options) {
-  options=options||{}; saveCurrentNote(); hideNoteEditorShell(); currentNoteId=null; noteEditorMode='read'; clearSuspendedNoteWorkspace();
+  options=options||{};
+  const returnGhost=options.restoreOrigin!==false&&window.NexaMotion?.captureNoteReturn?.();
+  saveCurrentNote(); hideNoteEditorShell(); currentNoteId=null; noteEditorMode='read'; clearSuspendedNoteWorkspace();
   var origin=noteOpenOrigin; noteOpenOrigin=null;
   if(options.restoreOrigin!==false && origin) restoreNoteSurfaceContext(origin); else renderNoteList();
+  if(returnGhost)window.NexaMotion?.finishNoteReturn?.(returnGhost);
 }
 function navigateFromEditorToTopic(topicId) {
   saveCurrentNote(); closeNoteEditor({restoreOrigin:false});
@@ -6760,13 +6763,36 @@ function persistTodosWithoutRender() {
   syncToAndroid();
 }
 
-function finishChecklistAnimation(el, shell, expanded, seq) {
+// FMV-DISCLOSURE-CASCADE-001: real-height parent, bounded stagger, reverse on collapse.
+function clearChecklistRowAnimations(el) {
+  (el.__checklistRowAnimations || []).forEach(a=>a.cancel());
+  el.__checklistRowAnimations=[];
+}
+function animateChecklistCascade(el, expanding, duration) {
+  const rows=Array.from(el.querySelectorAll('.todo-subitem,.todo-checklist-add'));
+  // Sample the currently painted state before interrupting the old animation.
+  const old=new Map(rows.map(row=>{const s=getComputedStyle(row);return [row,{opacity:Number(s.opacity),transform:s.transform==='none'?'translateY(0) scaleY(1)':s.transform}];}));
+  const interrupt=!!el.__checklistRowAnimations?.length;
+  clearChecklistRowAnimations(el);
+  if(window.NexaMotion?.reduced?.()||!rows.length||!rows[0].animate)return;
+  const maxStagger = expanding ? 180 : 120;
+  const step=rows.length>1?Math.min(expanding?42:32,maxStagger/(rows.length-1)):0;
+  const ordered=expanding?rows:rows.slice().reverse();
+  el.__checklistRowAnimations=ordered.map((row,index)=>{
+    const first=interrupt?old.get(row):expanding?{opacity:0,transform:'translate3d(0,-9px,0) scaleY(.82)'}:{opacity:1,transform:'translate3d(0,0,0) scaleY(1)'};
+    const last=expanding?{opacity:1,transform:'translate3d(0,0,0) scaleY(1)'}:{opacity:0,transform:'translate3d(0,-9px,0) scaleY(.84)'};
+    const delay=(expanding?58:0)+index*step;
+    return row.animate([first,last],{duration:Math.max(60,Math.min(expanding?245:175,duration-delay)),delay,easing:expanding?'cubic-bezier(.18,.86,.25,1)':'cubic-bezier(.36,0,.70,.34)',fill:'both'});
+  });
+}
+function finishChecklistAnimation(el, shell, expanded, seq, duration) {
   if (!el || !shell) return;
   if (el.__checklistTransitionEnd) shell.removeEventListener('transitionend', el.__checklistTransitionEnd);
   clearTimeout(el.__checklistAnimationTimer);
   const done = function() {
     if (el.__checklistAnimationSeq !== seq || !el.classList.contains('checklist-animating')) return;
     el.classList.remove('checklist-animating', 'checklist-collapsing');
+    clearChecklistRowAnimations(el);
     shell.style.height = '';
     shell.style.transition = '';
     if (expanded) shell.classList.add('expanded');
@@ -6777,7 +6803,7 @@ function finishChecklistAnimation(el, shell, expanded, seq) {
     if (ev.target === shell && ev.propertyName === 'height') done();
   };
   shell.addEventListener('transitionend', el.__checklistTransitionEnd);
-  el.__checklistAnimationTimer = setTimeout(done, expanded ? 330 : 280);
+  el.__checklistAnimationTimer = setTimeout(done, duration+45);
 }
 
 function toggleChecklistExpanded(id) {
@@ -6826,12 +6852,16 @@ function toggleChecklistExpanded(id) {
 
   // Measure expanded content even though the shell is currently height-locked.
   const targetHeight = expanding ? shell.scrollHeight : 0;
+  const rowCount=el.querySelectorAll('.todo-subitem,.todo-checklist-add').length;
+  const duration=window.NexaMotion?.reduced?.()?1:expanding?Math.min(535,350+Math.min(rowCount,7)*24):Math.min(420,270+Math.min(rowCount,7)*18);
+  shell.style.setProperty('--fmv-checklist-duration',duration+'ms');
+  animateChecklistCascade(el,expanding,duration);
   requestAnimationFrame(function() {
     requestAnimationFrame(function() {
       if (el.__checklistAnimationSeq !== seq || !el.classList.contains('checklist-animating')) return;
       shell.style.transition = '';
       shell.style.height = targetHeight + 'px';
-      finishChecklistAnimation(el, shell, expanding, seq);
+      finishChecklistAnimation(el, shell, expanding, seq, duration);
     });
   });
 }
@@ -7055,6 +7085,7 @@ function deleteTodoById(id, silentOrOptions) {
   if (el && window.NexaMotion) {
     NexaMotion.curveAway(el, finish, {
       direction:-1,
+      ledgerFlight:true,
       fromX:Number(options.fromX)||0,
       capture:function(trace){ motionTrace=trace; }
     });
@@ -12968,5 +12999,6 @@ loadNotes();
 <script src="nexa-shell.js"></script>
 <script src="nexa-workspace.js"></script>
 <script src="nexa-highlight.js"></script>
+<script src="fmv-lab2.js"></script>
 </body>
 </html>

@@ -11,8 +11,8 @@ android {
         applicationId = "com.nexa.app.lab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 103401
-        versionName = "1.0.34-lab.1"
+        versionCode = 103402
+        versionName = "1.0.34-lab.2"
         testInstrumentationRunner = "com.nexa.app.BackupInstrumentation"
     }
 
@@ -37,7 +37,7 @@ android {
     applicationVariants.all {
         val variantBuildType = buildType.name
         outputs.all {
-            (this as com.android.build.gradle.internal.api.ApkVariantOutputImpl).outputFileName = "Nexa-Lab-1.0.34-1-${variantBuildType}.apk"
+            (this as com.android.build.gradle.internal.api.ApkVariantOutputImpl).outputFileName = "Nexa-Lab-1.0.34-2-${variantBuildType}.apk"
         }
     }
 }

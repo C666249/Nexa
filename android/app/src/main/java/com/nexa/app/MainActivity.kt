@@ -228,7 +228,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        if (::glassHost.isInitialized) glassHost.close()
+        if (::glassHost.isInitialized) { glassHost.close(); glassHost.hideNav() }
         if (externalImportLaunched) externalImportWentBackground = true
         super.onPause()
     }
@@ -249,7 +249,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        if (::glassHost.isInitialized) glassHost.close()
+        if (::glassHost.isInitialized) { glassHost.close(); glassHost.hideNav() }
         try { unregisterReceiver(nativeMutationReceiver) } catch (_: Exception) {}
         super.onDestroy()
     }
@@ -871,6 +871,7 @@ private fun setLauncherIcon(keyRaw: String): String {
 }
 
     inner class AndroidBridge {
+        @JavascriptInterface fun fmvNavGeometry(json: String) { if (json.length <= 4096) runOnUiThread { if (::glassHost.isInitialized && !isFinishing && !isDestroyed) glassHost.updateNav(json) } }
         @JavascriptInterface fun openFmvGlassStudio() { runOnUiThread { if (::glassHost.isInitialized && !isFinishing && !isDestroyed) glassHost.open() } }
         @JavascriptInterface fun getLauncherIcon(): String = launcherIconKey()
         @JavascriptInterface fun setLauncherIcon(key: String): String = this@MainActivity.setLauncherIcon(key)

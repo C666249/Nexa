@@ -1,5 +1,5 @@
-# Nexa FMV Lab 1
-Version 1.0.34-lab.1 / code 103401 / com.nexa.app.lab / Nexa Lab.
-Experimental basis: Gold34 interaction branch 58c4b9c88d249d6471cfc3b84a5c7c55a99e1661. Its existing build verified original Gold34 shell/timeline/motion/todo hashes; its package/build and inherited full tree are Cloud reconstruction, NOT independently proven identical to the original 1.0.34 Stable ZIP. Do not promote to main/Stable; do not claim exact original Stable baseline. The original archive must be supplied for exact production migration.
-FMV 933ab84c704738c70a6a93592677076467e85e57: original NativeLiquidGlassDrawable, NativeGlassStudio and NativeBackdropFrame copied. Space > Tools & Settings > 液态玻璃调控室 opens a native same-window sheet. One PixelCopy of the visible app before opening, bounded 1.6MP; no external screen, no on-disk snapshot. Live parameters apply to real shader on frozen backdrop; no global WebView glass conversion yet. Existing WebView navigation and business/storage owners remain intact. FMV-NAV-LEDGER-TAB-001 geometry adapted to existing indicator; 420ms, retarget and reduced motion.
-Temporary debug signing, standalone Lab; do not uninstall Stable. No in-app update or signing secrets. Actual device shader/performance pending.
+# Nexa FMV Lab 2
+1.0.34-lab.2 / 103402 / com.nexa.app.lab. Based on Lab1 f652567a576ee2b4825d85408744538c59b833f6, inherited Gold34 reconstruction (not verified original Stable ZIP). FMV 933ab84c704738c70a6a93592677076467e85e57.
+- Native nav optical layer: same AGSL engine, bounded WebView-only software bitmap strip, coalesced scroll/mutation updates, foreground vectors/text independent, DOM still owns routing and input; fallback to original HTML nav if capture unavailable. Not continuous GPU-native WebView texture sharing; device validation required.
+- PDV search geometry, dual-edge spring category underline, measured checklist cascade, shared note geometry and return, physical liquid gauge and existing odometers, FlowLedger arc-length delete flight plus stable-ID reflow/undo. All existing storage/business owners retained.
+- No fixed signing, no auto-update; isolated Lab build only. Do not promote main.

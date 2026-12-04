@@ -1,0 +1,49 @@
+name: Nexa FMV Lab 2
+on:
+  push:
+    branches: [lab-fmv-2]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/lab-fmv-2'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify Lab isolation and original Gold34 untouched owners
+        run: |
+          set -euo pipefail
+          test "$(git hash-object ui/nexa-shell.js)" = "30c43d45c5612699724cce509a33468468275b30"
+          test "$(git hash-object ui/nexa-timeline.js)" = "b6b2ad7317495ef3ea6527c28d6bb365de5a3c49"
+          node --check ui/nexa-motion.js
+          node --check ui/nexa-workspace.js
+          node --check ui/fmv-lab2.js
+          node --test tests/fmv-lab2.test.cjs
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Ensure SDK 35
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Assemble isolated APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+          mkdir -p deliver
+          cp android/app/build/outputs/apk/debug/*.apk deliver/Nexa-FMV-Lab2.apk
+          BT="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$BT/aapt" dump badging deliver/Nexa-FMV-Lab2.apk > deliver/manifest.txt
+          grep -F "name='com.nexa.app.lab'" deliver/manifest.txt
+          grep -F "versionName='1.0.34-lab.2'" deliver/manifest.txt
+          "$BT/apksigner" verify --verbose --print-certs deliver/Nexa-FMV-Lab2.apk > deliver/signer.txt
+          cd deliver && sha256sum Nexa-FMV-Lab2.apk > Nexa-FMV-Lab2.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexa-FMV-Lab2-APK
+          path: deliver/*
+          if-no-files-found: error
