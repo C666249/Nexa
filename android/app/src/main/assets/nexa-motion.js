@@ -590,6 +590,33 @@
   const field=wrap?.querySelector('.nexa-search-field');
   if(!button||!input||!field)return;
   header.classList.add('nexa-pdv-search');
+  const searchIcon=document.getElementById('search-icon');
+  if(searchIcon)searchIcon.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.4 15.4 5.1 5.1"/></svg>';
+  // A dismissed keyboard can leave the input focused. Watch actual gestures.
+  let historyTouch=null;
+  const history=document.getElementById('searchHistory');
+  const closeHistory=()=>{
+   if(history?.classList.contains('active'))root.hideSearchHistory?.();
+  };
+  document.addEventListener('touchstart',event=>{
+   historyTouch=history?.classList.contains('active')&&event.touches.length===1?
+    {x:event.touches[0].clientX,y:event.touches[0].clientY}:null;
+  },{capture:true,passive:true});
+  document.addEventListener('touchmove',event=>{
+   if(!historyTouch||event.touches.length!==1)return;
+   const dx=event.touches[0].clientX-historyTouch.x,dy=event.touches[0].clientY-historyTouch.y;
+   if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){historyTouch=null;closeHistory();}
+  },{capture:true,passive:true});
+  for(const name of ['touchend','touchcancel'])document.addEventListener(name,()=>{historyTouch=null;},{capture:true,passive:true});
+  document.addEventListener('wheel',closeHistory,{capture:true,passive:true});
+  document.addEventListener('scroll',closeHistory,{capture:true,passive:true});
+  searchIcon?.addEventListener('click',event=>{
+   if(typeof currentMode!=='undefined'&&currentMode!=='notes'&&input.value.trim()){
+    event.preventDefault();event.stopImmediatePropagation();
+    input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+   }
+  },true);
+
   let progress=0,target=0,frame=0;
   const paint=()=>{
    const g=pdvSearchGeometry(progress,wrap.clientWidth);

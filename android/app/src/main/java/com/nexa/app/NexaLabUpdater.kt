@@ -1,6 +1,9 @@
 package com.nexa.app
 
 import android.app.PendingIntent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -38,7 +41,7 @@ internal object NexaLabUpdater {
     fun check(activity: MainActivity) {
         if (activity.packageName != PACKAGE || !busy.compareAndSet(false, true)) return
         val progress = AlertDialog.Builder(activity).setTitle("检查 Lab 更新")
-            .setMessage("正在读取 GitHub 发布渠道…").setCancelable(false).show()
+            .setMessage("正在读取 GitHub 发布渠道…").setCancelable(false).showRounded()
         thread(name = "NexaLabCheck") {
             try {
                 val pm = activity.packageManager
@@ -53,7 +56,7 @@ internal object NexaLabUpdater {
                         AlertDialog.Builder(activity).setTitle("发现 Nexa Lab ${release.name}")
                             .setMessage("下载完成后会打开 Android 安装确认。覆盖更新会保留 Lab 数据。")
                             .setNegativeButton("稍后", null)
-                            .setPositiveButton("下载并安装") { _, _ -> download(activity, release, pin) }.show()
+                            .setPositiveButton("下载并安装") { _, _ -> download(activity, release, pin) }.showRounded()
                     }
                 }
             } catch (error: Exception) {
@@ -96,14 +99,14 @@ internal object NexaLabUpdater {
                     try {
                         activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$PACKAGE")))
                     } catch (_: Exception) { toast(activity, "请在系统设置中授权") }
-                }.show()
+                }.showRounded()
             return
         }
         if (!busy.compareAndSet(false, true)) return
         val cancelled = AtomicBoolean()
         val progress = AlertDialog.Builder(activity).setTitle("下载 ${release.name}").setMessage("正在下载 0.0%")
             .setNegativeButton("取消") { _, _ -> cancelled.set(true) }
-            .setOnCancelListener { cancelled.set(true) }.show()
+            .setOnCancelListener { cancelled.set(true) }.showRounded()
         thread(name = "NexaLabDownload") {
             val installer = pm.packageInstaller
             var apk: File? = null
@@ -178,6 +181,27 @@ internal object NexaLabUpdater {
                 apk?.delete()
             }
         }
+    }
+
+    private fun AlertDialog.Builder.showRounded(): AlertDialog {
+        val dialog = create()
+        dialog.show()
+        val density = dialog.context.resources.displayMetrics.density
+        val paper = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 24f * density
+            setColor(Color.parseColor("#FFFDF8"))
+            setStroke(density.toInt().coerceAtLeast(1), Color.parseColor("#E8E0D4"))
+        }
+        dialog.window?.apply {
+            setBackgroundDrawable(InsetDrawable(paper, (16 * density).toInt()))
+            setDimAmount(0.30f)
+        }
+        for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
+            dialog.getButton(which)?.setTextColor(Color.parseColor("#897052"))
+        }
+        dialog.findViewById<android.widget.TextView>(android.R.id.message)?.setTextColor(Color.parseColor("#5C4D3C"))
+        return dialog
     }
 
     private fun trustedSigner(context: Context) = context.resources.openRawResource(R.raw.nexa_lab_signer).bufferedReader().use { it.readText().trim() }
