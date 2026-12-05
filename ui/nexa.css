@@ -574,6 +574,7 @@ body.note-editor-open #categoryBar{display:none!important}
 .nexa-pdv-search .search-history,.nexa-pdv-search .note-search-scope-menu{z-index:6}
 body:is([data-nexa-page="todo"],[data-nexa-page="notes"]):has(.nexa-pdv-search){overflow-anchor:none}
 .nexa-library.nexa-library-flat{padding:0;margin-inline:-4px}
+@media(min-width:361px) and (max-width:380px){.nexa-library.nexa-library-flat{margin-inline:-8px}}
 @media(max-width:360px){.nexa-library.nexa-library-flat{margin-inline:-2px}}
 body[data-nexa-page="space"].nexa-favorite-note-open #nexaPages{display:block!important;pointer-events:none}
 body[data-nexa-page="space"].nexa-favorite-note-open #nexaSpace{pointer-events:none}
