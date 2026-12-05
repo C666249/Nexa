@@ -5214,7 +5214,7 @@ function renderNoteSearchResults(listEl, emptyEl, summaryEl) {
     var icon=item.kind==='topic'?'📁':'📄';
     var kind=item.kind==='topic'?'主题':(item.matchSource==='body'?'笔记 · 正文':'笔记');
     var snippet=item.snippet?'<div class="note-search-result__snippet">'+highlightNoteSearchText(item.snippet,noteSearchQuery)+'</div>':'';
-    html+='<div class="note-search-result '+(item.kind==='topic'?'note-topic-card':'note-doc-card')+'" style="animation-delay:'+Math.min(index*32,192)+'ms" onclick="openNoteSearchResult(\''+item.kind+'\','+item.id+')">'+
+    html+='<div class="note-search-result '+(item.kind==='topic'?'note-topic-card':'note-doc-card')+'" data-nexa-result="'+item.kind+':'+item.id+'" onclick="openNoteSearchResult(\''+item.kind+'\','+item.id+',this)">'+
       '<span class="note-node-icon">'+icon+'</span><div class="note-search-result__copy"><div class="note-search-result__kind">'+kind+'</div><div class="note-node-title">'+highlightNoteSearchText(item.title,noteSearchQuery)+'</div>'+snippet+'<div class="note-search-result__path">'+escapeHtml(item.pathLabel)+'</div></div><span style="color:var(--text-tertiary)">›</span></div>';
   });
   listEl.innerHTML=html;
@@ -5234,11 +5234,12 @@ function clearNoteGlobalSearch(options) {
   if(options.render!==false)renderNoteList();
   if(options.focus)searchInput.focus();
 }
-function openNoteSearchResult(kind,id) {
+function openNoteSearchResult(kind,id,source) {
   if(kind==='note'){
     var q=String(noteSearchQuery||'');
     noteOpenOrigin=captureNoteSurfaceContext();
-    openNoteEditor(Number(id),{preserveKeyboard:false,forceRead:true,searchHighlight:noteSearchMode==='all'?q:''});
+    const open=()=>openNoteEditor(Number(id),{preserveKeyboard:false,forceRead:true,searchHighlight:noteSearchMode==='all'?q:''});
+    if(source&&window.NexaMotion) NexaMotion.noteMorph(source,open); else open();
     if(noteSearchMode!=='all')flashNoteSearchTarget('#noteEditorTitle');
     return;
   }
@@ -5384,7 +5385,7 @@ function syncKnowledgeTreeUnfiledNode() {
   return true;
 }
 function renderKnowledgeTreeNote(note) {
-  return '<div class="note-doc-card" data-note-id="' + note.id + '" onclick="openNoteFromSurface(' + note.id + ')">' +
+  return '<div class="note-doc-card" data-note-id="' + note.id + '" onclick="openNoteFromSurface(' + note.id + ',this)">' +
     '<span style="width:20px;flex:0 0 20px"></span><span class="note-node-icon">📄</span><div class="note-node-main"><div class="note-node-title">' + escapeHtml(note.title || '无标题') + '</div><div class="note-node-meta"><span class="note-node-time">' + formatTime(note.updatedAt) + '</span></div></div></div>';
 }
 function renderTopicWorkspace(listEl, emptyEl, summaryEl, topic) {
@@ -5483,7 +5484,11 @@ function navigateBreadcrumbTopic(topicId) {
   noteViewStack=[rootCtx]; currentVirtualNoteFolder=null; currentTopicId=topicId; topicSummaryEditing=false; renderNoteList();
 }
 function openTopicFromRecent(topicId){ noteViewStack=[captureNoteSurfaceContext()]; currentVirtualNoteFolder=null;currentTopicId=Number(topicId); topicSummaryEditing=false; renderNoteList(); var c=document.getElementById('noteContainer');if(c)c.scrollTop=0; }
-function openNoteFromSurface(id) { noteOpenOrigin=captureNoteSurfaceContext(); openNoteEditor(id,{preserveKeyboard:false,forceRead:true}); }
+function openNoteFromSurface(id,source) {
+  noteOpenOrigin=captureNoteSurfaceContext();
+  const open=()=>openNoteEditor(id,{preserveKeyboard:false,forceRead:true});
+  if(source&&window.NexaMotion)NexaMotion.noteMorph(source,open);else open();
+}
 function createNoteInCurrentTopic() {
   closeNoteCreateMenu(); var parentTopic=currentVirtualNoteFolder==='unfiled'?null:currentTopicId;var note=createNote('',parentTopic); noteOpenOrigin=captureNoteSurfaceContext(); renderNoteList(); openNoteEditor(note.id,{preserveKeyboard:false,forceRead:true,enterEdit:true,focusTitle:true});
 }
@@ -5905,6 +5910,7 @@ function openNoteEditor(id, options) {
   }, options.enterEdit ? 60 : 18);
 }
 function hideNoteEditorShell() {
+  window.NexaMotion?.cancelNoteMorph?.();
   var editor=document.getElementById('noteEditor');
   if(editor){ editor.style.display='none'; editor.style.bottom='0px'; editor.style.setProperty('--note-ime-space','0px'); editor.style.setProperty('--note-viewport-offset','0px'); editor.classList.remove('note-ime-visible','read-mode','edit-mode'); }
   noteImeSpacePx=0; noteImeBaseHeight=0; noteNativeImeKnown=false; noteNativeImeSpacePx=0; noteVisualImeSpacePx=0;
@@ -7054,8 +7060,7 @@ function toggleTodo(id) {
   if (Array.isArray(todo.checklist) && todo.checklist.length) {
     const progress = checklistProgress(todo);
     const markDone = progress.done < progress.total;
-    todo.checklist.forEach(function(item) { item.done = markDone; });
-    syncChecklistStatus(todo);
+    NexaTodo.advanceStatus(todo);
     persistTodosWithoutRender();
     const el = todoListEl.querySelector(`[data-id="${id}"]`);
     if (el) {
@@ -7074,18 +7079,23 @@ function toggleTodo(id) {
     }
     return;
   }
-  // Ordinary todo keeps the original manual tri-state cycle.
-  if (todo.status === 'todo') todo.status = 'in-progress';
-  else if (todo.status === 'in-progress') todo.status = 'completed';
-  else todo.status = 'todo';
-  saveTodos();
+  NexaTodo.advanceStatus(todo);
+  persistTodosWithoutRender();
+  updateCounts();
   const el = todoListEl.querySelector(`[data-id="${id}"]`);
   if (el) {
+    clearTimeout(el.__nexaPendingExit);
     refreshTodoItemDOM(el, todo);
     if (window.NexaMotion?.drawStateGlyph) NexaMotion.drawStateGlyph(el.querySelector('.checkbox'));
   }
   updateStats();
   const nowCompleted = todo.status === 'completed';
+  if (el && currentTab === 'pending' && todo.status === 'in-progress') {
+    el.__nexaPendingExit=setTimeout(function(){
+      if(el.isConnected&&currentTab==='pending'&&todo.status==='in-progress') reflowTodoRender();
+    },850);
+    return;
+  }
   if (nowCompleted && !wasCompleted && el && window.NexaMotion) {
     NexaMotion.softSettle(el, function(){ reflowTodoRender(); });
   } else if (wasCompleted !== nowCompleted || currentTab !== 'all') {
@@ -8493,7 +8503,7 @@ todoListEl.addEventListener('click',function(e){if(Date.now()<todoSwipeSuppressC
   list.addEventListener('click',function(e){
     if(Date.now()<noteSwipeSuppressClickUntil){e.preventDefault();e.stopPropagation();return;}
     var card=e.target.closest('[data-note-open-id]');
-    if(card){e.preventDefault();var noteId=Number(card.getAttribute('data-note-open-id'));if(window.NexaMotion)NexaMotion.noteMorph(card,function(){openNoteFromSurface(noteId);});else openNoteFromSurface(noteId);}
+    if(card){e.preventDefault();openNoteFromSurface(Number(card.getAttribute('data-note-open-id')),card);}
   });
   list.addEventListener('click',function(e){if(Date.now()<noteSwipeSuppressClickUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
 })();

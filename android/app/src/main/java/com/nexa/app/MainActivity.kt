@@ -78,8 +78,10 @@ class MainActivity : AppCompatActivity() {
         runOnUiThread {
             backupBusy = false
             backupWebSnapshot = ""
-            webView.evaluateJavascript("window.__nexaBackupFinished && window.__nexaBackupFinished(${JSONObject.quote(message)});", null)
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            if (isDestroyed) return@runOnUiThread
+            webView.evaluateJavascript("typeof window.__nexaBackupFinished === 'function' && (window.__nexaBackupFinished(${JSONObject.quote(message)}), true)") { handled ->
+                if (handled != "true" && !isDestroyed) Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
         }
     }
     private fun runBackupWork(block: () -> String) {

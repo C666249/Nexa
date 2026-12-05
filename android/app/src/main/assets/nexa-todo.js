@@ -60,6 +60,17 @@
  }
  const children=todo=>Array.isArray(todo.checklist)?todo.checklist:[];
  const checklistStatus=items=>items.every(item=>item.done)?'completed':items.some(item=>item.done)?'in-progress':'todo';
+ function advanceStatus(todo){
+  const items=children(todo);
+  if(items.length){
+   const done=items.some(item=>!item.done);
+   items.forEach(item=>{item.done=done;});
+   todo.status=checklistStatus(items);
+  }else{
+   todo.status=todo.status==='todo'?'in-progress':todo.status==='in-progress'?'completed':'todo';
+  }
+  return todo.status;
+ }
  function asChild(todo){
   const {checklist,checklistExpanded,...item}=todo;
   return {...item,done:todo.status==='completed'};
@@ -103,5 +114,5 @@
   for(const parent of todos){if(Number(parent.id)===Number(id))return {parent,record:parent};const record=(parent.checklist||[]).find(x=>Number(x.id)===Number(id));if(record)return {parent,record};}
   return null;
  }
- return {dateKey,dateForTodo,dateKeyForTodo,normalizeOrder,sortDay,reorder,mergePair,restorePair,nativeSnapshot,findRecord};
+ return {dateKey,dateForTodo,dateKeyForTodo,normalizeOrder,sortDay,reorder,advanceStatus,mergePair,restorePair,nativeSnapshot,findRecord};
 });

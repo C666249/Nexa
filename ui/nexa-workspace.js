@@ -49,8 +49,14 @@
  function renderFavoriteTodoDetail(){if(!favoriteDetailState||favoriteDetailState.kind!=='todo')return;const todo=todos.find(t=>Number(t.id)===Number(favoriteDetailState.id));if(!todo){closeFavoriteDetail({refresh:true});return;}$('nexaFavoriteDetailTitle').textContent='Todo';favoriteDetail.querySelector('[data-nx-favorite-detail-star]').textContent=S.isFavorite(model,'todo',todo.id)?'★':'☆';favoriteDetail.querySelector('[data-nx-favorite-detail-star]').setAttribute('aria-pressed',String(S.isFavorite(model,'todo',todo.id)));const checklist=Array.isArray(todo.checklist)?todo.checklist:[];const statusControls=checklist.length?'<div class="nexa-favorite-detail__status-line"><span>'+esc(favoriteTodoStatusLabel(todo))+'</span><div><button data-nx-fav-todo-all="done">全部完成</button><button data-nx-fav-todo-all="reset">全部重置</button></div></div>':'<div class="nexa-favorite-status" role="group" aria-label="待办状态">'+[['todo','待处理'],['in-progress','进行中'],['completed','已完成']].map(([k,t])=>'<button data-nx-fav-todo-status="'+k+'" aria-pressed="'+(todo.status===k)+'">'+t+'</button>').join('')+'</div>';const checklistHtml=checklist.length?'<section class="nexa-favorite-detail__section"><h3>子清单</h3><div class="nexa-favorite-checklist">'+checklist.map(item=>'<div class="nexa-favorite-check-row"><button class="nexa-favorite-check-item" data-nx-fav-sub="'+Number(item.id)+'" aria-label="切换子项完成状态" aria-pressed="'+!!item.done+'"><span class="nexa-favorite-check-item__box">'+(item.done?'✓':'')+'</span></button><input data-nx-fav-sub-text="'+Number(item.id)+'" aria-label="编辑子项" value="'+esc(item.text)+'"></div>').join('')+'</div></section>':'';$('nexaFavoriteDetailBody').innerHTML='<label class="nexa-field nexa-favorite-title-field">标题<input id="nexaFavoriteTodoTitle" maxlength="240" value="'+esc(todo.text||'')+'"></label>'+statusControls+checklistHtml+'<section class="nexa-favorite-detail__section"><h3>快捷操作</h3><div class="nexa-favorite-detail__actions"><button data-nx-fav-reminder>⏰ <span>'+esc(favoriteTodoReminderLabel(todo))+'</span></button><button data-nx-fav-tags>标签 <span>'+esc(labels('todo',todo.id)||'设置共享标签')+'</span></button></div></section><button class="nexa-favorite-detail__danger" data-nx-fav-delete>删除待办</button>';const title=$('nexaFavoriteTodoTitle');title?.addEventListener('input',()=>saveFavoriteTodoTitle(false));title?.addEventListener('blur',()=>saveFavoriteTodoTitle(true));}
  function openFavoriteTodo(id){const todo=todos.find(t=>Number(t.id)===Number(id));if(!todo)return;favoriteDetailScroll=window.scrollY||spaceScrolls.favorites||0;spaceScrolls.favorites=favoriteDetailScroll;favoriteDetailState={kind:'todo',id:Number(id)};favoriteDetail.hidden=false;favoriteDetail.classList.add('active');renderFavoriteTodoDetail();requestAnimationFrame(()=>{const sheet=favoriteDetail.querySelector('.nexa-favorite-detail__sheet');if(sheet&&window.NexaMotion?.presentSheet)NexaMotion.presentSheet(sheet);});}
  function closeFavoriteDetail(options){options=options||{};if(!favoriteDetailOpen())return false;saveFavoriteTodoTitle(true);clearTimeout(favoriteTodoSaveTimer);favoriteDetail.classList.remove('active');favoriteDetail.hidden=true;favoriteDetailState=null;if(options.refresh!==false&&window.NexaShell?.page==='space'&&spaceView==='favorites')renderSpace();restoreFavoriteScroll(favoriteDetailScroll);return true;}
- function finishFavoriteNoteReturn(){if(!favoriteNoteReturn)return;const top=favoriteNoteReturn.scroll;favoriteNoteReturn=null;document.body.classList.remove('nexa-favorite-note-open');if(window.NexaShell?.page==='space'){spaceView='favorites';spaceScrolls.favorites=top;renderSpace();restoreFavoriteScroll(top);}}
- function openFavoriteNote(id){if(typeof openNoteEditor!=='function'||!getNoteById(id))return;const top=window.scrollY||spaceScrolls.favorites||0;spaceScrolls.favorites=top;favoriteNoteReturn={id:Number(id),scroll:top};document.body.classList.add('nexa-favorite-note-open');openNoteEditor(Number(id),{preserveKeyboard:false,forceRead:true});}
+ function finishFavoriteNoteReturn(){if(!favoriteNoteReturn)return;const {scroll,view,source}=favoriteNoteReturn;favoriteNoteReturn=null;document.body.classList.remove('nexa-favorite-note-open');if(window.NexaShell?.page==='space'){spaceView=view;spaceScrolls[view]=scroll;if(!source?.isConnected||view==='favorites')renderSpace();else source.focus({preventScroll:true});restoreFavoriteScroll(scroll);}}
+ function openFavoriteNote(id,source,query){
+  if(typeof openNoteEditor!=='function'||!getNoteById(id))return;
+  const top=window.scrollY;spaceScrolls[spaceView]=top;
+  favoriteNoteReturn={scroll:top,view:spaceView,source};
+  const open=()=>{document.body.classList.add('nexa-favorite-note-open');openNoteEditor(Number(id),{preserveKeyboard:false,forceRead:true,searchHighlight:query||''});};
+  if(source&&window.NexaMotion)NexaMotion.noteMorph(source.closest('.note-search-result,.nexa-library-row')||source,open);else open();
+ }
  const noteEditorEl=$('noteEditor');if(noteEditorEl)new MutationObserver(()=>{if(favoriteNoteReturn&&!isNoteEditorVisible())finishFavoriteNoteReturn();}).observe(noteEditorEl,{attributes:true,attributeFilter:['style']});
  const reminderOverlayEl=$('reminderPickerOverlay');if(reminderOverlayEl)new MutationObserver(()=>{if(favoriteDetailOpen()&&favoriteDetailState?.kind==='todo'&&!reminderOverlayEl.classList.contains('active'))renderFavoriteTodoDetail();}).observe(reminderOverlayEl,{attributes:true,attributeFilter:['class']});
  favoriteDetail.addEventListener('click',e=>{if(e.target===favoriteDetail){closeFavoriteDetail();return;}const b=e.target.closest('button');if(!b||!favoriteDetailState)return;if(b.hasAttribute('data-nx-favorite-detail-close')){closeFavoriteDetail();return;}const todo=favoriteDetailState.kind==='todo'?todos.find(t=>Number(t.id)===Number(favoriteDetailState.id)):null;if(!todo)return;if(b.hasAttribute('data-nx-favorite-detail-star')){const next=!S.isFavorite(model,'todo',todo.id);if(setFavorite('todo',todo.id,next)){b.textContent=next?'★':'☆';b.setAttribute('aria-pressed',String(next));showToast(next?'已收藏':'已从收藏库移除');}return;}if(b.dataset.nxFavTodoStatus){todo.status=b.dataset.nxFavTodoStatus;todo.updatedAt=Date.now();saveTodos();renderFavoriteTodoDetail();return;}if(b.dataset.nxFavTodoAll){if(Array.isArray(todo.checklist)){const done=b.dataset.nxFavTodoAll==='done';todo.checklist.forEach(item=>item.done=done);syncChecklistStatus(todo);todo.updatedAt=Date.now();persistTodosWithoutRender();renderFavoriteTodoDetail();}return;}if(b.dataset.nxFavSub){const item=(todo.checklist||[]).find(x=>Number(x.id)===Number(b.dataset.nxFavSub));if(item){item.done=!item.done;syncChecklistStatus(todo);todo.updatedAt=Date.now();persistTodosWithoutRender();renderFavoriteTodoDetail();}return;}if(b.hasAttribute('data-nx-fav-reminder')){saveFavoriteTodoTitle(true);openTodoReminderPicker(todo.id);return;}if(b.hasAttribute('data-nx-fav-tags')){saveFavoriteTodoTitle(true);picker('todo',todo.id);return;}if(b.hasAttribute('data-nx-fav-delete')){saveFavoriteTodoTitle(true);showConfirm('确定删除这条待办？',()=>{const top=favoriteDetailScroll;deleteTodoById(todo.id);favoriteDetail.hidden=true;favoriteDetail.classList.remove('active');favoriteDetailState=null;setTimeout(()=>{if(window.NexaShell?.page==='space'){spaceView='favorites';renderSpace();restoreFavoriteScroll(top);}},40);});return;}});
@@ -69,9 +75,46 @@
   return html+esc(source.slice(cursor));
  }
  function resultRow(r,options){options=options||{};const q=String(options.query!==undefined?options.query:(options.highlight?search:'')||'').trim();const meta=labels(r.kind,r.id)||r.sub;const favoriteControl=!!options.favoriteControl;const openAttr=favoriteControl?'data-nx-favorite-open':'data-nx-open';const trailing=favoriteControl?'<button class="nexa-favorite-row-btn" data-nx-favorite-toggle="'+r.kind+':'+Number(r.id)+'" aria-label="取消收藏 '+esc(r.title)+'" aria-pressed="true">★</button>':'<button class="nexa-tag-button" data-nx-tag="'+r.kind+':'+Number(r.id)+'" aria-label="设置 '+esc(r.title)+' 的标签">标签</button>';return '<div class="nexa-library-row'+(q?' nexa-global-search-hit':'')+'"><button '+openAttr+'="'+r.kind+':'+Number(r.id)+'"><span>'+searchMark(r.title,q)+'</span><small>'+({todo:'Todo',note:'Note',daily:'Daily'}[r.kind])+' · '+searchMark(meta,q)+'</small></button>'+trailing+'</div>';}
- function library(){const q=search.trim().toLocaleLowerCase();return records().filter(r=>(!kindFilter||r.kind===kindFilter)&&S.matches(model,r.kind,r.id,selectedTag)&&(!q||(r.title+' '+r.sub+' '+labels(r.kind,r.id)).toLocaleLowerCase().includes(q)));}
+ const noteTextCache=new WeakMap(),libraryExpanded=new Set();
+ function libraryNoteText(note){
+  const cached=noteTextCache.get(note);
+  if(cached&&cached.content===note.content)return cached.plain;
+  const plain=noteSearchPlainText(note.content||'');noteTextCache.set(note,{content:note.content,plain});return plain;
+ }
+ function library(){
+  const q=search.trim().toLocaleLowerCase('zh-CN');
+  const matches=text=>String(text||'').toLocaleLowerCase('zh-CN').includes(q);
+  const byTodo=new Map(todos.map(todo=>[todo.id,todo])),byNote=new Map(notes.map(note=>[note.id,note]));
+  return records().filter(r=>{
+   if((kindFilter&&r.kind!==kindFilter)||!S.matches(model,r.kind,r.id,selectedTag))return false;
+   if(!q||matches([r.title,r.sub,labels(r.kind,r.id)].join(' ')))return true;
+   if(r.kind==='todo')return (byTodo.get(r.id)?.checklist||[]).some(item=>matches(item.text));
+   if(r.kind==='note')return matches(libraryNoteText(byNote.get(r.id)));
+   return false;
+  });
+ }
+ function detailedTodo(todo,q){
+  const id=Number(todo.id),items=Array.isArray(todo.checklist)?todo.checklist:[];
+  const expanded=libraryExpanded.has(id),status=todo.status,progress=checklistProgress(todo);
+  const label=status==='completed'?'已完成':status==='in-progress'?'进行中':'未完成';
+  const state=done=>'<svg class="nexa-state-glyph" viewBox="0 0 24 24" aria-hidden="true">'+(done?'<path class="nexa-state-glyph__check" d="M6.8 12.4l3.2 3.2 7.4-8"/>':'<path class="nexa-state-glyph__dash" d="M7 12h10"/>')+'</svg>';
+  return '<article class="todo-item'+(status==='completed'?' completed':status==='in-progress'?' in-progress':'')+'" data-library-reveal="todo:'+id+'" data-library-todo="'+id+'"><div class="todo-item__inner"><div class="todo-item__main"><button type="button" class="checkbox'+(status==='completed'?' checked':status==='in-progress'?' in-progress':'')+'" data-nx-library-status aria-label="'+label+'，切换 '+esc(todo.text)+'">'+state(status==='completed')+'</button><div class="todo-item__content"><div class="todo-item__text">'+searchMark(todo.text,q)+'</div><div class="nexa-library-detail-tools"><span>'+esc(todo.category||'全部')+' · '+label+'</span>'+(items.length?'<button data-nx-library-expand aria-expanded="'+expanded+'">'+(expanded?'收起':'展开')+' '+progress.done+'/'+progress.total+'</button>':'')+'<button data-nx-tag="todo:'+id+'">标签</button></div></div></div>'+
+   (items.length&&expanded?'<div class="todo-checklist-items">'+items.map(item=>'<div class="todo-subitem'+(item.done?' done':'')+'"><button type="button" class="todo-subcheck" data-nx-library-child="'+Number(item.id)+'" aria-pressed="'+!!item.done+'" aria-label="'+(item.done?'取消完成 ':'完成 ')+esc(item.text)+'">'+(item.done?state(true):'')+'</button><span>'+searchMark(item.text,q)+'</span></div>').join('')+'</div>':'')+'</div></article>';
+ }
+ function detailedNote(note,q){
+  const id=Number(note.id),plain=libraryNoteText(note);
+  const snippet=buildNoteSearchSnippet(plain,q);
+  const path=getTopicPath(note.topicId).map(item=>item.title).join(' › ')||'未分类';
+  return '<article class="note-search-result note-doc-card" data-library-reveal="note:'+id+'"><button class="nexa-library-detail-open" data-nx-open="note:'+id+'"><span class="note-node-icon">'+spaceIcon('library')+'</span><span class="note-search-result__copy"><span class="note-search-result__kind">'+(snippet?'笔记 · 正文':'笔记')+'</span><span class="note-node-title">'+searchMark(note.title||'未命名笔记',q)+'</span><span class="note-search-result__snippet">'+searchMark(snippet||notePlainPreview(note),q)+'</span><span class="note-search-result__path">'+searchMark(path,q)+'</span></span><span class="nexa-space-hub-chevron">'+spaceIcon('chevron')+'</span></button><button class="nexa-tag-button" data-nx-tag="note:'+id+'">标签</button></article>';
+ }
  function favoriteRecords(){const q=favoriteSearch.trim().toLocaleLowerCase();return records().filter(r=>(r.kind==='todo'||r.kind==='note')&&S.isFavorite(model,r.kind,r.id)&&(!favoriteKindFilter||r.kind===favoriteKindFilter)&&(!q||(r.title+' '+r.sub+' '+labels(r.kind,r.id)).toLocaleLowerCase().includes(q)));}
- function renderResults(){const el=$('nexaLibraryResults');if(!el)return;const list=library(),visible=list.slice(0,libraryLimit);el.innerHTML='<p class="nexa-muted">'+list.length+' 条内容'+(selectedTag?' · 包含子标签':'')+(list.length>visible.length?' · 当前显示 '+visible.length+' 条':'')+'</p>'+(visible.map(r=>resultRow(r,{highlight:true})).join('')||'<p class="nexa-empty">这里还没有内容。可在 Todo、Note 或 Daily 中创建，再为它设置标签。</p>')+(list.length>visible.length?'<button class="nexa-library-more" data-nx-more>再显示 '+Math.min(SPACE_BATCH,list.length-visible.length)+' 条</button>':'');}
+ function renderResults(){
+  const el=$('nexaLibraryResults');if(!el)return;
+  const list=library(),visible=list.slice(0,libraryLimit),q=search.trim();
+  const detailed=kindFilter==='todo'||kindFilter==='note';
+  const markup=visible.map(r=>kindFilter==='todo'?detailedTodo(todos.find(t=>t.id===r.id),q):kindFilter==='note'?detailedNote(getNoteById(r.id),q):resultRow(r,{highlight:true})).join('');
+  el.innerHTML='<p class="nexa-muted">'+list.length+' 条内容'+(selectedTag?' · 包含子标签':'')+(list.length>visible.length?' · 当前显示 '+visible.length+' 条':'')+'</p>'+(markup?detailed?'<div class="nexa-library-detailed">'+markup+'</div>':markup:'<p class="nexa-empty">没有匹配内容</p>')+(list.length>visible.length?'<button class="nexa-library-more" data-nx-more>再显示 '+Math.min(SPACE_BATCH,list.length-visible.length)+' 条</button>':'');
+ }
  function renderFavoriteResults(){const el=$('nexaFavoriteResults');if(!el)return;const list=favoriteRecords(),visible=list.slice(0,favoriteLimit);el.innerHTML='<p class="nexa-muted">'+list.length+' 条收藏'+(list.length>visible.length?' · 当前显示 '+visible.length+' 条':'')+'</p>'+(visible.map(r=>resultRow(r,{query:favoriteSearch,favoriteControl:true})).join('')||'<p class="nexa-empty">还没有收藏。Todo 向右滑动可以收藏，Note 可使用五角星收藏。</p>')+(list.length>visible.length?'<button class="nexa-library-more" data-nx-favorite-more>再显示 '+Math.min(SPACE_BATCH,list.length-visible.length)+' 条</button>':'');}
  function spaceQuickNav(){return '<nav class="nexa-space-quick-nav" aria-label="Space 快速导航">'+[['library','library','内容库'],['favorites','favorites','收藏库'],['labels','labels','共享标签'],['tools','tools','工具与设置']].map(([view,iconName,label])=>'<button data-nx-space-view="'+view+'" aria-label="'+label+'" title="'+label+'" '+(spaceView===view?'aria-current="page"':'')+'>'+spaceIcon(iconName)+'</button>').join('')+'</nav>'; }
  function pageHead(title,subtitle,action){return '<header class="nexa-page-head nexa-space-page-head"><div class="nexa-space-title-wrap">'+(spaceView!=='hub'?'<button class="nexa-space-back" data-nx-space-back aria-label="返回 Space">'+spaceIcon('back')+'</button>':'')+'<div><h1>'+esc(title)+'</h1><p>'+esc(subtitle)+'</p></div></div><div class="nexa-space-head-actions">'+spaceQuickNav()+(action||'')+'</div></header>'; }
@@ -94,7 +137,7 @@
    '<section class="nexa-paper nexa-space-tree"><div class="nexa-section-head"><h2>标签结构</h2><button data-nx-all>查看全部内容</button></div>'+S.tree(model).map(n=>'<div class="nexa-space-node" style="--depth:'+Math.min(n.depth,10)+'"><button data-nx-select="'+esc(n.id)+'" aria-pressed="'+(selectedTag===n.id)+'">'+esc(n.title)+'</button><button data-nx-manage="'+esc(n.id)+'" aria-label="管理 '+esc(n.title)+'">···</button></div>').join('')+(!model.nodes.length?'<p class="nexa-empty">建立第一个标签，让 Todo、Note 和 Daily 拥有共同的位置。</p>':'')+'</section>';
  }
  function renderLibrary(el){
-  el.innerHTML=pageHead('内容库',selectedTag?'当前按共享标签筛选，可继续搜索。':'统一搜索所有内容，不再和工具设置挤在同一条长页面。','')+
+  el.innerHTML=pageHead('内容库',selectedTag?'当前按共享标签筛选，可继续搜索。':'搜索待办、笔记与每日事项','')+
    '<section class="nexa-paper nexa-library"><label class="nexa-field">搜索所有内容<input id="nexaLibrarySearch" placeholder="任务、笔记正文、Daily 或标签" value="'+esc(search)+'"></label><div class="nexa-filter-row">'+[['','全部'],['todo','Todo'],['note','Note'],['daily','Daily']].map(([k,t])=>'<button data-nx-kind="'+k+'" aria-pressed="'+(kindFilter===k)+'">'+t+'</button>').join('')+(selectedTag?'<button class="nexa-filter-clear" data-nx-clear-tag aria-label="清除标签筛选">清除标签</button>':'')+'</div><div id="nexaLibraryResults"></div></section>';
   $('nexaLibrarySearch').addEventListener('input',e=>{search=e.target.value;libraryLimit=SPACE_BATCH;renderResults();});renderResults();
  }
@@ -137,10 +180,11 @@
  }
  function picker(kind,id){safe(sync);const current=model.assignments[kind+':'+id]||[];dialog('共享标签','<p class="nexa-muted">同一标签可用于 Todo、Note 和 Daily，不改变原文件夹。</p>'+S.tree(model).map(n=>'<label class="nexa-check-label"><input type="checkbox" value="'+esc(n.id)+'" '+(current.includes(n.id)?'checked':'')+'><span style="padding-left:'+Math.min(n.depth,8)*12+'px">'+esc(n.title)+'</span></label>').join('')+(!model.nodes.length?'<p>请先在 Space 新建标签。</p>':'')+'<button class="nexa-primary" id="nexaTagsSave">保存标签</button>');$('nexaTagsSave').onclick=()=>safe(()=>{const keep=favoriteDetailOpen()?favoriteDetailScroll:null;store(S.assign(model,kind,Number(id),[...overlay.querySelectorAll('input:checked')].map(n=>n.value)));close();decorate();if(NexaShell.page==='space'){renderSpace();if(keep!==null){spaceScrolls.favorites=keep;restoreFavoriteScroll(keep);renderFavoriteTodoDetail();}}});}
  function manage(id){const n=model.nodes.find(n=>n.id===id);dialog(n?'管理标签':'新建标签','<label class="nexa-field">名称<input id="nexaLabelName" maxlength="100" value="'+esc(n?.title||'')+'"></label><label class="nexa-field">上级标签<select id="nexaLabelParent"><option value="">无上级</option>'+S.tree(model).filter(x=>x.id!==id).map(x=>'<option value="'+esc(x.id)+'" '+(n?.parent===x.id?'selected':'')+'>'+esc('　'.repeat(Math.min(x.depth,8))+x.title)+'</option>').join('')+'</select></label><button id="nexaLabelSave" class="nexa-primary">保存</button>'+(n?'<button id="nexaLabelDelete" class="nexa-secondary">移除标签（不删除内容）</button>':''));$('nexaLabelSave').onclick=()=>safe(()=>{let next=n?S.move(S.rename(model,id,$('nexaLabelName').value),id,$('nexaLabelParent').value||null):S.add(model,'label:'+crypto.randomUUID(),$('nexaLabelName').value,$('nexaLabelParent').value||null);store(next);close();renderSpace();});if(n)$('nexaLabelDelete').onclick=()=>safe(()=>{store(S.remove(model,id));if(selectedTag===id)selectedTag='';close();renderSpace();showToast('标签已移除，子标签和内容保留');});}
- function open(kind,id){
+ function open(kind,id,source){
   const q=String((spaceView==='favorites'?favoriteSearch:search)||'').trim();closeDailyHistory();close();
   const reveal=()=>setTimeout(()=>{const row=kind==='todo'?document.querySelector('.todo-item[data-id="'+id+'"]'):document.querySelector('.daily-item[data-daily-id="'+id+'"]');if(row){try{row.scrollIntoView({behavior:'smooth',block:'center'});}catch(e){row.scrollIntoView();}if(typeof nexaFlashTarget==='function')nexaFlashTarget(row,1650);else{row.classList.add('highlight-flash');setTimeout(()=>row.classList.remove('highlight-flash'),1650);}}},70);
   if(kind==='note'){
+   if(source&&spaceView==='library'){openFavoriteNote(id,source,q);return;}
    NexaShell.navigate('notes',()=>{if(q&&typeof openNoteEditor==='function')openNoteEditor(id,{preserveKeyboard:false,forceRead:true,searchHighlight:q});else openNoteFromSurface(id);});
    return;
   }
@@ -185,8 +229,34 @@
  document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.hasAttribute('data-nx-tag')){e.preventDefault();e.stopImmediatePropagation();const[k,id]=b.dataset.nxTag.split(':');safe(()=>picker(k,Number(id)));return;}
   if(b.dataset.nexaAction==='search'){e.preventDefault();e.stopImmediatePropagation();selectedTag='';kindFilter='';spaceView='library';libraryLimit=SPACE_BATCH;spaceScrolls.library=0;preserveSpaceViewOnEntry=true;NexaShell.navigate('space',()=>{renderSpace();requestAnimationFrame(()=>$('nexaLibrarySearch')?.focus());});return;}
-  if(b.dataset.nxFavoriteOpen){const[k,id]=b.dataset.nxFavoriteOpen.split(':');spaceScrolls.favorites=window.scrollY||spaceScrolls.favorites||0;if(k==='note')openFavoriteNote(Number(id));else if(k==='todo')openFavoriteTodo(Number(id));return;}
-  if(b.dataset.nxOpen){const[k,id]=b.dataset.nxOpen.split(':');open(k,Number(id));return;}
+  if(b.dataset.nxFavoriteOpen){const[k,id]=b.dataset.nxFavoriteOpen.split(':');spaceScrolls.favorites=window.scrollY||spaceScrolls.favorites||0;if(k==='note')openFavoriteNote(Number(id),b);else if(k==='todo')openFavoriteTodo(Number(id));return;}
+  if(b.dataset.nxOpen){const[k,id]=b.dataset.nxOpen.split(':');open(k,Number(id),b);return;}
+  const card=b.closest('[data-library-todo]');
+  if(card){
+   const id=Number(card.dataset.libraryTodo),todo=todos.find(t=>Number(t.id)===id);
+   if(!todo)return;
+   const action=['data-nx-library-status','data-nx-library-child','data-nx-library-expand'].find(name=>b.hasAttribute(name));
+   if(!action)return;
+   const value=b.getAttribute(action),focus=document.activeElement===b;
+   if(action==='data-nx-library-expand'){
+    if(libraryExpanded.has(id))libraryExpanded.delete(id);else libraryExpanded.add(id);
+   }else{
+    const next={...todo,checklist:(todo.checklist||[]).map(item=>({...item}))};
+    if(action==='data-nx-library-status')NexaTodo.advanceStatus(next);
+    else{
+     const item=next.checklist.find(item=>Number(item.id)===Number(value));if(!item)return;
+     item.done=!item.done;syncChecklistStatus(next);
+    }
+    const index=todos.indexOf(todo);
+    try{todos[index]=next;persistTodosWithoutRender();updateCounts();}
+    catch(error){todos[index]=todo;showToast('待办未保存，请重试');return;}
+   }
+   const template=document.createElement('template');
+   template.innerHTML=detailedTodo(todos.find(t=>Number(t.id)===id),search.trim());
+   const replacement=template.content.firstElementChild;card.replaceWith(replacement);
+   if(focus)replacement.querySelector('['+action+'="'+value+'"]')?.focus({preventScroll:true});
+   return;
+  }
   if(b.hasAttribute('data-nx-open-daily')){NexaShell.navigate('daily');return;}
   if(b.dataset.nxSpaceView){spaceNavigate(b.dataset.nxSpaceView);return;}
   if(b.hasAttribute('data-nx-space-back')){spaceNavigate('hub');return;}
@@ -200,10 +270,10 @@
   if(b.hasAttribute('data-nx-select')){selectedTag=b.dataset.nxSelect;libraryLimit=SPACE_BATCH;spaceNavigate('library');return;}
   if(b.hasAttribute('data-nx-all')){selectedTag='';libraryLimit=SPACE_BATCH;spaceNavigate('library');return;}
   if(b.hasAttribute('data-nx-clear-tag')){selectedTag='';libraryLimit=SPACE_BATCH;renderSpace();return;}
-  if(b.hasAttribute('data-nx-kind')){kindFilter=b.dataset.nxKind;libraryLimit=SPACE_BATCH;renderSpace();return;}
+  if(b.hasAttribute('data-nx-kind')){kindFilter=b.dataset.nxKind;libraryLimit=SPACE_BATCH;b.parentElement.querySelectorAll('[data-nx-kind]').forEach(tab=>tab.setAttribute('aria-pressed',String(tab===b)));renderResults();return;}
   if(b.hasAttribute('data-nx-favorite-kind')){favoriteKindFilter=b.dataset.nxFavoriteKind;favoriteLimit=SPACE_BATCH;renderSpace();return;}
   if(b.dataset.nxFavoriteToggle){const[k,id]=b.dataset.nxFavoriteToggle.split(':');if(setFavorite(k,Number(id),false))showToast('已从收藏库移除');return;}
-  if(b.hasAttribute('data-nx-migration'))dialog('数据迁移与备份','<p>完整备份包含任务、笔记、标签、Daily、附件和设置（也可能包含 AI 密钥），只保存在你选择的位置，请勿公开分享。</p><p>旧 To-Do 需先安装同签名的迁移桥接更新，再导出备份；Nexa 仅在没有已有记录和附件时恢复，不自动覆盖。旧应用保留不动。</p><button class="nexa-primary" data-nx-backup="export">导出完整备份</button><button class="nexa-secondary" data-nx-backup="import">从完整备份恢复</button>');
+  if(b.hasAttribute('data-nx-migration'))dialog('数据迁移与备份','<p>从 Nexa Stable 迁移时，请在原应用导出完整备份，优先保存到本机下载目录，再在空的 Lab 恢复。</p><p>备份包含任务、笔记、Daily、附件和设置，也可能包含 AI 密钥。旧 To-Do 需先安装同签名的迁移桥接更新。</p><button class="nexa-primary" data-nx-backup="export">导出完整备份</button><button class="nexa-secondary" data-nx-backup="import">从完整备份恢复</button>');
   if(b.dataset.nxBackup)safe(()=>{
    if(typeof AndroidBridge==='undefined'||!AndroidBridge.beginNexaBackup)throw Error('请在 Android 应用中使用完整备份');
    if(b.dataset.nxBackup==='import'&&NexaBackup.populated(localStorage))throw Error('Nexa 已有内容，为避免覆盖，暂不支持合并恢复');

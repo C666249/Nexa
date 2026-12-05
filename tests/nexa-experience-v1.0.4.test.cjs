@@ -72,8 +72,9 @@ test('navigation, Note morph, search morph and FAB share the Nexa motion languag
   assert.match(shell, /NexaMotion\.markRouteMotion/);
   assert.match(motion, /function routeAxis\(/);
   assert.match(motion, /function noteMorph\(/);
-  assert.match(motion, /document\.startViewTransition/);
-  assert.match(html, /NexaMotion\.noteMorph\(card/);
+  assert.match(motion, /const anchor=measure\(dst\)/);
+  assert.match(motion, /editor\.style\.clipPath=/);
+  assert.match(html, /NexaMotion\.noteMorph\(source,open\)/);
   assert.match(html, /note-scope-open/);
   assert.match(css, /note-search-scope-menu\.active/);
   assert.match(css, /note-create-menu\.active\+\#fab/);

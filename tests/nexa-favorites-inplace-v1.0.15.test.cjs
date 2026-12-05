@@ -25,7 +25,7 @@ test('favorite Todo exposes local operations without requiring Todo navigation',
 });
 
 test('favorite Note keeps the Space route and reuses the full editor',()=>{
-  const noteFn=ws.match(/function openFavoriteNote\(id\)\{[^\n]+/s)?.[0]||'';
+  const noteFn=ws.match(/function openFavoriteNote\(id,source,query\)\{[\s\S]+?(?=\n \})/)?.[0]||'';
   assert.match(noteFn,/openNoteEditor/);
   assert.doesNotMatch(noteFn,/NexaShell\.navigate\('notes'\)/);
   assert.match(ws,/nexa-favorite-note-open/);

@@ -10,7 +10,7 @@ test('Space global search marks matching text and runs one Todo-style gradient s
   a.match(ws,/function searchMark\(value,query\)/);
   a.match(ws,/nexa-global-search-match/);
   a.match(ws,/nexa-global-search-hit/);
-  a.match(ws,/visible\.map\(r=>resultRow\(r,\{highlight:true\}\)\)/);
+  a.match(ws,/detailedTodo\([\s\S]+?detailedNote\([\s\S]+?:resultRow\(r,\{highlight:true\}\)/);
   a.match(css,/\.nexa-library-row\.nexa-global-search-hit::after[^{]*\{[^}]*linear-gradient[^}]*animation:nexaGlobalSearchSweep/);
   a.match(css,/\.nexa-global-search-match\{[^}]*linear-gradient[^}]*animation:nexaGlobalSearchMatch/);
   a.match(css,/@media \(prefers-reduced-motion:reduce\)[^{]*\{[^}]*nexa-global-search-hit/);

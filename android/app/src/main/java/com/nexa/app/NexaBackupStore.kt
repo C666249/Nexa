@@ -4,11 +4,16 @@ import android.content.Context
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.IOException
 import java.security.MessageDigest
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
+import java.util.zip.ZipException
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /** Explicit, local full backup. No private data is sent over a network. */
@@ -16,9 +21,20 @@ class NexaBackupStore(private val context: Context) {
     private val stage get() = File(context.filesDir, "nexa_import_stage")
     private val safeName = Regex("[A-Za-z0-9_.-]{1,180}")
     private val maxBytes = 1024L * 1024 * 1024
-    private fun hash(file: File): String {
+    private val maxArchive = maxBytes + 16L * 1024 * 1024
+    private fun hash(file: File): String = file.inputStream().use { hash(it, file.length()) }
+    private fun hash(input: InputStream, limit: Long): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input -> val buffer = ByteArray(65536); while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) } }
+        var size = 0L
+        val buffer = ByteArray(65536)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            size += n
+            require(size <= limit) { "备份文件长度异常" }
+            digest.update(buffer, 0, n)
+        }
+        require(size == limit) { "备份文件未写完整" }
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
     private fun json(file: File) = JSONObject(file.readText(Charsets.UTF_8))
@@ -61,6 +77,7 @@ class NexaBackupStore(private val context: Context) {
     }
     fun export(uri: Uri, web: String) {
         JSONObject(web)
+        require(web.toByteArray(Charsets.UTF_8).size <= 32 * 1024 * 1024) { "网页数据超过 32 MiB" }
         val snapshot = File(context.cacheDir, "nexa_backup_" + System.nanoTime()).apply { check(mkdirs()) }
         try {
             File(snapshot, "web.json").writeText(web, Charsets.UTF_8)
@@ -76,34 +93,81 @@ class NexaBackupStore(private val context: Context) {
             val entries = JSONArray()
             files.forEach { file -> entries.put(JSONObject().put("path", file.relativeTo(snapshot).invariantSeparatorsPath).put("size", file.length()).put("sha256", hash(file))) }
             File(snapshot, "manifest.json").writeText(JSONObject().put("format", "nexa-backup").put("version", 1).put("sourcePackage", context.packageName).put("createdAt", System.currentTimeMillis()).put("entries", entries).toString())
+            val payload = files + File(snapshot, "manifest.json")
+            require(payload.size <= 20000 && payload.sumOf { it.length() } <= maxBytes) { "备份文件数或大小超过限制" }
+            require(payload.filter { it.parentFile == snapshot }.all { it.length() <= 32 * 1024 * 1024 }) { "备份索引或网页数据超过 32 MiB" }
+            val archive = File(snapshot, "archive.zip")
+            FileOutputStream(archive).use { output ->
+                ZipOutputStream(output.buffered()).use { zip ->
+                    payload.forEach { file ->
+                        zip.putNextEntry(ZipEntry(file.relativeTo(snapshot).invariantSeparatorsPath))
+                        file.inputStream().use { it.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                    zip.finish()
+                    zip.flush()
+                    output.fd.sync()
+                }
+            }
+            ZipFile(archive).use { check(it.size() == payload.size) { "备份文件清单不完整" } }
+            val expected = hash(archive)
             context.contentResolver.openOutputStream(uri, "wt").use { output ->
                 checkNotNull(output) { "无法写入备份文件" }
-                ZipOutputStream(output.buffered()).use { zip ->
-                    snapshot.walkTopDown().filter { it.isFile }.forEach { file -> zip.putNextEntry(ZipEntry(file.relativeTo(snapshot).invariantSeparatorsPath)); file.inputStream().use { it.copyTo(zip) }; zip.closeEntry() }
-                }
+                archive.inputStream().use { it.copyTo(output) }
+            }
+            context.contentResolver.openInputStream(uri).use { input ->
+                checkNotNull(input) { "无法重新读取备份，请另选本机下载目录再导出" }
+                check(hash(input, archive.length()) == expected) { "备份写入后校验失败，请另选本机下载目录再导出" }
             }
         } finally { snapshot.deleteRecursively() }
     }
-    fun prepare(uri: Uri, beforeWeb: String) {
+    @Synchronized fun prepare(uri: Uri, beforeWeb: String) {
         check(!stage.exists()) { "存在未完成的恢复，请重新启动应用后处理" }
         check(stage.mkdirs())
         try {
             val seen = mutableSetOf<String>(); var total = 0L
+            val archive = File(stage, "incoming.zip")
+            val buffer = ByteArray(65536)
             context.contentResolver.openInputStream(uri).use { input ->
-                checkNotNull(input)
-                ZipInputStream(input.buffered()).use { zip ->
+                checkNotNull(input) { "无法读取所选备份" }
+                archive.outputStream().use { output ->
+                    var copied = 0L
                     while (true) {
-                        val entry = zip.nextEntry ?: break
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        copied += n
+                        require(copied <= maxArchive) { "备份超过安全大小限制" }
+                        output.write(buffer, 0, n)
+                    }
+                }
+            }
+            ZipFile(archive).use { zip ->
+                    for (entry in zip.entries()) {
                         val name = entry.name
                         require(seen.add(name) && seen.size <= 20000 && !entry.isDirectory && (name in listOf("manifest.json", "web.json", "prefs.json") || Regex("(note_images|note_files)/[A-Za-z0-9_.-]{1,180}").matches(name))) { "无效或重复的备份路径" }
                         val dest = File(stage, name)
                         require(dest.canonicalPath.startsWith(stage.canonicalPath + File.separator)) { "不安全路径" }
                         dest.parentFile!!.mkdirs()
-                        FileOutputStream(dest).use { out -> val buffer = ByteArray(65536); var size = 0L; while (true) { val n = zip.read(buffer); if (n < 0) break; total += n; size += n; require(total <= maxBytes && (!name.endsWith(".json") || name.contains('/') || size <= 32 * 1024 * 1024)) { "备份超出安全大小限制" }; out.write(buffer, 0, n) }; out.fd.sync() }
-                        zip.closeEntry()
+                        val crc = CRC32()
+                        var size = 0L
+                        zip.getInputStream(entry).use { input ->
+                            FileOutputStream(dest).use { out ->
+                                while (true) {
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    total += n
+                                    size += n
+                                    require(total <= maxBytes && (name.contains('/') || size <= 32 * 1024 * 1024)) { "备份超出安全大小限制" }
+                                    out.write(buffer, 0, n)
+                                    crc.update(buffer, 0, n)
+                                }
+                                out.fd.sync()
+                            }
+                        }
+                        if (size != entry.size || crc.value != entry.crc) throw ZipException("Entry integrity mismatch")
                     }
-                }
             }
+            check(archive.delete())
             val manifest = json(File(stage, "manifest.json"))
             require(manifest.getString("format") == "nexa-backup" && manifest.getInt("version") == 1) { "不支持此备份版本" }
             val listed = mutableSetOf("manifest.json"); val entries = manifest.getJSONArray("entries")
@@ -123,7 +187,13 @@ class NexaBackupStore(private val context: Context) {
             File(stage, "before-web.json").writeText(beforeWeb)
             File(stage, "before-prefs.json").writeText(prefs().toString())
             File(stage, "ready").writeText("1")
-        } catch (e: Exception) { stage.deleteRecursively(); throw e }
+        } catch (e: Exception) {
+            stage.deleteRecursively()
+            if (e is EOFException || e is ZipException) {
+                throw IOException("备份 ZIP 不完整或已损坏，请在原应用重新导出到本机下载目录，再选择新文件", e)
+            }
+            throw e
+        }
     }
     @Synchronized fun pending(): String {
         if (!File(stage, "ready").exists()) { if (stage.exists()) stage.deleteRecursively(); return "" }

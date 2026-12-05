@@ -49,6 +49,20 @@ class BackupInstrumentation : Instrumentation() {
             check(store.pending().isEmpty())
             check(runCatching { store.prepare(Uri.fromFile(backup), "{}") }.isFailure) // Existing attachment guard.
             check(testFile.exists()) // Original always retained.
+            val large = File(source.filesDir, "note_files/large.bin")
+            val random = java.util.Random(34)
+            large.outputStream().use { out -> repeat(24) { out.write(ByteArray(1024 * 1024).also(random::nextBytes)) } }
+            val largeBackup = File(source.cacheDir, "large-stable-v1.zip")
+            NexaBackupStore(source).export(Uri.fromFile(largeBackup), web)
+            val clean = NexaBackupStore(FixtureContext(targetContext, "large-$run"))
+            val broken = File(source.cacheDir, "truncated.zip")
+            java.io.RandomAccessFile(largeBackup.copyTo(broken), "rw").use { it.setLength(it.length() - 22) }
+            val error = runCatching { clean.prepare(Uri.fromFile(broken), "{}") }.exceptionOrNull()
+            check(error?.message?.contains("不完整") == true) { "Incomplete ZIP must get a useful error, got $error" }
+            check(clean.pending().isEmpty())
+            clean.prepare(Uri.fromFile(largeBackup), "{}")
+            check(clean.commit() == "ok")
+            check(large.delete())
             val hostile = File(source.cacheDir, "hostile.zip")
             ZipOutputStream(hostile.outputStream()).use { it.putNextEntry(ZipEntry("../escape")); it.write(1); it.closeEntry() }
             check(runCatching { store.prepare(Uri.fromFile(hostile), "{}") }.isFailure)
