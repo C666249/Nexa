@@ -560,6 +560,7 @@ body[data-nexa-page="space"] .nexa-nav-indicator{background:#EEEBF2;box-shadow:i
 .nexa-favorite-detail__danger{width:100%;min-height:44px;border:1px solid rgba(184,113,98,.22);border-radius:13px;background:rgba(184,113,98,.07);color:#A05F52;font-size:12px;margin-top:3px}
 body[data-nexa-page="space"].nexa-favorite-note-open .app{display:block!important;position:fixed;inset:0;max-width:none;padding:0;background:transparent;z-index:10020;pointer-events:none}
 body[data-nexa-page="space"].nexa-favorite-note-open .app>.sticky-header,body[data-nexa-page="space"].nexa-favorite-note-open #todo-list,body[data-nexa-page="space"].nexa-favorite-note-open #noteContainer{display:none!important}
+body.note-editor-open #categoryBar{display:none!important}
 body[data-nexa-page="space"].nexa-favorite-note-open #nexaPages{display:block!important;pointer-events:none}
 body[data-nexa-page="space"].nexa-favorite-note-open #nexaSpace{pointer-events:none}
 body[data-nexa-page="space"].nexa-favorite-note-open .note-editor{pointer-events:auto;z-index:10020}

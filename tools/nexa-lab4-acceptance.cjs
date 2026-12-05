@@ -89,6 +89,7 @@ const server=http.createServer((req,res)=>{
   await ghost.waitFor();assert.equal(await ghost.textContent(),'共享标题');
   assert.equal(await page.locator('#todo-list').isVisible(),false,'Space remains behind the expanding editor');
   assert.equal(await page.locator('#nexaSpace').isVisible(),true);
+  assert.equal(await page.locator('#categoryBar').isVisible(),false);
   assert.equal(await page.locator('#noteEditorTitle').evaluate(el=>getComputedStyle(el).visibility),'hidden');
   await page.screenshot({path:path.join(output,'note-flight.png')});
   await ghost.waitFor({state:'detached'});
