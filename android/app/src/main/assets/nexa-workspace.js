@@ -85,7 +85,8 @@
   el.innerHTML=pageHead('工具与设置','常用工具独立成页，不再被上百条内容推到最底部。','')+
    '<section class="nexa-paper nexa-space-tools-group"><h2>个性化</h2>'+toolButton('应用图标','星芒 / 经典 N / 暖色清单','data-nx-app-icon')+toolButton('笔记工具栏自定义','调整常驻工具和更多工具的顺序','data-nx-toolbar')+'</section>'+
    '<section class="nexa-paper nexa-space-tools-group"><h2>效率工具</h2>'+toolButton('AI 助手','用自然语言创建、查询和整理待办','data-nexa-action="ai"')+toolButton('回收站','恢复误删任务或永久清理','data-nexa-action="recycle"')+toolButton('每日总结提醒','设置每天固定时间的总结提醒','data-nexa-action="reminders"')+toolButton('使用指南','查看手势与主要功能说明','data-nexa-action="help"')+'</section>'+
-   '<section class="nexa-paper nexa-space-tools-group"><h2>数据</h2>'+toolButton('数据迁移与备份','完整导出或从备份恢复 Nexa','data-nx-migration')+'</section>';
+   '<section class="nexa-paper nexa-space-tools-group"><h2>数据</h2>'+toolButton('数据迁移与备份','完整导出或从备份恢复 Nexa','data-nx-migration')+'</section>'+
+   (window.AndroidBridge?.hasNexaStableUpdate?.()?'<section class="nexa-paper nexa-space-tools-group"><h2>应用更新</h2>'+toolButton('检查更新','从 GitHub 下载并覆盖安装','data-nx-stable-update')+'</section>':'');
  }
  function renderSpace(){
   safe(sync);const el=$('nexaSpace');if(!el)return;
@@ -190,6 +191,7 @@
   if(b.hasAttribute('data-nx-kind')){kindFilter=b.dataset.nxKind;libraryLimit=SPACE_BATCH;renderSpace();return;}
   if(b.hasAttribute('data-nx-favorite-kind')){favoriteKindFilter=b.dataset.nxFavoriteKind;favoriteLimit=SPACE_BATCH;renderSpace();return;}
   if(b.dataset.nxFavoriteToggle){const[k,id]=b.dataset.nxFavoriteToggle.split(':');if(setFavorite(k,Number(id),false))showToast('已从收藏库移除');return;}
+  if(b.hasAttribute('data-nx-stable-update')){window.AndroidBridge?.checkNexaStableUpdate?.();return;}
   if(b.hasAttribute('data-nx-migration'))dialog('数据迁移与备份','<p>完整备份包含任务、笔记、标签、Daily、附件和设置（也可能包含 AI 密钥），只保存在你选择的位置，请勿公开分享。</p><p>旧 To-Do 需先安装同签名的迁移桥接更新，再导出备份；Nexa 仅在没有已有记录和附件时恢复，不自动覆盖。旧应用保留不动。</p><button class="nexa-primary" data-nx-backup="export">导出完整备份</button><button class="nexa-secondary" data-nx-backup="import">从完整备份恢复</button>');
   if(b.dataset.nxBackup)safe(()=>{
    if(typeof AndroidBridge==='undefined'||!AndroidBridge.beginNexaBackup)throw Error('请在 Android 应用中使用完整备份');

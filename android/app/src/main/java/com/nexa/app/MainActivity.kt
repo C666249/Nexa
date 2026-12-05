@@ -866,6 +866,12 @@ private fun setLauncherIcon(keyRaw: String): String {
 }
 
     inner class AndroidBridge {
+        @JavascriptInterface fun hasNexaStableUpdate(): Boolean = packageName == NexaStableUpdater.PACKAGE
+
+        @JavascriptInterface fun checkNexaStableUpdate() = runOnUiThread {
+            NexaStableUpdater.check(this@MainActivity)
+        }
+
         @JavascriptInterface fun getLauncherIcon(): String = launcherIconKey()
         @JavascriptInterface fun setLauncherIcon(key: String): String = this@MainActivity.setLauncherIcon(key)
         @JavascriptInterface @Synchronized fun beginNexaBackup(web: String, importing: Boolean): String {

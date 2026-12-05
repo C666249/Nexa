@@ -6,13 +6,13 @@ const root = path.join(__dirname, '..');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
 
-test('Nexa 1.0.38 Cloud identity, version and output name are explicit', () => {
+test('Nexa 1.0.39 Stable identity, version and output name are explicit', () => {
   const build = read('android/app/build.gradle.kts');
   assert.match(build, /namespace = "com\.nexa\.app"/);
-  assert.match(build, /applicationId = "com\.nexa\.app\.cloud"/);
-  assert.match(build, /versionName = "1\.0\.38"/);
-  assert.match(build, /versionCode = 44/);
-  assert.match(build, /Nexa-Cloud-1\.0\.38-/);
+  assert.match(build, /applicationId = "com\.nexa\.app"/);
+  assert.match(build, /versionName = "1\.0\.39"/);
+  assert.match(build, /versionCode = 45/);
+  assert.match(build, /Nexa-Stable-\$\{defaultConfig.versionName\}-/);
   assert.match(read('settings.gradle.kts'), /rootProject.name = "Nexa"/);
   const native = walk(path.join(root, 'android/app/src/main/java')).map(f => fs.readFileSync(f, 'utf8')).join('\n');
   assert.doesNotMatch(native, /com\.(todolist|listnote)\.app/);
