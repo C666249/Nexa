@@ -101,7 +101,7 @@ internal object NexaLabUpdater {
         }
         if (!busy.compareAndSet(false, true)) return
         val cancelled = AtomicBoolean()
-        val progress = AlertDialog.Builder(activity).setTitle("下载 ${release.name}").setMessage("正在下载 0%")
+        val progress = AlertDialog.Builder(activity).setTitle("下载 ${release.name}").setMessage("正在下载 0.0%")
             .setNegativeButton("取消") { _, _ -> cancelled.set(true) }
             .setOnCancelListener { cancelled.set(true) }.show()
         thread(name = "NexaLabDownload") {
@@ -117,6 +117,7 @@ internal object NexaLabUpdater {
                 val digest = MessageDigest.getInstance("SHA-256")
                 var received = 0L
                 var shown = 0
+                var nextProgressAt = 0L
                 withDownload(release.url) { input ->
                     file.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
@@ -128,10 +129,13 @@ internal object NexaLabUpdater {
                             if (received > release.size) throw IOException("安装包大小不匹配")
                             digest.update(buffer, 0, count)
                             output.write(buffer, 0, count)
-                            val percent = (100 * received / release.size).toInt()
-                            if (percent >= shown + 5) {
-                                shown = percent
-                                activity.runOnUiThread { if (progress.isShowing) progress.setMessage("正在下载 $percent%") }
+                            val tenths = (received * 1000 / release.size).toInt()
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (tenths != shown && (now >= nextProgressAt || tenths == 1000)) {
+                                shown = tenths
+                                nextProgressAt = now + 80
+                                val label = "${tenths / 10}.${tenths % 10}%"
+                                activity.runOnUiThread { if (progress.isShowing) progress.setMessage("正在下载 $label") }
                             }
                         }
                     }
@@ -160,7 +164,7 @@ internal object NexaLabUpdater {
                     }
                     if (cancelled.get()) throw IOException("安装已取消")
                     // Android owns the staged APK. No downloaded file remains in the app or Downloads.
-                    file.delete()
+                    if (!file.delete()) throw IOException("无法清理下载的安装包")
                     val callback = Intent(activity, NexaLabInstallReceiver::class.java).setAction(RESULT)
                     val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                     session.commit(PendingIntent.getBroadcast(activity, id, callback, flags).intentSender)

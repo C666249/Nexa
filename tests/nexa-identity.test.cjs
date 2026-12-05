@@ -51,7 +51,8 @@ test('the Lab updater has an explicit private result receiver and a pinned certi
   assert.match(read('android/app/src/main/res/raw/nexa_lab_signer.txt').trim(), /^[a-f0-9]{64}$/);
   assert.match(native, /signer\(next\) != pin \|\| signer\(current\) != pin/);
   assert.match(native, /USER_ACTION_REQUIRED/);
-  assert.match(native, /file\.delete\(\)\s+val callback/);
+  assert.match(native, /if \(!file\.delete\(\)\) throw IOException\([^\n]+\)\s+val callback/);
+  assert.match(native, /received \* 1000 \/ release\.size/);
 });
 
 test('web assets remain mirrored and storage keys retained', () => {
