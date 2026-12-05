@@ -18,13 +18,18 @@ const server=http.createServer((req,res)=>{const name=decodeURIComponent((req.ur
   });
   await page.goto('http://127.0.0.1:'+server.address().port+'/todo.html');
   await page.locator('#nexaNav [data-nexa-route="todo"]').click();await page.waitForTimeout(600);
-  await page.locator('#search-input').fill('牛奶');await page.locator('#search-input').press('Enter');await page.waitForTimeout(900);
+  async function fillSearch(value){
+   const button=page.locator('#nexa-search-morph');
+   if(await button.getAttribute('aria-expanded')!=='true')await button.tap();
+   await page.locator('.pdv-ready #search-input').fill(value);
+  }
+  await fillSearch('牛奶');await page.locator('#search-input').press('Enter');await page.waitForTimeout(900);
   a.equal(await page.evaluate(()=>handleBackPress()),'todo-search');a.equal(await page.locator('#search-input').inputValue(),'');a.equal(await page.evaluate(()=>NexaShell.page),'todo');
-  await page.locator('#search-input').fill('旅行');await page.locator('#search-clear').click();await page.waitForTimeout(900);
+  await fillSearch('旅行');await page.locator('#search-clear').click();await page.waitForTimeout(900);
   a.equal(await page.locator('#searchHistory').getAttribute('aria-hidden'),'true');a.equal(await page.evaluate(()=>document.activeElement.id),'');
-  await page.locator('#search-input').fill('旅行');a.equal(await page.evaluate(()=>handleBackPress()),'search-history');a.equal(await page.evaluate(()=>handleBackPress()),'todo-search');a.equal(await page.evaluate(()=>NexaShell.page),'todo');
-  await page.locator('#search-input').fill('牛奶');await page.locator('#nexaNav [data-nexa-route="todo"]').click();a.equal(await page.locator('#search-input').inputValue(),'');
-  await page.locator('#search-input').fill('牛奶');await page.locator('#nexaNav [data-nexa-route="home"]').click();await page.waitForTimeout(550);await page.locator('#nexaNav [data-nexa-route="todo"]').click();await page.waitForTimeout(550);a.equal(await page.locator('#search-input').inputValue(),'');report.push('搜索返回、× 收起历史、重复点击 Todo 和切换页面清理搜索：通过');
+  await fillSearch('旅行');a.equal(await page.evaluate(()=>handleBackPress()),'search-history');a.equal(await page.evaluate(()=>handleBackPress()),'todo-search');a.equal(await page.evaluate(()=>NexaShell.page),'todo');
+  await fillSearch('牛奶');await page.locator('#nexaNav [data-nexa-route="todo"]').click();a.equal(await page.locator('#search-input').inputValue(),'');
+  await fillSearch('牛奶');await page.locator('#nexaNav [data-nexa-route="home"]').click();await page.waitForTimeout(550);await page.locator('#nexaNav [data-nexa-route="todo"]').click();await page.waitForTimeout(550);a.equal(await page.locator('#search-input').inputValue(),'');report.push('搜索返回、× 收起历史、重复点击 Todo 和切换页面清理搜索：通过');
   const child=page.locator('[data-sub-id="201"] .todo-subitem__text');await child.click();a.equal(await child.getAttribute('contenteditable'),'true');
   await child.fill('备用充电线');await child.press('Enter');a.equal(await page.evaluate(()=>todos.find(x=>x.id===103).checklist[0].done),false);
   await page.locator('[data-sub-id="201"] .todo-subcheck').click();await page.waitForTimeout(500);a.equal(await page.evaluate(()=>todos.find(x=>x.id===103).checklist[0].done),true);

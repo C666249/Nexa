@@ -561,6 +561,20 @@ body[data-nexa-page="space"] .nexa-nav-indicator{background:#EEEBF2;box-shadow:i
 body[data-nexa-page="space"].nexa-favorite-note-open .app{display:block!important;position:fixed;inset:0;max-width:none;padding:0;background:transparent;z-index:10020;pointer-events:none}
 body[data-nexa-page="space"].nexa-favorite-note-open .app>.sticky-header,body[data-nexa-page="space"].nexa-favorite-note-open #todo-list,body[data-nexa-page="space"].nexa-favorite-note-open #noteContainer{display:none!important}
 body.note-editor-open #categoryBar{display:none!important}
+.nexa-pdv-search{margin-bottom:calc(-1 * var(--pdv-h,0px));overflow-anchor:none}
+.nexa-pdv-search .header__top{padding-right:46px}
+.nexa-pdv-search .search-wrap{height:var(--pdv-h,0px);margin:0;position:relative}
+#nexa-search-morph{display:none}
+.nexa-pdv-search #nexa-search-morph{display:grid;place-items:center;position:absolute;top:0;left:0;z-index:5;width:42px;height:42px;padding:0;border:0;border-radius:13px;background:transparent;color:#756451;transform:translate3d(var(--pdv-x,0px),var(--pdv-icon,-42px),0);transition:none!important}
+#nexa-search-morph svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;fill:none}
+.nexa-pdv-search .nexa-search-field{position:absolute;right:0;top:0;width:var(--pdv-w,42px);height:44px;transform:translateY(var(--pdv-y,-42px));visibility:hidden;overflow:hidden;border-radius:22px;background:rgb(255 253 248 / var(--pdv-o,0))}
+.nexa-pdv-search .pdv-engaged .nexa-search-field{visibility:visible}
+.nexa-pdv-search .nexa-search-field input{height:44px;padding-left:43px;opacity:var(--pdv-i,0);transform:translateX(var(--pdv-ix,0px));background:transparent}
+.nexa-pdv-search .nexa-search-field button{opacity:var(--pdv-c,0);translate:var(--pdv-cx,0px) 0}
+.nexa-pdv-search .search-history,.nexa-pdv-search .note-search-scope-menu{z-index:6}
+body:is([data-nexa-page="todo"],[data-nexa-page="notes"]):has(.nexa-pdv-search){overflow-anchor:none}
+.nexa-library.nexa-library-flat{padding:0;margin-inline:-4px}
+@media(max-width:360px){.nexa-library.nexa-library-flat{margin-inline:-2px}}
 body[data-nexa-page="space"].nexa-favorite-note-open #nexaPages{display:block!important;pointer-events:none}
 body[data-nexa-page="space"].nexa-favorite-note-open #nexaSpace{pointer-events:none}
 body[data-nexa-page="space"].nexa-favorite-note-open .note-editor{pointer-events:auto;z-index:10020}

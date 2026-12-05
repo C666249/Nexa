@@ -48,7 +48,7 @@
   }
   function navigate(page,afterCommit){
     page=NexaCore.route(page);
-    if(page===active){if(page==='todo'&&typeof afterCommit!=='function')clearTodoSearch();if(typeof afterCommit==='function')requestAnimationFrame(afterCommit);return;}
+    if(page===active){if(page==='todo'&&typeof afterCommit!=='function'){clearTodoSearch();window.NexaMotion?.closeStickySearch?.();}if(typeof afterCommit==='function')requestAnimationFrame(afterCommit);return;}
     if(navigating){pendingNavigation={page,afterCommit};return;}
     const from=active;
     window.NexaMotion?.cancelTodoDrag?.();
@@ -57,6 +57,7 @@
     const commit=()=>{
       if(committed)return;committed=true;
       if(from==='todo')clearTodoSearch();
+      window.NexaMotion?.setStickySearch?.(false,true);
       if(page==='todo'||page==='notes')applyMode(page);
       else if(currentMode!=='todo')applyMode('todo');
       pageState(page);

@@ -138,7 +138,7 @@
  }
  function renderLibrary(el){
   el.innerHTML=pageHead('内容库',selectedTag?'当前按共享标签筛选，可继续搜索。':'搜索待办、笔记与每日事项','')+
-   '<section class="nexa-paper nexa-library"><label class="nexa-field">搜索所有内容<input id="nexaLibrarySearch" placeholder="任务、笔记正文、Daily 或标签" value="'+esc(search)+'"></label><div class="nexa-filter-row">'+[['','全部'],['todo','Todo'],['note','Note'],['daily','Daily']].map(([k,t])=>'<button data-nx-kind="'+k+'" aria-pressed="'+(kindFilter===k)+'">'+t+'</button>').join('')+(selectedTag?'<button class="nexa-filter-clear" data-nx-clear-tag aria-label="清除标签筛选">清除标签</button>':'')+'</div><div id="nexaLibraryResults"></div></section>';
+   '<section class="nexa-library nexa-library-flat"><label class="nexa-field">搜索所有内容<input id="nexaLibrarySearch" placeholder="任务、笔记正文、Daily 或标签" value="'+esc(search)+'"></label><div class="nexa-filter-row">'+[['','全部'],['todo','Todo'],['note','Note'],['daily','Daily']].map(([k,t])=>'<button data-nx-kind="'+k+'" aria-pressed="'+(kindFilter===k)+'">'+t+'</button>').join('')+(selectedTag?'<button class="nexa-filter-clear" data-nx-clear-tag aria-label="清除标签筛选">清除标签</button>':'')+'</div><div id="nexaLibraryResults"></div></section>';
   $('nexaLibrarySearch').addEventListener('input',e=>{search=e.target.value;libraryLimit=SPACE_BATCH;renderResults();});renderResults();
  }
  function renderFavorites(el){
@@ -192,7 +192,7 @@
    NexaShell.navigate('todo',()=>{currentTab='all';selectedCategory='全部';
     const todo=todos.find(t=>Number(t.id)===Number(id));const ql=q.toLocaleLowerCase('zh-CN');
     const nativeHit=!!(q&&todo&&([todo.text,todo.category].concat((todo.checklist||[]).map(x=>x.text))).some(v=>String(v||'').toLocaleLowerCase('zh-CN').includes(ql)));
-    searchQuery=nativeHit?q:'';searchInput.value=searchQuery;searchClear.classList.toggle('visible',!!searchQuery);searchIcon.style.display=searchQuery?'none':'';
+    searchQuery=nativeHit?q:'';searchInput.value=searchQuery;window.NexaMotion?.setStickySearch?.(!!searchQuery,true);searchClear.classList.toggle('visible',!!searchQuery);searchIcon.style.display=searchQuery?'none':'';
     tabs.forEach(t=>t.classList.toggle('active',t.dataset.tab==='all'));renderCategoryBar();render();reveal();
    });
   } else NexaShell.navigate('daily',reveal);

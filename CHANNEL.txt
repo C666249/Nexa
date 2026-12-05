@@ -1,5 +1,5 @@
 Nexa Todo Lab
 applicationId: com.nexa.app.lab
 app name: Nexa Lab
-versionName: 1.0.34-lab.4
-versionCode: 103404
+versionName: 1.0.34-lab.6
+versionCode: 103406

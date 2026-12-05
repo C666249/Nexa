@@ -568,6 +568,74 @@
   new MutationObserver(schedule).observe(space,{childList:true});schedule();
  }
 
+ const searchTiming=Object.freeze({sink:250,grow:210,overlap:210,close:420});
+ function pdvSearchGeometry(progress,width){
+  const spring=(t,omega)=>{
+   t=clamp(t,0,1);if(t===0||t===1)return t;
+   const zeta=.94,d=Math.sqrt(1-zeta*zeta),wd=omega*d;
+   const response=x=>1-Math.exp(-zeta*omega*x)*(Math.cos(wd*x)+zeta/d*Math.sin(wd*x));
+   return clamp(response(t)/response(1),0,1);
+  };
+  const elapsed=clamp(progress,0,1)*searchTiming.sink;
+  const sink=spring(elapsed/250,6.8),grow=spring((elapsed-40)/210,7);
+  const field=Math.min(width,42+(width-42)*grow);
+  const input=spring((grow-.28)/.64,5.5),close=spring((grow-.57)/.43,5.5);
+  return {height:54*sink,y:-42*(1-sink)+grow,width:field,x:Math.max(0,width-field),
+   opacity:spring((grow-.015)/.68,5.8),input,close,inputOffset:9*(1-input),closeOffset:7*(1-close)};
+ }
+ let stickySearch=null;
+ function installStickySearch(){
+  const header=document.querySelector('.sticky-header'),wrap=header?.querySelector('.search-wrap');
+  const button=document.getElementById('nexa-search-morph'),input=document.getElementById('search-input');
+  const field=wrap?.querySelector('.nexa-search-field');
+  if(!button||!input||!field)return;
+  header.classList.add('nexa-pdv-search');
+  let progress=0,target=0,frame=0;
+  const paint=()=>{
+   const g=pdvSearchGeometry(progress,wrap.clientWidth);
+   const top=header.querySelector('.header__top').getBoundingClientRect();
+   const offset=wrap.getBoundingClientRect().top-(top.top+(top.height-42)/2)-42;
+   for(const [key,value] of Object.entries({h:g.height+'px',y:g.y+'px',w:g.width+'px',x:g.x+'px',
+    icon:(g.y-offset*(1-g.height/54))+'px',o:g.opacity,i:g.input,c:g.close,ix:g.inputOffset+'px',cx:g.closeOffset+'px'})){
+    header.style.setProperty('--pdv-'+key,value);
+   }
+  };
+  const set=(open,instant=false,focus=false)=>{
+   target=Number(open);cancelAnimationFrame(frame);
+   const from=progress;
+   wrap.classList.toggle('pdv-engaged',!!(open||from));
+   wrap.classList.remove('pdv-ready');
+   button.setAttribute('aria-expanded',String(open));
+   button.setAttribute('aria-label',open?'收起搜索':'展开搜索');
+   field.inert=true;
+   if(!open){input.blur();root.hideSearchHistory?.();root.closeNoteSearchModeDrawer?.();}
+   const finish=()=>{
+    progress=target;paint();
+    wrap.classList.toggle('pdv-engaged',open);wrap.classList.toggle('pdv-ready',open);
+    field.inert=!open;
+    if(open&&focus)input.focus({preventScroll:true});
+   };
+   const duration=(open?searchTiming.sink:searchTiming.close)*Math.abs(target-from);
+   if(instant||reduced()||duration<1){finish();return;}
+   let started=null;
+   const tick=now=>{
+    started??=now;
+    const p=clamp((now-started)/duration,0,1);
+    progress=from+(target-from)*p;paint();
+    if(p<1)frame=requestAnimationFrame(tick);else finish();
+   };
+   frame=requestAnimationFrame(tick);
+  };
+  button.addEventListener('click',()=>set(!target,false,!target));
+  input.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&!event.isComposing&&target){event.preventDefault();set(false);}
+  });
+  new ResizeObserver(paint).observe(header.querySelector('.header__top'));
+  addEventListener('resize',paint,{passive:true});
+  stickySearch={set,close(){if(!target)return false;set(false);return true;}};
+  set(!!input.value,true);
+ }
+
  const lowerThirdProgress=(rowTop,top,bottom)=>clamp((bottom-rowTop)/Math.max(1,(bottom-top)/3),0,1);
  function installLowerThirdReveal(){
   if(typeof IntersectionObserver!=='function')return;
@@ -603,9 +671,16 @@
     const box=el.getBoundingClientRect();
     if(!box.height||box.bottom<=top)continue;
     if(reduced()||el.contains(document.activeElement)||el.closest('.nexa-reorder-active')){clear(el,true);continue;}
-    const scroller=el.closest('#noteContainer')||document.scrollingElement;
-    const atEnd=scroller?.scrollHeight-scroller?.clientHeight-scroller?.scrollTop<=2;
-    const p=atEnd&&box.top<bottom?1:lowerThirdProgress(box.top-(state.paint===el?state.offset:0),top,bottom);
+    const note=el.closest('#noteContainer');
+    const scroller=note&&/auto|scroll/.test(getComputedStyle(note).overflowY)&&note.scrollHeight>note.clientHeight+2?note:document.scrollingElement;
+    const limit=scroller.scrollHeight-scroller.clientHeight;
+    const atEnd=limit>2&&scroller.scrollTop>=limit-2;
+    let p=atEnd&&box.top<bottom?1:lowerThirdProgress(box.top-(state.paint===el?state.offset:0),top,bottom);
+    if(limit<=2&&p>0&&p<1){
+     const now=performance.now();state.shortStart??=now;
+     p=Math.max(p,clamp((now-state.shortStart)/300,0,1));
+     if(p<1)schedule();
+    }
     if(p>=1){clear(el,true);continue;}
     state.offset=36*(1-p);
     state.paint.style.opacity=String(.12+.88*p);
@@ -822,15 +897,23 @@
 
  function installNotePeek(){if(!hasDOM()||document.__nexaNotePeekInstalled)return;document.__nexaNotePeekInstalled=true;const list=document.getElementById('noteList');if(!list)return;let timer=0,row=null,x=0,y=0,peekId=0,suppress=0;const clear=()=>{if(timer)clearTimeout(timer);timer=0;row=null;peekId=0;};list.addEventListener('touchstart',e=>{if(!e.touches.length||e.target.closest('.note-swipe-actions,.note-recent-card__path,button'))return;const r=e.target.closest('.note-swipe-row[data-note-swipe-id]');if(!r)return;row=r;peekId=0;x=e.touches[0].clientX;y=e.touches[0].clientY;timer=setTimeout(()=>{timer=0;if(!row)return;peekId=Number(row.dataset.noteSwipeId);suppress=Date.now()+650;showPeek(row,'note',peekId);},390);},{passive:true,capture:true});list.addEventListener('touchmove',e=>{if(!row||!e.touches.length)return;const dx=e.touches[0].clientX-x,dy=e.touches[0].clientY-y;if(peekId&&dy<-54&&Math.abs(dy)>Math.abs(dx)){document.dispatchEvent(new CustomEvent('nexa:peek-action',{detail:{kind:'note',id:peekId,action:'open'}}));closePeek();clear();suppress=Date.now()+650;return;}if(!peekId&&Math.hypot(dx,dy)>10)clear();},{passive:true,capture:true});list.addEventListener('touchend',()=>{if(timer)clear();else{row=null;peekId=0;}},{passive:true,capture:true});list.addEventListener('touchcancel',clear,{passive:true,capture:true});list.addEventListener('click',e=>{if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation();}},true);}
 
- let noteMorphCleanup=null;
+ let noteMorphCleanup=null,noteReturn=null,noteReturning=false;
  function cancelNoteMorph(){noteMorphCleanup?.();}
- function noteMorph(source,openFn){
+ function returnNoteMorph(id,closeFn){
+  if(noteReturning)return true;
+  if(!noteReturn||noteReturn.id!==id||!noteReturn.source.isConnected||reduced())return false;
+  noteMorph(noteReturn.source,closeFn,true,noteReturn);
+  return true;
+ }
+ function noteMorph(source,action,reverse=false,saved=null){
   cancelNoteMorph();
+  if(!reverse)noteReturn=null;
+  const openFn=action;
   if(!source||reduced()||!hasDOM()){openFn();return;}
   const editor=document.getElementById('noteEditor');
   const src=source.querySelector('.note-node-title,[data-note-flight-title]')||source.querySelector('button[data-nx-open]>span,button[data-nx-favorite-open]>span');
   const dst=document.getElementById('noteEditorTitle');
-  const card=source.getBoundingClientRect();
+  const card=reverse?saved.card:source.getBoundingClientRect();
   if(!src?.textContent.trim()||!dst||!editor||!card.height){openFn();return;}
   const measure=el=>{
    const box=el.getBoundingClientRect(),css=getComputedStyle(el);
@@ -839,13 +922,14 @@
    const left=parseFloat(css.paddingLeft)||0;
    return {x:box.left+left,y:box.top+(el===dst?box.height:height)/2,size,width:Math.max(1,box.width-left),family:css.fontFamily,weight:css.fontWeight,color:css.color};
   };
-  const origin=measure(src),radius=parseFloat(getComputedStyle(source).borderTopLeftRadius)||14;
+  const origin=reverse?saved.origin:measure(src),radius=parseFloat(getComputedStyle(source).borderTopLeftRadius)||14;
   const ghost=document.createElement('div');ghost.className='nexa-note-flight-title';ghost.setAttribute('aria-hidden','true');
-  ghost.textContent=src.textContent.trim();
+  ghost.textContent=(reverse?dst.value:src.textContent).trim();
   Object.assign(ghost.style,{fontFamily:origin.family,fontWeight:origin.weight,color:origin.color});
   const oldSource=source.style.visibility,oldTarget=dst.style.visibility;
-  openFn();
-  if(editor.getBoundingClientRect().height===0)return;
+  if(!reverse){openFn();noteReturn={id:typeof currentNoteId!=='undefined'?currentNoteId:null,source,card,origin};}
+  if(editor.getBoundingClientRect().height===0){if(reverse)action();return;}
+  noteReturning=reverse;
   source.style.visibility='hidden';dst.style.visibility='hidden';
   editor.classList.add('nexa-note-flight-editor');document.body.append(ghost);
   let frame=0;
@@ -853,7 +937,7 @@
    cancelAnimationFrame(frame);ghost.remove();
    source.style.visibility=oldSource;dst.style.visibility=oldTarget;
    editor.style.removeProperty('clip-path');editor.style.removeProperty('--nexa-note-flight-content');
-   editor.classList.remove('nexa-note-flight-editor');noteMorphCleanup=null;
+   editor.classList.remove('nexa-note-flight-editor');noteMorphCleanup=null;noteReturning=false;
   };
   noteMorphCleanup=finish;
   const start=performance.now();
@@ -862,18 +946,19 @@
   const draw=now=>{
    const bounds=editor.getBoundingClientRect();
    if(!bounds.height){finish();return;}
-   const progress=clamp((now-start)/770,0,1);
-   const t=easeOut(progress);
+   const progress=clamp((now-start)/(reverse?715:770),0,1);
+   const t=reverse?1-easeOut(progress):easeOut(progress);
+   const content=reverse?1-progress:progress;
    const anchor=measure(dst);
    const inset=[card.top-bounds.top,bounds.right-card.right,bounds.bottom-card.bottom,card.left-bounds.left]
     .map(edge=>`${mix(edge,0,t)}px`).join(' ');
    editor.style.clipPath=`inset(${inset} round ${radius*(1-t)}px)`;
-   editor.style.setProperty('--nexa-note-flight-content',String(clamp((progress-.34)/.56,0,1)));
+   editor.style.setProperty('--nexa-note-flight-content',String(clamp((content-.34)/.56,0,1)));
    Object.assign(ghost.style,{
     transform:`translate3d(${mix(origin.x,anchor.x,t)}px,${mix(origin.y,anchor.y,t)}px,0) translateY(-50%)`,
     fontSize:`${mix(origin.size,anchor.size,t)}px`,width:`${mix(origin.width,anchor.width,t)}px`
    });
-   frame=requestAnimationFrame(progress===1?finish:draw);
+   frame=requestAnimationFrame(progress===1?()=>{finish();if(reverse)action();}:draw);
   };
   draw(start);
  }
@@ -930,7 +1015,7 @@
   return {items,select,sync,get selectedIndex(){return selected;},destroy(){destroyed=true;if(raf&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(raf);raf=0;if(root?.removeEventListener)root.removeEventListener('resize',onResize);items.forEach(item=>{if(!item?.style)return;item.style.removeProperty?.('transform');item.style.removeProperty?.('z-index');item.style.removeProperty?.('will-change');});}};
  }
 
- function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;getRouteEffect();installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installLowerThirdReveal();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
+ function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;getRouteEffect();installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installLowerThirdReveal();installStickySearch();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
  if(hasDOM()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else setTimeout(install,0);}
- return {ease,reduced,captureFlow,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,transitionRoute,getRouteEffect,setRouteEffect,routeEffectOptions,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,spaceHeaderCompact,lowerThirdProgress,drawStateGlyph,createJellyRadio,install};
+ return {ease,reduced,captureFlow,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,transitionRoute,getRouteEffect,setRouteEffect,routeEffectOptions,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},spaceHeaderCompact,lowerThirdProgress,pdvSearchGeometry,searchTiming,setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,drawStateGlyph,createJellyRadio,install};
 });

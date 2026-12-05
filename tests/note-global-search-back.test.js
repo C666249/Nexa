@@ -31,9 +31,11 @@ function extractFunction(name) {
 
 function runBackFromSearch(homeView) {
   let switchCount = 0;
+  let closeCount = 0;
   let clearOptions = null;
   const hidden = { classList: { contains: () => false, remove() {} }, style: { display: 'none' } };
   const context = {
+    window: {NexaMotion:{closeStickySearch(){closeCount++;}}},
     document: { getElementById: () => hidden },
     categoryPicker: null,
     recycleModal: null,
@@ -55,7 +57,7 @@ function runBackFromSearch(homeView) {
   vm.createContext(context);
   vm.runInContext(extractFunction('handleBackPress'), context);
   const result = context.handleBackPress();
-  return { result, context, clearOptions, switchCount };
+  return { result, context, clearOptions, switchCount, closeCount };
 }
 
 for (const homeView of ['recent', 'tree']) {
@@ -65,6 +67,7 @@ for (const homeView of ['recent', 'tree']) {
   assert.strictEqual(state.context.currentMode, 'notes', 'system Back should stay in Note mode');
   assert.strictEqual(state.context.noteHomeView, homeView, 'system Back should preserve the active Note home view');
   assert.strictEqual(state.clearOptions && state.clearOptions.focus, false, 'clearing from system Back should not open the keyboard');
+  assert.strictEqual(state.closeCount, 1);
   assert.strictEqual(state.switchCount, 0, 'system Back must not switch to To-Do while search is active');
 }
 

@@ -3,6 +3,14 @@ const assert=require('node:assert/strict');
 const Todo=require('../ui/nexa-todo.js');
 const Motion=require('../ui/nexa-motion.js');
 
+test('PDV search keeps the 40ms overlap onset and exact open geometry',()=>{
+  assert.deepEqual(Motion.searchTiming,{sink:250,grow:210,overlap:210,close:420});
+  assert.equal(Motion.pdvSearchGeometry(0,350).x,308);
+  assert.equal(Motion.pdvSearchGeometry(40/250,350).width,42);
+  assert.ok(Motion.pdvSearchGeometry(120/250,350).width>42);
+  assert.deepEqual([Motion.pdvSearchGeometry(1,350).height,Motion.pdvSearchGeometry(1,350).width],[54,350]);
+});
+
 test('status control uses the same cycle and checklist rules on both surfaces',()=>{
   const item={status:'todo'};
   assert.equal(Todo.advanceStatus(item),'in-progress');
