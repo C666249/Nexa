@@ -10,8 +10,14 @@ test('Timeline remains a first-class route',()=>{
   assert.equal(core.back('timeline'),'home');
 });
 
-test('Todo long press directly starts reorder and never opens Todo Peek',()=>{
-  assert.match(motion,/hold=setTimeout\(\(\)=>\{[\s\S]*state\.ready=true[\s\S]*startDrag\(\);\},330\)/);
+test('Todo long press arms Lab.8 reorder, movement lifts the proxy, and no Todo Peek opens',()=>{
+  const drag=motion.slice(motion.indexOf(' function enableTodoReorder('),motion.indexOf(' let chipReorderBinding'));
+  assert.match(drag,/hold=setTimeout\(\(\)=>\{hold=0;if\(state!==s\)return;s\.ready=true;row\.classList\.add\('nexa-longpress-ready'\);[^}]*\}catch\(e\)\{\}\},330\)/);
+  assert.match(drag,/if\(!state\.ready\)\{if\(Math\.hypot\(x-state\.startX,y-state\.startY\)>9\)\{cancelHold\(\);state=null;\}return;\}/);
+  assert.match(drag,/if\(!state\.dragging&&Math\.hypot\(x-state\.startX,y-state\.startY\)>8\)startDrag\(\);/);
+  assert.match(drag,/if\(s\.drop\)document\.dispatchEvent/);
+  assert.doesNotMatch(drag,/showPeek\(/);
+  assert.doesNotMatch(drag,/container\.insertBefore|\.after\(state\.row\)/);
   assert.doesNotMatch(motion,/showPeek\(row,'todo'/);
   assert.doesNotMatch(motion,/showPeek\(s\.row,'todo'/);
   assert.doesNotMatch(motion,/peekShown/);
