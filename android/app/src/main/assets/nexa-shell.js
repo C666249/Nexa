@@ -74,6 +74,7 @@
     };
     try{
       // A programmatic destination must persist an open editor before changing its surface.
+      window.NexaMotion?.cancelTodoDrag?.();
       if(isNoteEditorVisible())closeNoteEditor();
       if(topicSummaryEditing)saveTopicSummaryEdit();
       if(editingEl)commitEdit();

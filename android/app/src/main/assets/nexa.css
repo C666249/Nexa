@@ -807,3 +807,15 @@ body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:va
 .nexa-pdv-search .nexa-search-field input{transition:none!important}
 .nexa-reveal-active{transition-property:background,box-shadow!important;will-change:opacity,translate}
 @media(prefers-reduced-motion:reduce){.nexa-reveal-active{opacity:1!important;translate:none!important;will-change:auto}}
+
+/* Stable 50 — Lab.8 proxy-and-marker drag, no live DOM reordering. */
+.nexa-todo-drop-line{position:fixed;height:3px;border-radius:2px;background:#75603f;z-index:59999;pointer-events:none}
+.nexa-todo-drop-today{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:grid;place-items:center;min-height:46px;width:min(240px,calc(100% - 32px));border:1px dashed #927959;border-radius:24px;background:#fff7e8;color:#514537;font:600 14px/1.4 sans-serif;z-index:60002;pointer-events:none}
+.nexa-todo-drop-today.active{border-style:solid;background:#514537;color:#fff}
+.nexa-merge-hint{position:fixed;bottom:calc(100px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:calc(100vw - 32px);width:max-content;padding:10px 15px;border-radius:16px;background:#514537;color:#fff;font:600 12px/1.4 sans-serif;text-align:center;z-index:60001;pointer-events:none}
+
+.todo-list.nexa-reorder-active{touch-action:none;overflow-anchor:none;position:relative}
+.todo-list.nexa-reorder-active>.todo-item:not(.nexa-reorder-source){translate:none!important;opacity:1!important;transition:none!important}
+.todo-list.nexa-reorder-active>.todo-item.nexa-reorder-source{opacity:.14!important;translate:none!important;pointer-events:none!important;transition:none!important}
+.nexa-reorder-clone{z-index:60000!important;opacity:.98!important;translate:none!important;transition:none!important;filter:none}
+.nexa-reorder-clone .todo-item__inner{transform:none!important;transition:none!important}

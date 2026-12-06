@@ -317,53 +317,142 @@
  function escapeHTML(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
  function closePeek(){const old=hasDOM()&&document.querySelector('.nexa-peek-overlay');if(!old)return;old.classList.remove('active');setTimeout(()=>old.remove(),220);}
 
- let reorderBinding=null;
+ let reorderBinding=null, cancelTodoDrag=()=>false;
  function todoEdgeScrollVelocity(y,top,bottom,edge,maxPerMs){
   edge=Number(edge)||92;maxPerMs=Number(maxPerMs)||1.08;
   if(y<top+edge){const t=clamp((top+edge-y)/edge,0,1);return-maxPerMs*t*t;}
   if(y>bottom-edge){const t=clamp((y-(bottom-edge))/edge,0,1);return maxPerMs*t*t;}
   return 0;
  }
+ // Reorder only: preserve Stable's date key convention and do not merge records.
+ function anchorTodoOrder(ids,movedId,beforeId,afterId){
+  const moved=Number(movedId),next=ids.map(Number).filter(id=>id!==moved);
+  const anchor=beforeId??afterId;
+  const index=anchor==null?0:next.indexOf(Number(anchor));
+  if(index<0)return null;
+  next.splice(index+(afterId!=null?1:0),0,moved);return next;
+ }
  function enableTodoReorder(container){
-  if(reorderBinding){reorderBinding();reorderBinding=null;}if(!container||reduced())return function(){};
-  let hold=0,state=null,clone=null,suppressUntil=0,scrollRaf=0,lastScrollT=0,targetDivider=null;
-  const cancelHold=()=>{if(hold){clearTimeout(hold);hold=0;}};
-  const localDateKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
-  const todayKey=()=>localDateKey(Date.now());
-  const scrollHost=()=>container.scrollHeight>container.clientHeight+4?container:(document.scrollingElement||document.documentElement);
-  const scrollTopOf=host=>host===container?container.scrollTop:(root.scrollY||host.scrollTop||0);
-  const maxScrollOf=host=>host===container?Math.max(0,container.scrollHeight-container.clientHeight):Math.max(0,host.scrollHeight-root.innerHeight);
-  const scrollByHost=(host,delta)=>{if(!delta)return 0;const before=scrollTopOf(host),next=clamp(before+delta,0,maxScrollOf(host));if(host===container)container.scrollTop=next;else root.scrollTo?.(root.scrollX||0,next);return next-before;};
-  const edgeBounds=host=>{if(host===container){const r=container.getBoundingClientRect();return{top:Math.max(0,r.top),bottom:Math.min(root.innerHeight||r.bottom,r.bottom)};}const sticky=document.querySelector('.sticky-header'),nav=document.getElementById('nexaNav');return{top:Math.max(0,sticky?.getBoundingClientRect?.().bottom||0),bottom:Math.min(root.innerHeight||720,nav?.getBoundingClientRect?.().top||root.innerHeight||720)};};
-  const eligible=e=>{const row=e.target.closest?.('.todo-item[data-id]');if(!row||e.target.closest?.('button,.checkbox,.todo-checklist-shell,.todo-item__category,.todo-item__text.editing'))return null;return row;};
-  const clearTarget=()=>{if(targetDivider)targetDivider.classList.remove('nexa-reorder-target-date');targetDivider=null;};
-  const syntheticToday=()=>container.querySelector('.date-divider.nexa-reorder-synthetic-date');
-  const cleanupSynthetic=()=>{const d=syntheticToday();if(!d)return;const key=d.dataset.date;if(!container.querySelector('.todo-item[data-date-key="'+key+'"]'))d.remove();};
-  const ensureTodayDivider=()=>{const key=todayKey();let d=container.querySelector('.date-divider[data-date="'+key+'"]');if(d)return d;d=document.createElement('div');d.className='date-divider nexa-reorder-synthetic-date';d.dataset.date=key;d.innerHTML='<div class="date-divider__line"></div><span class="date-divider__text today">今天</span><div class="date-divider__line"></div>';container.insertBefore(d,container.firstChild);return d;};
-  const sectionDivider=date=>container.querySelector('.date-divider[data-date="'+date+'"]');
-  const sectionElements=date=>{const divider=sectionDivider(date);if(!divider)return[];const out=[];let n=divider.nextElementSibling;while(n&&!n.classList.contains('date-divider')){out.push(n);n=n.nextElementSibling;}return out;};
-  const dateAtPoint=(x,y)=>{const host=scrollHost(),bounds=edgeBounds(host);if(scrollTopOf(host)<=3&&y<=bounds.top+96)return todayKey();let el=document.elementFromPoint?.(clamp(x,1,(root.innerWidth||480)-1),clamp(y,1,(root.innerHeight||720)-1));const row=el?.closest?.('.todo-item[data-id]'),divider=el?.closest?.('.date-divider[data-date]');if(row&&row!==state?.row)return row.dataset.dateKey||state?.targetDate||state?.date;if(divider)return divider.dataset.date||state?.targetDate||state?.date;const dividers=[...container.querySelectorAll('.date-divider[data-date]')];if(!dividers.length)return state?.date||todayKey();let best=dividers[0],score=Infinity;for(const d of dividers){const r=d.getBoundingClientRect(),dist=y<r.top?r.top-y:y>r.bottom?y-r.bottom:0;if(dist<score){score=dist;best=d;}}return best.dataset.date||state?.date||todayKey();};
-  const animateShift=(rows,oldRects)=>rows.forEach(t=>{const old=oldRects.get(t),now=t.getBoundingClientRect?.();if(!old||!now)return;const dy=old.top-now.top;if(Math.abs(dy)>.5&&typeof t.animate==='function')t.animate([{transform:`translateY(${dy}px) scale(.985)`},{transform:'translateY(0) scale(1)'}],{duration:320,easing:ease.spring});});
-  const placeInDate=(date,y)=>{if(!state||!state.dragging)return;const status=state.status;let divider=sectionDivider(date);if(!divider&&date===todayKey())divider=ensureTodayDivider();if(!divider)return;const rows=[...container.querySelectorAll('.todo-item[data-id]')].filter(r=>r!==state.row);const oldRects=new Map(rows.map(r=>[r,r.getBoundingClientRect()]));const peers=rows.filter(r=>r.dataset.dateKey===date&&r.dataset.statusGroup===status);let before=null;for(const t of peers){const r=t.getBoundingClientRect();if(y<r.top+r.height/2){before=t;break;}}
-   if(before)container.insertBefore(state.row,before);
-   else if(peers.length)peers.at(-1).after(state.row);
-   else{const section=sectionElements(date).filter(el=>el!==state.row),completion=section.find(el=>el.classList.contains('todo-completed-divider')),active=section.filter(el=>el.classList.contains('todo-item')&&el.dataset.statusGroup==='active'),completed=section.filter(el=>el.classList.contains('todo-item')&&el.dataset.statusGroup==='completed');if(status==='active'){if(active.length)active.at(-1).after(state.row);else if(completion)container.insertBefore(state.row,completion);else divider.after(state.row);}else{if(completed.length)completed.at(-1).after(state.row);else if(completion)completion.after(state.row);else if(active.length)active.at(-1).after(state.row);else divider.after(state.row);}}
-   const previous=state.targetDate;state.targetDate=date;state.row.dataset.dateKey=date;clearTarget();targetDivider=divider;targetDivider.classList.add('nexa-reorder-target-date');if(previous!==date){try{root.AndroidBridge?.performHaptic?.('tick');}catch(e){}}animateShift(rows,oldRects);if(previous!==date)cleanupSynthetic();};
-  const updatePlacement=()=>{if(!state||!state.dragging)return;const date=dateAtPoint(state.x,state.y);placeInDate(date,state.y);};
-  const updateScrollCue=velocity=>{container.classList.toggle('nexa-auto-scroll-up',velocity<-.02);container.classList.toggle('nexa-auto-scroll-down',velocity>.02);};
-  const stopAutoScroll=()=>{if(scrollRaf)cancelAnimationFrame(scrollRaf);scrollRaf=0;lastScrollT=0;updateScrollCue(0);};
-  const autoScrollFrame=t=>{scrollRaf=0;if(!state||!state.dragging)return;const host=scrollHost(),bounds=edgeBounds(host),velocity=todoEdgeScrollVelocity(state.y,bounds.top,bounds.bottom,96,1.12);updateScrollCue(velocity);const dt=lastScrollT?Math.min(28,Math.max(8,t-lastScrollT)):16;lastScrollT=t;if(Math.abs(velocity)>.01){const moved=scrollByHost(host,velocity*dt);if(Math.abs(moved)>.01)updatePlacement();}scrollRaf=requestAnimationFrame(autoScrollFrame);};
-  const startAutoScroll=()=>{if(!scrollRaf){lastScrollT=0;scrollRaf=requestAnimationFrame(autoScrollFrame);}};
-  const prep=(row,x,y,id)=>{state={row,startX:x,startY:y,x,y,id,ready:false,dragging:false,date:row.dataset.dateKey||'',targetDate:row.dataset.dateKey||'',status:row.dataset.statusGroup||'active',offsetY:0};cancelHold();hold=setTimeout(()=>{hold=0;if(!state||state.row!==row)return;state.ready=true;row.classList.add('nexa-longpress-ready');try{root.AndroidBridge?.performHaptic?.('tick');}catch(e){}startDrag();},330);};
-  const startDrag=()=>{if(!state||state.dragging)return;const row=state.row,r=row.getBoundingClientRect();state.dragging=true;state.offsetY=state.y-r.top;cancelHold();row.classList.remove('nexa-longpress-ready');row.classList.add('nexa-reorder-source');container.classList.add('nexa-reorder-active');clone=row.cloneNode(true);clone.classList.add('nexa-reorder-clone');clone.style.left=r.left+'px';clone.style.top=r.top+'px';clone.style.width=r.width+'px';clone.style.height=r.height+'px';document.body.append(clone);startAutoScroll();};
-  const move=(x,y,prevent)=>{if(!state)return;state.x=x;state.y=y;if(!state.ready){if(Math.hypot(x-state.startX,y-state.startY)>9){cancelHold();state=null;}return;}if(!state.dragging)startDrag();if(!state||!state.dragging)return;if(prevent)prevent();clone.style.top=(y-state.offsetY)+'px';clone.style.transform='scale(1.025) rotate('+clamp((x-state.startX)/105,-1.5,1.5)+'deg)';updatePlacement();};
-  const finish=()=>{cancelHold();stopAutoScroll();if(!state)return;const s=state;state=null;s.row.classList.remove('nexa-longpress-ready');clearTarget();if(!s.ready){cleanupSynthetic();return;}if(!s.dragging){cleanupSynthetic();return;}const target=s.row.getBoundingClientRect(),targetDate=s.row.dataset.dateKey||s.targetDate||s.date;const done=()=>{clone?.remove();clone=null;s.row.classList.remove('nexa-reorder-source');container.classList.remove('nexa-reorder-active','nexa-auto-scroll-up','nexa-auto-scroll-down');const targetIds=[...container.querySelectorAll('.todo-item[data-id]')].filter(r=>r.dataset.dateKey===targetDate&&r.dataset.statusGroup===s.status).map(r=>Number(r.dataset.id));const sourceIds=[...container.querySelectorAll('.todo-item[data-id]')].filter(r=>r.dataset.dateKey===s.date&&r.dataset.statusGroup===s.status).map(r=>Number(r.dataset.id));document.dispatchEvent(new CustomEvent('nexa:todo-reorder',{detail:{sourceDateKey:s.date,targetDateKey:targetDate,dateKey:targetDate,statusGroup:s.status,ids:targetIds,sourceIds,movedId:Number(s.row.dataset.id)}}));cleanupSynthetic();};if(clone&&typeof clone.animate==='function'){const cr=clone.getBoundingClientRect(),dx=target.left-cr.left,dy=target.top-cr.top;clone.animate([{transform:clone.style.transform||'none'},{transform:`translate3d(${dx}px,${dy}px,0) scale(1)`}],{duration:300,easing:ease.spring,fill:'forwards'}).finished.catch(()=>{}).then(done);}else done();suppressUntil=Date.now()+500;};
-  const onTouchStart=e=>{if(!e.touches?.length)return;const row=eligible(e);if(row)prep(row,e.touches[0].clientX,e.touches[0].clientY,'touch');};
-  const onTouchMove=e=>{if(!state||!e.touches?.length)return;move(e.touches[0].clientX,e.touches[0].clientY,()=>e.preventDefault());};const onTouchEnd=()=>finish();
-  const onMouseDown=e=>{if(e.button!==0||e.pointerType==='touch')return;const row=eligible(e);if(row)prep(row,e.clientX,e.clientY,e.pointerId);};const onMouseMove=e=>{if(!state||state.id==='touch')return;move(e.clientX,e.clientY,()=>e.preventDefault());};const onMouseUp=()=>{if(state&&state.id!=='touch')finish();};
+  if(reorderBinding)reorderBinding();
+  if(!container)return function(){};
+  const header=document.querySelector('.sticky-header'),nav=document.getElementById('nexaNav');
+  const instruction='拖动卡片，松手调整顺序';
+  let hold=0,state=null,clone=null,hint=null,today=null,line=null,frame=0,suppressUntil=0;
+  const cancelHold=()=>{clearTimeout(hold);hold=0;};
+  const eligible=e=>{const row=e.target.closest?.('.todo-item[data-id]');return !row||e.target.closest?.('button,.checkbox,.todo-checklist-shell,.todo-item__category,[contenteditable="true"]')?null:row;};
+  const finish=(cancelled=false)=>{
+   cancelHold();if(!state)return;
+   const s=state;
+   const ready=s.ready&&s.row.isConnected;
+   cancelAnimationFrame(frame);frame=0;
+   state=null;
+   s.row.classList.remove('nexa-longpress-ready','nexa-reorder-source');container.classList.remove('nexa-reorder-active');
+   clone?.remove();hint?.remove();today?.remove();line?.remove();clone=hint=today=line=null;
+   document.dispatchEvent(new CustomEvent('nexa:todo-drag-end'));
+   if(s.ready)suppressUntil=Date.now()+650;
+   if(cancelled||!ready)return;
+   if(s.drop)document.dispatchEvent(new CustomEvent('nexa:todo-reorder',{detail:{...s.drop,movedId:Number(s.row.dataset.id)}}));
+   // A long press without movement does not mutate records.
+  };
+  cancelTodoDrag=()=>{if(!state)return false;finish(true);return true;};
+  const prep=(row,x,y,id)=>{
+   finish(true);state={row,startX:x,startY:y,x,y,id,ready:false,dragging:false,date:row.dataset.dateKey,status:row.dataset.statusGroup,drop:null};
+   const s=state;hold=setTimeout(()=>{hold=0;if(state!==s)return;s.ready=true;row.classList.add('nexa-longpress-ready');try{root.AndroidBridge?.performHaptic?.('tick');}catch(e){}},330);
+  };
+  const startDrag=()=>{
+   const row=state.row;state.dragging=true;cancelHold();
+   row.classList.remove('nexa-longpress-ready');
+   container.classList.add('nexa-reorder-active');
+   // Release reveal transforms BEFORE measuring or cloning. Keep original cards in place.
+   container.querySelectorAll('.nexa-reveal-active').forEach(el=>{el.classList.remove('nexa-reveal-active');el.style.removeProperty('opacity');el.style.removeProperty('translate');});
+   document.dispatchEvent(new CustomEvent('nexa:todo-drag-start'));
+   const r=row.getBoundingClientRect(),mainHeight=row.querySelector('.todo-item__main').offsetHeight;
+   state.offsetY=clamp(state.startY-r.top,0,mainHeight);
+   row.classList.add('nexa-reorder-source');
+   clone=row.cloneNode(true);clone.classList.remove('nexa-reorder-source','nexa-longpress-ready','nexa-list-stack-card','nexa-list-stack-front');clone.classList.remove('nexa-reveal-active','nexa-pressing');clone.style.removeProperty('opacity');clone.style.removeProperty('translate');clone.style.removeProperty('transform');clone.classList.add('nexa-reorder-clone');clone.setAttribute('aria-hidden','true');clone.inert=true;clone.querySelector('.todo-checklist-shell')?.remove();clone.style.left=r.left+'px';clone.style.top=r.top+'px';clone.style.width=r.width+'px';document.body.append(clone);
+   hint=document.createElement('div');hint.className='nexa-merge-hint';hint.setAttribute('role','status');hint.textContent=instruction;document.body.append(hint);
+   line=document.createElement('div');line.className='nexa-todo-drop-line';line.hidden=true;document.body.append(line);
+   if(container.dataset.todayDate&&state.date!==container.dataset.todayDate){
+    today=document.createElement('div');today.className='nexa-todo-drop-today';today.textContent='移到今天顶部';document.body.append(today);
+   }
+   // Measure untransformed layout once. Dragging only moves the proxy and drop marker.
+   const top=container.getBoundingClientRect().top;
+   const sections=new Map();
+   for(const el of container.children){
+    const r=el.getBoundingClientRect();
+    if(el.matches('.date-divider[data-date]'))sections.set(el.dataset.date,{el,top:r.top-top,bottom:r.bottom-top,rows:[]});
+    else if(el.matches('.todo-item[data-id]')){
+     const section=sections.get(el.dataset.dateKey);
+     if(section&&el!==row&&el.dataset.statusGroup===state.status)section.rows.push({el,top:r.top-top,bottom:r.bottom-top});
+    }
+   }
+   state.sections=[...sections.entries()].reverse();
+  };
+  const setHint=message=>{if(hint.textContent!==message)hint.textContent=message;};
+  const updateDrop=()=>{
+   const {x,y,row,sections}=state;
+   const rect=container.getBoundingClientRect();
+   const top=Math.max(0,header?.getBoundingClientRect().bottom||0);
+   const bottom=Math.min(innerHeight,nav?.getBoundingClientRect().top||innerHeight);
+   const chip=today?.getBoundingClientRect();
+   const onToday=!!chip&&x>=chip.left&&x<=chip.right&&y>=chip.top&&y<=chip.bottom;
+   today?.classList.toggle('active',onToday);
+   line.hidden=true;
+   state.drop=null;
+   if(onToday){state.drop={dateKey:container.dataset.todayDate,todayShortcut:true};setHint('松手移到今天顶部');return 0;}
+   if(x<rect.left||x>rect.right){setHint(instruction);return 0;}
+   const edge=58;
+   const velocity=todoEdgeScrollVelocity(y,top,bottom,edge,1.12)*16;
+   if(y<top||y>=bottom||y<rect.top||y>rect.bottom){setHint(instruction);return velocity;}
+   const localY=y-rect.top;
+   const entry=sections.find(([,section])=>localY>=section.top);
+   if(!entry){setHint(instruction);return velocity;}
+   const [dateKey,section]=entry;
+   const index=section.rows.findIndex(item=>localY<(item.top+item.bottom)/2);
+   const next=section.rows[index],last=section.rows.at(-1);
+   const anchor=next?{beforeId:Number(next.el.dataset.id)}:last?{afterId:Number(last.el.dataset.id)}:{};
+   const divider=localY<=section.bottom;
+   const marker=divider?(section.rows[0]?.top??section.bottom):next?next.top:last?.bottom??section.bottom;
+   state.drop={dateKey,...(divider?{}:anchor)};
+   const label=section.el.querySelector('.date-divider__text')?.textContent;
+   setHint(dateKey===state.date?'松手调整顺序':`松手移到${label||dateKey}`);
+   const markerY=marker+rect.top;
+   if(markerY>=top&&markerY<bottom){
+    line.style.left=rect.left+16+'px';line.style.width=Math.max(0,rect.width-32)+'px';line.style.top=markerY+'px';line.hidden=false;
+   }
+   return velocity;
+  };
+  const tick=()=>{
+   frame=0;
+   if(!state?.dragging)return;
+   const velocity=updateDrop();
+   const scrollY=root.scrollY;
+   if(velocity)root.scrollBy({top:velocity,behavior:'instant'});
+   if(root.scrollY!==scrollY)frame=requestAnimationFrame(tick);
+  };
+  const move=(x,y,prevent)=>{
+   if(!state)return;state.x=x;state.y=y;
+   if(!state.ready){if(Math.hypot(x-state.startX,y-state.startY)>9){cancelHold();state=null;}return;}
+   if(!state.dragging&&Math.hypot(x-state.startX,y-state.startY)>8)startDrag();
+   if(!state?.dragging)return;
+   prevent();clone.style.top=(y-state.offsetY)+'px';clone.style.transform=reduced()?'none':'scale(1.018)';
+   if(!frame)frame=requestAnimationFrame(tick);
+  };
+  const onTouchStart=e=>{if(e.touches?.length!==1){finish(true);return;}const row=eligible(e);if(row)prep(row,e.touches[0].clientX,e.touches[0].clientY,'touch');};
+  const onTouchMove=e=>{if(!state||state.id!=='touch')return;if(e.touches?.length!==1){finish(true);return;}move(e.touches[0].clientX,e.touches[0].clientY,()=>e.preventDefault());};
+  const release=(x,y)=>{if(!state)return;if(state.dragging){state.x=x;state.y=y;updateDrop();}finish();};
+  const onTouchEnd=e=>{if(state?.id==='touch')release(e.changedTouches[0]?.clientX??state.x,e.changedTouches[0]?.clientY??state.y);},onCancel=()=>finish(true);
+  const onMouseDown=e=>{if(e.button!==0||e.pointerType==='touch')return;const row=eligible(e);if(row)prep(row,e.clientX,e.clientY,e.pointerId);};
+  const onMouseMove=e=>{if(state&&state.id===e.pointerId)move(e.clientX,e.clientY,()=>e.preventDefault());};
+  const onMouseUp=e=>{if(state&&state.id===e.pointerId)release(e.clientX,e.clientY);};
   const clickGuard=e=>{if(Date.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}};
-  container.addEventListener('touchstart',onTouchStart,{passive:true,capture:true});container.addEventListener('touchmove',onTouchMove,{passive:false,capture:true});container.addEventListener('touchend',onTouchEnd,{passive:true,capture:true});container.addEventListener('touchcancel',onTouchEnd,{passive:true,capture:true});container.addEventListener('pointerdown',onMouseDown,true);addEventListener('pointermove',onMouseMove,true);addEventListener('pointerup',onMouseUp,true);container.addEventListener('click',clickGuard,true);
-  reorderBinding=()=>{cancelHold();stopAutoScroll();clearTarget();container.removeEventListener('touchstart',onTouchStart,true);container.removeEventListener('touchmove',onTouchMove,true);container.removeEventListener('touchend',onTouchEnd,true);container.removeEventListener('touchcancel',onTouchEnd,true);container.removeEventListener('pointerdown',onMouseDown,true);removeEventListener('pointermove',onMouseMove,true);removeEventListener('pointerup',onMouseUp,true);container.removeEventListener('click',clickGuard,true);clone?.remove();cleanupSynthetic();};return reorderBinding;
+  const contextGuard=e=>{if(state?.ready){e.preventDefault();}};
+  container.addEventListener('touchstart',onTouchStart,{passive:true,capture:true});
+  addEventListener('touchmove',onTouchMove,{passive:false,capture:true});addEventListener('touchend',onTouchEnd,true);addEventListener('touchcancel',onCancel,true);
+  container.addEventListener('pointerdown',onMouseDown,true);addEventListener('pointermove',onMouseMove,true);addEventListener('pointerup',onMouseUp,true);addEventListener('pointercancel',onCancel,true);addEventListener('blur',onCancel);
+  container.addEventListener('click',clickGuard,true);container.addEventListener('contextmenu',contextGuard,true);
+  reorderBinding=()=>{finish(true);container.removeEventListener('touchstart',onTouchStart,true);removeEventListener('touchmove',onTouchMove,true);removeEventListener('touchend',onTouchEnd,true);removeEventListener('touchcancel',onCancel,true);container.removeEventListener('pointerdown',onMouseDown,true);removeEventListener('pointermove',onMouseMove,true);removeEventListener('pointerup',onMouseUp,true);removeEventListener('pointercancel',onCancel,true);removeEventListener('blur',onCancel);container.removeEventListener('click',clickGuard,true);container.removeEventListener('contextmenu',contextGuard,true);};
+  return reorderBinding;
  }
 
  let chipReorderBinding=null;
@@ -528,7 +617,8 @@
     const state=observed.get(el);if(!state?.paint)continue;
     const box=el.getBoundingClientRect();
     if(!box.height||box.bottom<=top)continue;
-    if(state.done||reduced()||el.contains(document.activeElement)||el.closest('.nexa-reorder-active,.nexa-list-reflowing,.nexa-departing,.swipe-open,.checklist-animating')){clear(el,true);continue;}
+    if(el.closest('.nexa-reorder-active,.nexa-list-reflowing')){clear(el);continue;}
+    if(state.done||reduced()||el.contains(document.activeElement)||el.closest('.nexa-departing,.swipe-open,.checklist-animating')){clear(el,true);continue;}
     const note=el.closest('#noteContainer');
     const scroller=note&&/auto|scroll/.test(getComputedStyle(note).overflowY)&&note.scrollHeight>note.clientHeight+2?note:document.scrollingElement;
     const limit=scroller.scrollHeight-scroller.clientHeight;
@@ -561,6 +651,8 @@
   const routeObserver=new MutationObserver(schedule);routeObserver.observe(document.body,{attributes:true,attributeFilter:['data-nexa-page']});
   document.addEventListener('scroll',schedule,{passive:true,capture:true});
   document.addEventListener('focusin',schedule);
+  document.addEventListener('nexa:todo-drag-start',()=>{for(const [el] of observed)if(el.closest('#todo-list'))clear(el);});
+  document.addEventListener('nexa:todo-drag-end',schedule);
   addEventListener('resize',schedule,{passive:true});
   root.visualViewport?.addEventListener('resize',schedule,{passive:true});
   root.visualViewport?.addEventListener('scroll',schedule,{passive:true});
@@ -666,5 +758,5 @@
 
  function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installStickySearch();installLowerThirdReveal();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
  if(hasDOM()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else setTimeout(install,0);}
- return {ease,reduced,captureFlow,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,enableTodoReorder,enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
+ return {ease,reduced,captureFlow,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
 });

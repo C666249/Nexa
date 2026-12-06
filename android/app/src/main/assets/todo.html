@@ -6227,6 +6227,7 @@ function filterTodos() {
 
 // ===== Render =====
 function render() {
+  window.NexaMotion?.cancelTodoDrag?.();
   nexaSurfaceState().todo = false;
   const filtered = filterTodos();
   const grouped = {};
@@ -6237,6 +6238,7 @@ function render() {
   });
 
   todoListEl.innerHTML = '';
+  todoListEl.dataset.todayDate=getDateKey(Date.now());
 
   if (filtered.length === 0) {
     const msg = searchQuery ? '未找到匹配的待办事项' : '还没有待办事项';
@@ -7947,25 +7949,34 @@ function moveTodoCreatedAtToDate(todo,dateKey) {
   if (!todo || !/^\d{4}-\d{2}-\d{2}$/.test(String(dateKey || ''))) return false;
   var parts=String(dateKey).split('-').map(Number), old=new Date(Number(todo.createdAt)||Date.now()), now=new Date(), target;
   if (dateKey === getDateKey(now.getTime())) target = now;
-  else target = new Date(parts[0],parts[1]-1,parts[2],old.getHours(),old.getMinutes(),old.getSeconds(),old.getMilliseconds());
+  else target = new Date(parts[0],parts[1],parts[2],old.getHours(),old.getMinutes(),old.getSeconds(),old.getMilliseconds());
   if (!Number.isFinite(target.getTime())) return false;
   todo.createdAt=target.getTime(); return true;
 }
-document.addEventListener('nexa:todo-reorder',function(e){
-  var detail=e.detail||{}, targetKey=String(detail.targetDateKey||detail.dateKey||''), sourceKey=String(detail.sourceDateKey||targetKey), status=detail.statusGroup==='completed'?'completed':'active', ids=Array.isArray(detail.ids)?detail.ids.map(Number):[], sourceIds=Array.isArray(detail.sourceIds)?detail.sourceIds.map(Number):[], movedId=Number(detail.movedId);
-  if(!targetKey||!ids.length||!movedId)return;
-  var map=todoOrderMap();
+function applyStableTodoDrop(detail) {
+  const targetKey=String(detail.dateKey||''), movedId=Number(detail.movedId);
+  if(!/^\d{4}-(0\d|1[01])-\d{2}$/.test(targetKey)||!movedId)return false;
+  const todo=todos.find(t=>Number(t.id)===movedId);if(!todo)return false;
+  const sourceKey=getDateKey(todo.createdAt),status=todo.status==='completed'?'completed':'active';
+  const map=todoOrderMap(),previousOrder=JSON.stringify(map),oldCreatedAt=todo.createdAt;
+  // Include hidden/filter-excluded records so a drop never discards their manual order.
+  const peers=sortTodoGroup(todos.filter(t=>t!==todo&&getDateKey(t.createdAt)===targetKey&&(t.status==='completed'?'completed':'active')===status),targetKey);
+  const ids=NexaMotion.anchorTodoOrder(peers.map(t=>t.id),movedId,detail.beforeId,detail.afterId);
+  if(!ids)return false;
   map[targetKey+':'+status]=ids;
-  if(sourceKey&&sourceKey!==targetKey){if(sourceIds.length)map[sourceKey+':'+status]=sourceIds;else delete map[sourceKey+':'+status];}
-  try{localStorage.setItem(TODO_ORDER_KEY,JSON.stringify(map));}catch(err){}
   if(sourceKey!==targetKey){
-    var todo=todos.find(function(item){return Number(item.id)===movedId;});
-    if(todo&&moveTodoCreatedAtToDate(todo,targetKey)){
-      saveTodos(); render(); updateStats();
-      showToast(targetKey===getDateKey(Date.now())?'已移到今天':'已移动到 '+targetKey.replace(/-/g,'.'));
-    }
+    for(const key of [sourceKey,sourceKey+':'+status])if(Array.isArray(map[key]))map[key]=map[key].filter(id=>Number(id)!==movedId);
+    if(!moveTodoCreatedAtToDate(todo,targetKey)||getDateKey(todo.createdAt)!==targetKey){todo.createdAt=oldCreatedAt;return false;}
   }
-});
+  try{localStorage.setItem(TODO_ORDER_KEY,JSON.stringify(map));if(sourceKey!==targetKey)localStorage.setItem(STORAGE_KEY,JSON.stringify(todos));}
+  catch(error){todo.createdAt=oldCreatedAt;try{localStorage.setItem(TODO_ORDER_KEY,previousOrder);}catch(e){}showToast('移动未保存，请重试');return false;}
+  const before=NexaMotion.captureFlow?.(todoListEl);
+  if(sourceKey!==targetKey){nexaSurfaceState().todo=true;window.NexaShell?.dataChanged?.();updateCategories();updateCounts();renderCategoryBar();syncToAndroid();}
+  render();updateStats();
+  if(detail.todayShortcut)window.scrollTo({top:0,behavior:'instant'});else NexaMotion.animateReflow?.(before,todoListEl);
+  return true;
+}
+document.addEventListener('nexa:todo-reorder',e=>applyStableTodoDrop(e.detail||{}));
 document.addEventListener('nexa:category-reorder',function(e){
   var order=(e.detail&&Array.isArray(e.detail.order)?e.detail.order:[]).filter(function(cat){return cat&&cat!=='全部';});
   try{localStorage.setItem(CATEGORY_ORDER_KEY,JSON.stringify(order));}catch(err){}
@@ -8326,6 +8337,7 @@ todoListEl.addEventListener('touchstart', function(e) {
   const front=todoSwipeFront(row);if(front)front.style.transition='none';
 },{passive:true});
 todoListEl.addEventListener('touchmove', function(e) {
+  if(todoListEl.classList.contains('nexa-reorder-active')||todoSwipeGesture.row?.classList.contains('nexa-longpress-ready')){resetTodoSwipeGesture();return;}
   const g=todoSwipeGesture;if(!g.row||!e.touches.length)return;
   const dx=e.touches[0].clientX-g.startX,dy=e.touches[0].clientY-g.startY;
   if(!g.horizontal){
@@ -8338,7 +8350,8 @@ todoListEl.addEventListener('touchmove', function(e) {
   if(g.direction==='right')nexaFavoriteSwipePaint(g.row,todoSwipeFront(g.row),todoSwipeUnderlay(g.row),Math.max(0,dx),false);
   else nexaSwipePaint(g.row,todoSwipeFront(g.row),todoSwipeUnderlay(g.row),Math.min(0,dx),'reminder',false);
 },{passive:false});
-todoListEl.addEventListener('touchend',settleTodoSwipeGesture,{passive:true});
+todoListEl.addEventListener('touchend',function(e){if(todoListEl.classList.contains('nexa-reorder-active')||todoSwipeGesture.row?.classList.contains('nexa-longpress-ready')){resetTodoSwipeGesture();return;}settleTodoSwipeGesture(e);},{passive:true});
+document.addEventListener('nexa:todo-drag-start',()=>resetTodoSwipeGesture());
 todoListEl.addEventListener('touchcancel',function(){const row=todoSwipeGesture.row;if(row)closeTodoSwipeRow(row,true);resetTodoSwipeGesture();},{passive:true});
 todoListEl.addEventListener('click',function(e){if(Date.now()<todoSwipeSuppressClickUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
 
@@ -12676,6 +12689,7 @@ document.addEventListener('selectionchange', function() {
 // Android system back: always consume the deepest visible layer first.
 // Native MainActivity asks this function before it considers leaving the app.
 function handleBackPress() {
+  if(typeof window!=='undefined'&&window.NexaMotion?.cancelTodoDrag?.())return 'todo-drag';
   var el;
 
   el = document.getElementById('onboardingWelcome');

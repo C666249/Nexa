@@ -1,5 +1,10 @@
 # Nexa Project State
 
+## Stable 1.0.44 (versionCode 50)
+
+- Port Lab.8 Todo drag proxy, insertion marker, edge scrolling and cancellation, with stable anchored ordering.
+- Suspend lower-third reveal and swipe while dragging. Keep existing Stable date keys, package, signer and storage; no experimental merge or date migration.
+
 ## Stable 1.0.43 (versionCode 49)
 
 - Restore card-based Space content library for mixed and individual filters; preserve existing favorites, tags and updater.

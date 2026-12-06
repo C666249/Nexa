@@ -1,0 +1,3 @@
+# Stable 50 / 1.0.44
+
+Compared Lab.8 source against Stable 49. The older Stable drag moved the real DOM node on every touchmove, repeatedly measuring and spring-animating all peers. Port Lab.8's proxy and fixed drop indicator; measure list sections once, commit anchored sort once on release; cancel on back, blur, touchcancel and render. Preserve original Stable legacy date keys, correct zero-based month handling on cross-date drag, retain records hidden by filtering. Full-card reveal and swipe are isolated during drag. No experimental task merge or scheduledDate migration; other UI and updater untouched. CI and Android acceptance pending.
