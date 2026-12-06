@@ -4475,7 +4475,7 @@ function loadTodos() {
       t.checklist = t.checklist
         .filter(function(item) { return item && String(item.text || '').trim(); })
         .map(function(item, index) {
-          return { id: Number(item.id) || (Number(t.id) * 1000 + index + 1), text: String(item.text || '').trim(), done: !!item.done };
+          return { ...item, id: Number(item.id) || (Number(t.id) * 1000 + index + 1), text: String(item.text || '').trim(), done: !!item.done };
         });
       if (t.checklist.length) {
         if (typeof t.checklistExpanded !== 'boolean') t.checklistExpanded = false;
@@ -6756,6 +6756,66 @@ function commitEdit() {
 }
 
 // ===== Checklist todo helpers · V1.30.9 =====
+function mergeStableTodoPair(sourceId,targetId) {
+  if(editingEl)commitEdit();
+  const source=todos.find(t=>Number(t.id)===Number(sourceId)),target=todos.find(t=>Number(t.id)===Number(targetId));
+  if(!source||!target||source===target)return false;
+  const existing=target.checklist?.length?target:source.checklist?.length?source:null;
+  if([source,target].some(t=>(t!==existing&&Number(t.reminderAt)>0)||(t.checklist||[]).some(x=>Number(x.reminderAt)>0))){
+    showToast('该合并会影响提醒，请先取消相关提醒');return false;
+  }
+  const id=todos.reduce((max,t)=>(t.checklist||[]).reduce((n,x)=>Math.max(n,Number(x.id)||0),Math.max(max,Number(t.id)||0)),Date.now())+1;
+  const merged=window.NexaMotion?.mergeTodoPairData(source,target,id);
+  if(!merged){showToast('合并未完成，原任务已保留');return false;}
+  const before=todos,sourceIndex=before.indexOf(source),targetIndex=before.indexOf(target);
+  const orderBefore=todoOrderMap(),orderNext={...orderBefore};
+  const targetKey=getDateKey(target.createdAt),group=merged.status==='completed'?'completed':'active';
+  const ordered=sortTodoGroup(before.filter(t=>getDateKey(t.createdAt)===targetKey&&(t.status==='completed'?'completed':'active')===group),targetKey).map(t=>Number(t.id));
+  const targetAt=ordered.indexOf(Number(target.id));
+  const insertAt=targetAt<0?0:ordered.slice(0,targetAt).filter(x=>x!==Number(source.id)).length;
+  const ids=ordered.filter(x=>x!==Number(source.id)&&x!==Number(target.id));
+  ids.splice(insertAt,0,Number(merged.id));
+  orderNext[targetKey+':'+group]=ids;
+  const next=before.flatMap(t=>t===target?[merged]:t===source?[]:[t]);
+  let undoMetadata=null;
+  try{
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(next));
+    localStorage.setItem(TODO_ORDER_KEY,JSON.stringify(orderNext));
+    undoMetadata=window.NexaWorkspace?.mergeTodoMetadata?.([source.id,target.id],merged.id);
+    if(typeof undoMetadata!=='function')throw Error('Space 标签或收藏未保存');
+  }catch(error){
+    try{localStorage.setItem(STORAGE_KEY,JSON.stringify(before));localStorage.setItem(TODO_ORDER_KEY,JSON.stringify(orderBefore));}catch(e){}
+    showToast('合并未保存，原任务已保留');return false;
+  }
+  const flow=window.NexaMotion?.captureFlow?.(todoListEl);
+  todos=next;saveTodos();render();updateStats();window.NexaMotion?.animateReflow?.(flow,todoListEl);
+  showUndoToast({kind:'todo-merge',id:merged.id,label:existing?'已合并到清单':'已合并为新清单',restore:function(){
+    const current=todos.find(t=>Number(t.id)===Number(merged.id));if(!current)return;
+    const previous=todos,previousOrder=todoOrderMap();
+    const restored=window.NexaMotion.restoreTodoPairData(source,target,current);
+    const remaining=todos.filter(t=>t!==current);
+    const originalIds=new Set([source.id,target.id,...(source.checklist||[]).map(x=>x.id),...(target.checklist||[]).map(x=>x.id)].map(Number));
+    const extra=existing?[]:(current.checklist||[]).filter(x=>!originalIds.has(Number(x.id)));
+    [[sourceIndex,restored[0]],[targetIndex,restored[1]]].sort((a,b)=>a[0]-b[0]).forEach(([index,t])=>remaining.splice(Math.min(index,remaining.length),0,t));
+    if(extra.length){const rest={...current,checklist:extra};syncChecklistStatus(rest);remaining.push(rest);}
+    const restoredOrder={...previousOrder};
+    for(const key of new Set([targetKey+':'+group])){
+      if(JSON.stringify(previousOrder[key])===JSON.stringify(orderNext[key])){
+        if(Object.hasOwn(orderBefore,key))restoredOrder[key]=orderBefore[key];else delete restoredOrder[key];
+      }
+    }
+    try{
+      localStorage.setItem(STORAGE_KEY,JSON.stringify(remaining));localStorage.setItem(TODO_ORDER_KEY,JSON.stringify(restoredOrder));
+      if(!extra.length&&!undoMetadata())throw Error('撤销标签失败');
+    }catch(error){
+      localStorage.setItem(STORAGE_KEY,JSON.stringify(previous));localStorage.setItem(TODO_ORDER_KEY,JSON.stringify(previousOrder));throw error;
+    }
+    todos=remaining;saveTodos();render();updateStats();
+  }});
+  return true;
+}
+document.addEventListener('nexa:todo-merge',e=>mergeStableTodoPair(e.detail?.sourceId,e.detail?.targetId));
+
 function checklistProgress(todo) {
   const items = Array.isArray(todo && todo.checklist) ? todo.checklist : [];
   return { done: items.filter(function(item) { return !!item.done; }).length, total: items.length };

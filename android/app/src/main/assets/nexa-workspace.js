@@ -12,6 +12,29 @@
  function sync(){if(storageError)return;const next=S.seed(model,todos,noteTopics,notes);if(JSON.stringify(next)!==JSON.stringify(model))store(next);}
  function safe(fn){try{fn();}catch(e){showToast(e.message||'操作未保存，请重试');}}
  safe(sync);
+ function mergeTodoMetadata(ids,id){
+  if(storageError)return false;
+  try{sync();}catch(e){return false;}
+  const key='todo:'+id,original=model;
+  try{
+   const next=JSON.parse(JSON.stringify(model)),keys=ids.map(x=>'todo:'+x);
+   next.assignments[key]=[...new Set(keys.flatMap(ref=>next.assignments[ref]||[]))];
+   if(keys.some(ref=>next.favorites[ref]))next.favorites[key]=true;
+   store(next);
+  }catch(error){return false;}
+  return ()=>{
+   try{
+    const next=JSON.parse(JSON.stringify(model));
+    for(const field of ['assignments','favorites']){
+     if(Object.hasOwn(original[field],key))next[field][key]=original[field][key];
+     else delete next[field][key];
+    }
+    store(next);
+    return true;
+   }catch(error){return false;}
+  };
+ }
+ safe(sync);
  const overlay=document.createElement('div');overlay.id='nexaDialog';overlay.className='nexa-dialog';overlay.hidden=true;
  overlay.innerHTML='<section role="dialog" aria-modal="true" aria-labelledby="nexaDialogTitle"><header><h2 id="nexaDialogTitle"></h2><button data-nx-close aria-label="关闭">×</button></header><div id="nexaDialogBody"></div></section>';
  document.body.append(overlay);let returnFocus=null;
@@ -286,7 +309,7 @@
  new MutationObserver(schedule).observe($('noteEditorBreadcrumb'),{childList:true});
  new MutationObserver(schedule).observe($('noteList'),{childList:true,subtree:true});
  new MutationObserver(entries=>{const entry=entries[entries.length-1];if(NexaShell.page==='space'){if(entry?.oldValue!=='space'){if(!preserveSpaceViewOnEntry){spaceView='hub';libraryLimit=SPACE_BATCH;if(favoriteNoteReturn)spaceView='favorites';}preserveSpaceViewOnEntry=false;}renderSpace();}else if(entry?.oldValue==='space'&&!favoriteNoteReturn&&!favoriteDetailOpen()){spaceView='hub';libraryLimit=SPACE_BATCH;spaceScrolls.hub=0;}}).observe(document.body,{attributes:true,attributeFilter:['data-nexa-page'],attributeOldValue:true});
- window.NexaWorkspace={get model(){return model;},get view(){return spaceView;},renderSpace,spaceNavigate,picker,manage,open,sync,decorate,setFavorite,isFavorite};decorate();
+ window.NexaWorkspace={get model(){return model;},get view(){return spaceView;},renderSpace,spaceNavigate,picker,manage,open,sync,decorate,setFavorite,isFavorite,mergeTodoMetadata};decorate();
  window.__nexaBackupFinished=message=>{document.body.classList.remove('nexa-backup-busy');showToast(message);};
  if(window.nexaRestoreMessage)setTimeout(()=>dialog('数据恢复结果','<p>'+esc(window.nexaRestoreMessage)+'</p><p class="nexa-muted">请确认任务、笔记、图片与附件。备份和旧 To-Do 数据保留不动。</p>'),500);
 })();

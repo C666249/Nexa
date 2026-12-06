@@ -1,5 +1,11 @@
 # Nexa Project State
 
+## Stable 1.0.45 (versionCode 51)
+
+- Restore Lab.8 center-hover Todo merge, preserve anchored reorder and gesture isolation.
+- Merge preserves children, shared tags, favorite status and undo; reject reminder-bearing tasks that would lose native reminder association.
+- Stable signer, package and legacy date schema unchanged.
+
 ## Stable 1.0.44 (versionCode 50)
 
 - Port Lab.8 Todo drag proxy, insertion marker, edge scrolling and cancellation, with stable anchored ordering.

@@ -819,3 +819,7 @@ body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:va
 .todo-list.nexa-reorder-active>.todo-item.nexa-reorder-source{opacity:.14!important;translate:none!important;pointer-events:none!important;transition:none!important}
 .nexa-reorder-clone{z-index:60000!important;opacity:.98!important;translate:none!important;transition:none!important;filter:none}
 .nexa-reorder-clone .todo-item__inner{transform:none!important;transition:none!important}
+
+/* Stable 51: restore Lab.8 center-dwell merge affordances. */
+.todo-item.nexa-merge-target{outline:2px dashed #b49a71!important;outline-offset:3px}
+.todo-item.nexa-merge-armed{outline-style:solid!important;background:#f5ebd7!important;box-shadow:0 0 0 5px #b49a7122!important}

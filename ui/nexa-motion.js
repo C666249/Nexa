@@ -317,6 +317,57 @@
  function escapeHTML(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
  function closePeek(){const old=hasDOM()&&document.querySelector('.nexa-peek-overlay');if(!old)return;old.classList.remove('active');setTimeout(()=>old.remove(),220);}
 
+ const children=todo=>Array.isArray(todo.checklist)?todo.checklist:[];
+ const checklistStatus=items=>items.every(item=>item.done)?'completed':items.some(item=>item.done)?'in-progress':'todo';
+ function advanceStatus(todo){
+  const items=children(todo);
+  if(items.length){
+   const done=items.some(item=>!item.done);
+   items.forEach(item=>{item.done=done;});
+   todo.status=checklistStatus(items);
+  }else{
+   todo.status=todo.status==='todo'?'in-progress':todo.status==='in-progress'?'completed':'todo';
+  }
+  return todo.status;
+ }
+ function asChild(todo){
+  const {checklist,checklistExpanded,...item}=todo;
+  return {...item,done:todo.status==='completed'};
+ }
+ function mergeTodoPairData(source,target,id,now){
+  if(!source||!target||Number(source.id)===Number(target.id)||[source,target].some(t=>!String(t.text||'').trim()))return null;
+  const existing=children(target).length?target:children(source).length?source:null;
+  // Stable's native reminders are top-level only. Never hide one inside a checklist.
+  if([source,target].some(todo=>(todo!==existing&&Number(todo.reminderAt)>0)||children(todo).some(item=>Number(item.reminderAt)>0)))return null;
+  if(!existing&&(!Number.isSafeInteger(id)||id<=0||[source.id,target.id].some(x=>Number(x)===id)))return null;
+  const checklist=[target,source].flatMap(todo=>{
+   const items=children(todo);
+   if(!items.length)return [asChild(todo)];
+   // A disappearing checklist can still have a reminder of its own.
+   return todo!==existing&&Number(todo.reminderAt)>0?[asChild(todo),...items]:items;
+  }).map(item=>({...item}));
+  const parent=existing?{...existing}:{id,text:'新清单',createdAt:now??Date.now()};
+  const ids=checklist.map(item=>Number(item.id));
+  if(ids.includes(Number(parent.id))||new Set(ids).size!==ids.length)return null;
+  parent.createdAt=target.createdAt||parent.createdAt;
+  return {...parent,category:target.category||'全部',status:checklistStatus(checklist),checklistExpanded:true,checklist};
+ }
+ function restoreTodoPairData(source,target,merged){
+  const items=new Map(children(merged).map(item=>[Number(item.id),item]));
+  const originals=new Set([source,target].flatMap(todo=>[Number(todo.id),...children(todo).map(item=>Number(item.id))]));
+  return [source,target].map(todo=>{
+   const retained=Number(todo.id)===Number(merged.id);
+   const item=retained?merged:items.get(Number(todo.id));
+   const restored=item?{...todo,text:item.text,reminderAt:item.reminderAt}:todo;
+   if(!children(todo).length){
+    return item?{...restored,status:item.done?'completed':item.status==='completed'?'todo':item.status}:restored;
+   }
+   const checklist=children(todo).map(child=>items.get(Number(child.id))).filter(Boolean);
+   if(retained)checklist.push(...children(merged).filter(child=>!originals.has(Number(child.id))));
+   return {...restored,checklist,status:checklist.length?checklistStatus(checklist):todo.status};
+  });
+ }
+
  let reorderBinding=null, cancelTodoDrag=()=>false;
  function todoEdgeScrollVelocity(y,top,bottom,edge,maxPerMs){
   edge=Number(edge)||92;maxPerMs=Number(maxPerMs)||1.08;
@@ -336,27 +387,36 @@
   if(reorderBinding)reorderBinding();
   if(!container)return function(){};
   const header=document.querySelector('.sticky-header'),nav=document.getElementById('nexaNav');
-  const instruction='拖动卡片，松手调整顺序';
+  const instruction='拖到空隙放置，停在卡片中央合并';
   let hold=0,state=null,clone=null,hint=null,today=null,line=null,frame=0,suppressUntil=0;
   const cancelHold=()=>{clearTimeout(hold);hold=0;};
   const eligible=e=>{const row=e.target.closest?.('.todo-item[data-id]');return !row||e.target.closest?.('button,.checkbox,.todo-checklist-shell,.todo-item__category,[contenteditable="true"]')?null:row;};
+  const clearTarget=()=>{if(state?.target)state.target.classList.remove('nexa-merge-target','nexa-merge-armed');if(state){state.target=null;clearTimeout(state.armTimer);state.armed=false;}};
+  const setTarget=target=>{
+   if(target===state.target)return;
+   clearTarget();state.target=target;
+   if(!target)return;
+   target.classList.add('nexa-merge-target');hint.textContent='停留片刻后松手合并';
+   const s=state;s.armTimer=setTimeout(()=>{if(state!==s||s.target!==target||!target.isConnected)return;s.armed=true;target.classList.add('nexa-merge-armed');hint.textContent='松手合并到这里';try{root.AndroidBridge?.performHaptic?.('tick');}catch(e){}},280);
+  };
   const finish=(cancelled=false)=>{
    cancelHold();if(!state)return;
-   const s=state;
+   const s=state,mergeTarget=s.armed&&s.target?.isConnected?s.target:null;
    const ready=s.ready&&s.row.isConnected;
    cancelAnimationFrame(frame);frame=0;
-   state=null;
+   clearTarget();state=null;
    s.row.classList.remove('nexa-longpress-ready','nexa-reorder-source');container.classList.remove('nexa-reorder-active');
    clone?.remove();hint?.remove();today?.remove();line?.remove();clone=hint=today=line=null;
    document.dispatchEvent(new CustomEvent('nexa:todo-drag-end'));
    if(s.ready)suppressUntil=Date.now()+650;
    if(cancelled||!ready)return;
+   if(mergeTarget){document.dispatchEvent(new CustomEvent('nexa:todo-merge',{detail:{sourceId:Number(s.row.dataset.id),targetId:Number(mergeTarget.dataset.id)}}));return;}
    if(s.drop)document.dispatchEvent(new CustomEvent('nexa:todo-reorder',{detail:{...s.drop,movedId:Number(s.row.dataset.id)}}));
    // A long press without movement does not mutate records.
   };
   cancelTodoDrag=()=>{if(!state)return false;finish(true);return true;};
   const prep=(row,x,y,id)=>{
-   finish(true);state={row,startX:x,startY:y,x,y,id,ready:false,dragging:false,date:row.dataset.dateKey,status:row.dataset.statusGroup,drop:null};
+   finish(true);state={row,startX:x,startY:y,x,y,id,ready:false,dragging:false,date:row.dataset.dateKey,status:row.dataset.statusGroup,target:null,armed:false,drop:null};
    const s=state;hold=setTimeout(()=>{hold=0;if(state!==s)return;s.ready=true;row.classList.add('nexa-longpress-ready');try{root.AndroidBridge?.performHaptic?.('tick');}catch(e){}},330);
   };
   const startDrag=()=>{
@@ -399,11 +459,15 @@
    today?.classList.toggle('active',onToday);
    line.hidden=true;
    state.drop=null;
-   if(onToday){state.drop={dateKey:container.dataset.todayDate,todayShortcut:true};setHint('松手移到今天顶部');return 0;}
-   if(x<rect.left||x>rect.right){setHint(instruction);return 0;}
+   if(onToday){setTarget(null);state.drop={dateKey:container.dataset.todayDate,todayShortcut:true};setHint('松手移到今天顶部');return 0;}
+   if(x<rect.left||x>rect.right){setTarget(null);setHint(instruction);return 0;}
    const edge=58;
    const velocity=todoEdgeScrollVelocity(y,top,bottom,edge,1.12)*16;
-   if(y<top||y>=bottom||y<rect.top||y>rect.bottom){setHint(instruction);return velocity;}
+   if(y<top||y>=bottom||y<rect.top||y>rect.bottom){setTarget(null);setHint(instruction);return velocity;}
+   const hit=document.elementFromPoint(x,y)?.closest('.todo-item[data-id]');
+   const main=hit&&hit!==row&&container.contains(hit)?hit.querySelector('.todo-item__main')?.getBoundingClientRect():null;
+   if(main&&y>=main.top+main.height*.22&&y<=main.bottom-main.height*.22){setTarget(hit);return velocity;}
+   setTarget(null);
    const localY=y-rect.top;
    const entry=sections.find(([,section])=>localY>=section.top);
    if(!entry){setHint(instruction);return velocity;}
@@ -758,5 +822,5 @@
 
  function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installStickySearch();installLowerThirdReveal();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
  if(hasDOM()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else setTimeout(install,0);}
- return {ease,reduced,captureFlow,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
+ return {ease,reduced,captureFlow,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,mergeTodoPairData,restoreTodoPairData,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
 });
