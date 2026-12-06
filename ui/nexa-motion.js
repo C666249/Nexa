@@ -221,7 +221,7 @@
   clearTimeout(body.__nexaRouteTimer);body.classList.add('nexa-route-animate');
   body.__nexaRouteTimer=setTimeout(()=>body.classList.remove('nexa-route-animate'),300);
   if(reduced())return;
-  const header=to==='home'?document.querySelector('#nexaHome .nexa-page-head'):to==='space'?document.querySelector('#nexaSpace .nexa-page-head'):to==='daily'?document.querySelector('#dailyDrawer .daily-drawer__header'):document.querySelector('.header__top');
+  const header=to==='home'?document.querySelector('#nexaHome .nexa-page-head'):to==='space'?document.querySelector('#nexaSpace .nexa-page-head'):to==='timeline'?document.querySelector('#nexaTimeline .nexa-page-head'):to==='daily'?document.querySelector('#dailyDrawer .daily-drawer__header'):document.querySelector('.header__top');
   if(header?.animate)body.__nexaHeaderMotion=header.animate([{transform:'translateY(3px)'},{transform:'none'}],{duration:220,easing:ease.emphasized});
   requestAnimationFrame(()=>animateRouteEntry(to));
  }
@@ -395,6 +395,12 @@
   return {height:54*sink,y:-42*(1-sink)+grow,width:field,x:Math.max(0,width-field),
    opacity:spring((grow-.015)/.68,5.8),input,close,inputOffset:9*(1-input),closeOffset:7*(1-close)};
  }
+ // Align the closed button center to the actual toolbar center, independent of padding.
+ function searchIconY(toolbarCenter,wrapTop,buttonHeight,sink){
+  const closed=toolbarCenter-wrapTop-buttonHeight/2;
+  const opened=(44-buttonHeight)/2;
+  return closed+(opened-closed)*clamp(sink,0,1);
+ }
  let stickySearch=null;
  function installStickySearch(){
   const header=document.querySelector('.sticky-header'),wrap=header?.querySelector('.search-wrap');
@@ -433,9 +439,10 @@
   const paint=()=>{
    const g=pdvSearchGeometry(progress,wrap.clientWidth);
    const top=header.querySelector('.header__top').getBoundingClientRect();
-   const offset=wrap.getBoundingClientRect().top-(top.top+(top.height-42)/2)-42;
+   if(!top.height||!wrap.clientWidth)return;
+   const iconY=searchIconY(top.top+top.height/2,wrap.getBoundingClientRect().top,42,g.height/54);
    for(const [key,value] of Object.entries({h:g.height+'px',y:g.y+'px',w:g.width+'px',x:g.x+'px',
-    icon:(g.y-offset*(1-g.height/54))+'px',o:g.opacity,i:g.input,c:g.close,ix:g.inputOffset+'px',cx:g.closeOffset+'px'})){
+    icon:iconY+'px',o:g.opacity,i:g.input,c:g.close,ix:g.inputOffset+'px',cx:g.closeOffset+'px'})){
     header.style.setProperty('--pdv-'+key,value);
    }
   };
@@ -573,5 +580,5 @@
 
  function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installStickySearch();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
  if(hasDOM()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else setTimeout(install,0);}
- return {ease,reduced,captureFlow,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,enableTodoReorder,enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},pdvSearchGeometry,searchTiming,setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
+ return {ease,reduced,captureFlow,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,enableTodoReorder,enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},pdvSearchGeometry,searchIconY,searchTiming,setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
 });

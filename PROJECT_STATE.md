@@ -1,5 +1,11 @@
 # Nexa Project State
 
+## Stable 1.0.41 (versionCode 47)
+
+- Align collapsed search icon to actual toolbar center; preserve PDV timing.
+- Load Timeline and Mindspace modules before the shell so the route renders its real content.
+- Stable package, signer and data schema unchanged.
+
 ## Stable 1.0.40 (versionCode 46)
 
 - Production applicationId `com.nexa.app`, unchanged signing certificate and Stable update channel.
