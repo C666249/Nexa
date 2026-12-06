@@ -220,7 +220,8 @@
   body.__nexaHeaderMotion?.cancel();
   clearTimeout(body.__nexaRouteTimer);body.classList.add('nexa-route-animate');
   body.__nexaRouteTimer=setTimeout(()=>body.classList.remove('nexa-route-animate'),300);
-  if(reduced()||to==='todo'||to==='notes')return;
+  if(reduced())return;
+  if(to==='todo'||to==='notes')return;
   const header=to==='home'?document.querySelector('#nexaHome .nexa-page-head'):to==='space'?document.querySelector('#nexaSpace .nexa-page-head'):to==='timeline'?document.querySelector('#nexaTimeline .nexa-page-head'):to==='daily'?document.querySelector('#dailyDrawer .daily-drawer__header'):document.querySelector('.header__top');
   if(header?.animate)body.__nexaHeaderMotion=header.animate([{transform:'translateY(3px)'},{transform:'none'}],{duration:220,easing:ease.emphasized});
   requestAnimationFrame(()=>animateRouteEntry(to));
