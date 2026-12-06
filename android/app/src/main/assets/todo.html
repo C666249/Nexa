@@ -3214,9 +3214,12 @@ button.icon:active,
         </div>
       </div>
       <div class="search-wrap">
+        <button id="nexa-search-morph" type="button" aria-controls="search-input" aria-expanded="false" aria-label="展开搜索"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.4 15.4 5.1 5.1"/></svg></button>
+        <div class="nexa-search-field">
         <input type="text" id="search-input" placeholder="搜索关键词或日期…" autocomplete="off" enterkeyhint="search">
         <button class="search-wrap__icon" id="search-icon" type="button" aria-label="搜索" title="搜索"><span aria-hidden="true">🔍</span></button>
         <button class="search-clear" id="search-clear" type="button" aria-label="清除搜索">✕</button>
+        </div>
         <div class="note-search-scope-menu" id="noteSearchScopeMenu" aria-hidden="true">
           <button type="button" data-note-search-mode="all"><span><b>全部</b><small>标题 + 正文</small></span><i>✓</i></button>
           <button type="button" data-note-search-mode="title"><span><b>标题</b><small>笔记 + 主题标题</small></span><i>✓</i></button>
@@ -5058,6 +5061,7 @@ function renderModeUI() {
     searchWrap.classList.add('note-scope-enabled');
     syncNoteSearchModeUi();
     searchInput.value = noteSearchQuery;
+    window.NexaMotion?.setStickySearch?.(!!noteSearchQuery,true);
     searchClear.classList.toggle('visible', !!noteSearchQuery);
     searchIcon.style.display = '';
     hideSearchHistory();
@@ -5078,6 +5082,7 @@ function renderModeUI() {
     closeNoteSearchModeDrawer();
     searchInput.placeholder = '搜索关键词或日期…';
     searchInput.value = searchQuery;
+    window.NexaMotion?.setStickySearch?.(!!searchQuery,true);
     searchClear.classList.toggle('visible', !!searchQuery);
     searchIcon.style.display = searchQuery ? 'none' : '';
     fabRecycle.style.display = '';
@@ -5098,20 +5103,24 @@ function captureNoteSurfaceContext() {
     topicId: currentTopicId == null ? null : Number(currentTopicId),
     virtualFolder: currentVirtualNoteFolder,
     homeView: noteHomeView,
-    scrollTop: container ? container.scrollTop : 0
+    scrollTop: container ? container.scrollTop : 0,
+    pageScroll: window.scrollY || 0
   };
 }
-function restoreNoteSurfaceContext(ctx) {
+function restoreNoteSurfaceContext(ctx, options) {
+  options=options||{};
   ctx = ctx || {topicId:null,virtualFolder:null,homeView:'recent',scrollTop:0};
   currentTopicId = ctx.topicId == null ? null : Number(ctx.topicId);
   currentVirtualNoteFolder = ctx.virtualFolder === 'unfiled' ? 'unfiled' : null;
   noteHomeView = ctx.homeView === 'tree' ? 'tree' : 'recent';
   topicSummaryEditing = false;
-  renderNoteList();
+  if(!options.keepRendered)renderNoteList();
   var target = Number(ctx.scrollTop || 0);
-  requestAnimationFrame(function(){
+  var restore=function(){
     var container = document.getElementById('noteContainer'); if (container) container.scrollTop = target;
-  });
+    if(options.restorePageScroll&&Number.isFinite(ctx.pageScroll))window.scrollTo({top:ctx.pageScroll,behavior:'instant'});
+  };
+  if(options.landed)restore();else requestAnimationFrame(restore);
 }
 function noteBreadcrumbHtml(path, options) {
   options = options || {};
@@ -5901,6 +5910,7 @@ function openNoteEditor(id, options) {
   }, options.enterEdit ? 60 : 18);
 }
 function hideNoteEditorShell() {
+  window.NexaMotion?.cancelNoteMorph?.();
   var editor=document.getElementById('noteEditor');
   if(editor){ editor.style.display='none'; editor.style.bottom='0px'; editor.style.setProperty('--note-ime-space','0px'); editor.style.setProperty('--note-viewport-offset','0px'); editor.classList.remove('note-ime-visible','read-mode','edit-mode'); }
   noteImeSpacePx=0; noteImeBaseHeight=0; noteNativeImeKnown=false; noteNativeImeSpacePx=0; noteVisualImeSpacePx=0;
@@ -5908,9 +5918,12 @@ function hideNoteEditorShell() {
   document.documentElement.classList.remove('note-editor-open'); document.body.classList.remove('note-editor-open');
 }
 function closeNoteEditor(options) {
-  options=options||{}; saveCurrentNote(); hideNoteEditorShell(); currentNoteId=null; noteEditorMode='read'; clearSuspendedNoteWorkspace();
+  options=options||{};
+  if(options.restoreOrigin!==false&&!options.landed&&window.NexaMotion?.returnNoteMorph?.(currentNoteId,()=>closeNoteEditor({...options,landed:true})))return;
+  window.NexaMotion?.forgetNoteMorph?.();
+  var changed=saveCurrentNote(); hideNoteEditorShell(); currentNoteId=null; noteEditorMode='read'; clearSuspendedNoteWorkspace();
   var origin=noteOpenOrigin; noteOpenOrigin=null;
-  if(options.restoreOrigin!==false && origin) restoreNoteSurfaceContext(origin); else renderNoteList();
+  if(options.restoreOrigin!==false && origin) restoreNoteSurfaceContext(origin,{landed:!!options.landed,restorePageScroll:!!options.landed,keepRendered:!!options.landed&&!changed&&document.body.dataset.nexaPage==='notes'&&!nexaSurfaceState().notes}); else renderNoteList();
 }
 function navigateFromEditorToTopic(topicId) {
   saveCurrentNote(); closeNoteEditor({restoreOrigin:false});
@@ -12771,6 +12784,7 @@ function handleBackPress() {
   }
 
   // Nexa workspaces return home after their local layers have handled Back.
+  if (typeof window!=='undefined' && window.NexaShell && window.NexaMotion?.closeStickySearch?.()) return 'search-field';
   if (window.NexaShell) return window.NexaShell.back();
   // Legacy shell fallback for original isolated regression tests.
   if (currentMode === 'notes') {

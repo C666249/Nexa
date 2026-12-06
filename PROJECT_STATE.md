@@ -1,5 +1,11 @@
 # Nexa Project State
 
+## Stable 1.0.40 (versionCode 46)
+
+- Production applicationId `com.nexa.app`, unchanged signing certificate and Stable update channel.
+- Port Lab.8 compact full-width sticky header, zero-height collapsed search with PDV expansion, clean one-icon capsule and reverse history dismissal, continuous Note return.
+- Preserve Stable-specific features and storage/backup schema. See `dev-logs/nexa-stable46.md`.
+
 ## Current cloud release: 1.0.38 (versionCode 44)
 
 - Package id remains `com.nexa.app.cloud`; visible app name remains Nexa.

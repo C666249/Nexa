@@ -715,3 +715,52 @@ body.nexa-mindspace-open>.nexa-nav,body.nexa-mindspace-open>#fab{opacity:0!impor
 @media(prefers-reduced-motion:reduce){
  .todo-item.nexa-longpress-ready,.todo-item.nexa-reorder-source,.nexa-reorder-clone,.timeline-fmv-chevron{transition:none!important;animation:none!important}
 }
+
+/* Stable 46: port only tested Lab.8 sticky/search and Note return visuals. */
+.nexa-pdv-search{margin-bottom:0;overflow-anchor:none}
+.nexa-pdv-search .header__top{padding-right:46px}
+.nexa-pdv-search .search-wrap{height:var(--pdv-h,0px);margin:0;position:relative}
+#nexa-search-morph{display:none}
+.nexa-pdv-search #nexa-search-morph{display:grid;place-items:center;position:absolute;top:0;left:0;z-index:5;width:42px;height:42px;padding:0;border:0;border-radius:13px;background:transparent;color:#756451;transform:translate3d(var(--pdv-x,0px),var(--pdv-icon,-42px),0);transition:none!important}
+#nexa-search-morph svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;fill:none}
+.nexa-pdv-search .nexa-search-field{position:absolute;right:0;top:0;width:var(--pdv-w,42px);height:44px;transform:translateY(var(--pdv-y,-42px));visibility:hidden;overflow:hidden;border-radius:22px;background:rgb(255 253 248 / var(--pdv-o,0))}
+.nexa-pdv-search .pdv-engaged .nexa-search-field{visibility:visible}
+.nexa-pdv-search .nexa-search-field input,.nexa-pdv-search .nexa-search-field input:focus{height:44px;min-height:44px;box-sizing:border-box;padding:0 46px 0 16px!important;opacity:var(--pdv-i,0);transform:translateX(var(--pdv-ix,0px));background:transparent!important;border:0!important;border-radius:22px;outline:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.nexa-pdv-search .nexa-search-field button{opacity:var(--pdv-c,0);translate:var(--pdv-cx,0px) 0}
+.nexa-pdv-search .search-history,.nexa-pdv-search .note-search-scope-menu{z-index:6}
+body:is([data-nexa-page="todo"],[data-nexa-page="notes"]):has(.nexa-pdv-search){overflow-anchor:none}
+.nexa-pdv-search .nexa-search-field{background:rgb(255 255 255 / var(--pdv-o,0));border:0;box-shadow:none}
+.nexa-pdv-search #nexa-search-morph{left:auto;right:0;transform:translate3d(0,var(--pdv-icon,-42px),0);border:0;box-shadow:none}
+.nexa-pdv-search .pdv-ready #nexa-search-morph{visibility:hidden;pointer-events:none}
+.nexa-pdv-search .nexa-search-field #search-icon{display:flex!important;right:6px;color:#756451;background:none;box-shadow:none;border:0;filter:none}
+.nexa-pdv-search .pdv-engaged:not(.pdv-ready) .nexa-search-field #search-icon{opacity:0;pointer-events:none}
+.nexa-pdv-search .nexa-search-field #search-clear{display:none!important}
+.nexa-pdv-search .note-scope-open .nexa-search-field #search-icon{opacity:0;pointer-events:none}
+.nexa-pdv-search .search-history:not(.active){transition-delay:.36s,.36s,.36s,.44s,.78s}
+@media(prefers-reduced-motion:reduce){.nexa-pdv-search .search-history:not(.active){transition:none!important}}
+/* Lab.8: compact, full-bleed sticky surface. Search occupies space only while growing. */
+body:is([data-nexa-page="todo"],[data-nexa-page="notes"]) .sticky-header{
+  width:100%;background:var(--bg-base);box-sizing:border-box;isolation:isolate;
+}
+body:is([data-nexa-page="todo"],[data-nexa-page="notes"]) .sticky-header .header{
+  padding-bottom:6px;background:var(--bg-base);
+}
+body:is([data-nexa-page="todo"],[data-nexa-page="notes"]) .sticky-header .header__top{
+  margin-bottom:4px;
+}
+body[data-nexa-page="todo"] .sticky-header .tabs-wrap{
+  margin:0;width:100%;padding:4px 9px 9px;background:var(--bg-base);
+  border-bottom:1px solid #E7DFD2;
+}
+body[data-nexa-page="notes"] .sticky-header .header{padding-bottom:8px}
+.nexa-pdv-search .search-wrap{height:var(--pdv-h,0px)}
+/* The return exposes the real final list before clipping the editor away. */
+html.note-editor-open.nexa-note-returning{overflow:visible!important}
+body.note-editor-open.nexa-note-returning{overflow-x:hidden!important;overflow-y:visible!important}
+body.note-editor-open.nexa-note-returning .nexa-nav{display:grid;opacity:var(--nexa-note-return-chrome,0);pointer-events:none}
+html.note-editor-open.nexa-note-returning #fab,
+body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:var(--nexa-note-return-chrome,0);pointer-events:none}
+.nexa-note-return-shield{position:fixed;inset:0;z-index:60999;background:transparent;touch-action:none}
+
+.nexa-note-flight-title{position:fixed;top:0;left:0;z-index:61000;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.nexa-note-flight-editor > *{opacity:var(--nexa-note-flight-content,1)}
