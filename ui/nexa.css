@@ -775,3 +775,35 @@ body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:va
   /* The animated offset is only used while a reverse transition is still in progress. */
 }
 .nexa-pdv-search.pdv-search-ready #nexa-search-morph{visibility:hidden;pointer-events:none}
+
+/* Stable 49 — full card library, shared search glyph and complete scroll reveal. */
+.nexa-library-detailed{display:grid;gap:8px}
+.nexa-library-detailed .note-search-result{animation:none;margin:0}
+.nexa-library-detailed .note-node-title,.nexa-library-detailed .note-search-result__kind,.nexa-library-detailed .note-search-result__path{display:block}
+.nexa-library-detailed .note-search-result .note-node-icon svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.65}
+.nexa-library-detailed .todo-item{margin:0;touch-action:auto}
+.nexa-library-detailed .todo-item__main{align-items:center}
+.nexa-library-detailed .todo-item__text{white-space:normal;overflow-wrap:anywhere}
+.nexa-library-detailed .todo-item__text{display:block}
+.nexa-library-detailed .todo-subitem{display:flex;align-items:center;gap:10px}
+.nexa-library-detail-open{display:flex;text-align:left;color:inherit;border:0;background:none;width:100%;cursor:pointer}
+.nexa-library-detail-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px}
+.nexa-library-detailed .todo-item .checkbox{padding:0;flex:0 0 22px;width:22px;height:22px;min-width:22px;background:transparent;box-shadow:none}
+.nexa-library-detailed .todo-item .checkbox.checked{background:#76B69B;border-color:#76B69B}
+.nexa-library-detailed .todo-item .checkbox.in-progress{background:#B39770;border-color:#B39770}
+.nexa-library-detailed .todo-item__category{font-family:inherit}
+.nexa-library-detailed .todo-item__text[data-nx-card-open]{cursor:pointer}
+.nexa-library-detailed .nexa-library-note,.nexa-library-daily{background:#FFFDF8;border:1px solid #E8E0D4;box-shadow:0 1.5px 6px #392f2308;border-radius:13px;padding:8px 10px;min-width:0}
+.nexa-library-note-open{display:block;width:100%;border:0;background:transparent;text-align:left;color:inherit;min-width:0;padding:0}
+.nexa-library-note .note-recent-card__bottom{width:100%;margin-top:6px!important}
+.nexa-library-note .note-recent-card__path{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.nexa-library-note .nexa-tag-button,.nexa-library-daily .nexa-tag-button{font-size:10px;min-height:24px;padding:3px 7px}
+.nexa-library-note .note-node-icon svg,.nexa-library-daily .note-node-icon svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.65}
+.nexa-library-daily{display:flex;align-items:center;gap:8px}
+.nexa-library-daily .nexa-library-note-open{flex:1;min-width:0}
+.nexa-pdv-search.pdv-search-ready #nexa-search-morph{visibility:visible;pointer-events:auto}
+.nexa-pdv-search .nexa-search-field #search-icon{visibility:hidden!important;pointer-events:none!important}
+.nexa-pdv-search .nexa-search-field{transition:none!important}
+.nexa-pdv-search .nexa-search-field input{transition:none!important}
+.nexa-reveal-active{transition-property:background,box-shadow!important;will-change:opacity,translate}
+@media(prefers-reduced-motion:reduce){.nexa-reveal-active{opacity:1!important;translate:none!important;will-change:auto}}

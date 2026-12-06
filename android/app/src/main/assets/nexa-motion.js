@@ -436,21 +436,23 @@
    }
   },true);
 
-  let progress=0,target=0,frame=0;
+  let progress=0,target=0,frame=0,geometry={width:42,drop:0,closedY:-42};
+  const toolbar=header.querySelector('.header__top');
+  const measure=()=>{
+   const top=toolbar.getBoundingClientRect(),rect=wrap.getBoundingClientRect();
+   if(top.height&&wrap.clientWidth){const center=top.top+top.height/2;geometry={width:wrap.clientWidth,drop:rect.top+23-center,closedY:center-rect.top-22};}
+  };
   const paint=()=>{
-   const g=pdvSearchGeometry(progress,wrap.clientWidth||42);
-   const top=header.querySelector('.header__top').getBoundingClientRect();
-   const wrapRect=wrap.getBoundingClientRect();
-   // Collapsed button is anchored by CSS, even before the hidden page first lays out.
-   // During growth, interpolate only the distance from the real toolbar center to the field.
-   const iconY=top.height?(wrapRect.top+22-(top.top+top.height/2))*g.height/54:0;
-   for(const [key,value] of Object.entries({h:g.height+'px',y:g.y+'px',w:g.width+'px',x:g.x+'px',
+   const g=pdvSearchGeometry(progress,geometry.width),sink=g.height/54;
+   const iconY=geometry.drop*sink;
+   const fieldY=geometry.closedY*(1-sink)+sink;
+   for(const [key,value] of Object.entries({h:g.height+'px',y:fieldY+'px',w:g.width+'px',x:g.x+'px',
     icon:iconY+'px',o:g.opacity,i:g.input,c:g.close,ix:g.inputOffset+'px',cx:g.closeOffset+'px'})){
     header.style.setProperty('--pdv-'+key,value);
    }
   };
   const set=(open,instant=false,focus=false)=>{
-   target=Number(open);cancelAnimationFrame(frame);
+   measure();target=Number(open);cancelAnimationFrame(frame);
    const from=progress;
    wrap.classList.toggle('pdv-engaged',!!(open||from));
    wrap.classList.remove('pdv-ready');header.classList.remove('pdv-search-ready');
@@ -459,7 +461,7 @@
    field.inert=true;
    if(!open){input.blur();root.hideSearchHistory?.();root.closeNoteSearchModeDrawer?.();}
    const finish=()=>{
-    progress=target;paint();
+    progress=target;frame=0;paint();
     wrap.classList.toggle('pdv-engaged',open);wrap.classList.toggle('pdv-ready',open);header.classList.toggle('pdv-search-ready',open);
     field.inert=!open;
     if(open&&focus)input.focus({preventScroll:true});
@@ -475,14 +477,19 @@
    };
    frame=requestAnimationFrame(tick);
   };
-  button.addEventListener('click',()=>set(!target,false,!target));
+  button.addEventListener('click',event=>{
+   event.stopPropagation();
+   if(!target||progress<1)set(!target,false,!target);
+   else if(searchIcon)searchIcon.click();
+  });
   input.addEventListener('keydown',event=>{
    if(event.key==='Escape'&&!event.isComposing&&target){event.preventDefault();set(false);}
   });
-  if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(paint);ro.observe(header.querySelector('.header__top'));ro.observe(wrap);}
-  const routeObserver=new MutationObserver(()=>{paint();requestAnimationFrame(paint);});routeObserver.observe(document.body,{attributes:true,attributeFilter:['data-nexa-page']});
-  addEventListener('resize',paint,{passive:true});
-  stickySearch={set,paint,close(){if(!target)return false;set(false);return true;}};
+  const refresh=()=>{measure();paint();};
+  if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(refresh);ro.observe(toolbar);}
+  const routeObserver=new MutationObserver(refresh);routeObserver.observe(document.body,{attributes:true,attributeFilter:['data-nexa-page']});
+  addEventListener('resize',refresh,{passive:true});
+  stickySearch={set,paint:refresh,close(){if(!target)return false;set(false);return true;}};
   set(!!input.value,true);
  }
 
@@ -490,20 +497,21 @@
  function installLowerThirdReveal(){
   if(typeof IntersectionObserver!=='function')return;
   const surfaces=[document.getElementById('todo-list'),document.getElementById('noteList'),document.getElementById('nexaSpace')].filter(Boolean);
-  const selector='.todo-item[data-id], [data-note-open-id], [data-note-id].note-doc-card, [data-nexa-result], [data-library-reveal], .todo-subitem[data-sub-id]';
+  const selector='.todo-item[data-id], [data-note-open-id], [data-note-id].note-doc-card, [data-nexa-result], [data-library-reveal]';
   const near=new Set(),observed=new Map();let frame=0;
   const bind=el=>{
+   el=el.closest('.note-swipe-row')||el;
    const item=el.closest('.todo-item');
    const noteId=el.dataset.noteOpenId||el.dataset.noteId;
    const key=el.dataset.libraryReveal||el.dataset.nexaResult||(noteId&&'note:'+noteId)||
     (el.dataset.subId?'sub:'+item?.dataset.id+':'+el.dataset.subId:'todo:'+el.dataset.id);
    if(observed.has(el))return;
-   observed.set(el,{key,paint:el.matches('.todo-item')?el.querySelector('.todo-item__inner'):el,offset:0});
+   observed.set(el,{key,paint:el,offset:0});
    observer.observe(el);
   };
   const clear=(el,done=false)=>{
    const state=observed.get(el);if(!state)return;
-   state.paint?.style.removeProperty('opacity');state.paint?.style.removeProperty('translate');state.offset=0;
+   state.paint?.classList.remove('nexa-reveal-active');state.paint?.style.removeProperty('opacity');state.paint?.style.removeProperty('translate');state.offset=0;
    if(done)state.done=true;
   };
   const update=()=>{
@@ -533,7 +541,8 @@
     }
     if(p>=1){clear(el,true);continue;}
     state.offset=36*(1-p);
-    state.paint.style.opacity=String(.12+.88*p);
+    state.paint.classList.add('nexa-reveal-active');
+    state.paint.style.opacity=String(p);
     state.paint.style.translate=`0 ${state.offset}px`;
    }
   };
@@ -541,7 +550,7 @@
   const observer=new IntersectionObserver(entries=>{
    for(const entry of entries){if(entry.isIntersecting)near.add(entry.target);else{near.delete(entry.target);clear(entry.target);const state=observed.get(entry.target);if(state){state.done=false;state.shortStart=undefined;}}}
    schedule();
-  },{rootMargin:'0px 0px 45px 0px'});
+  },{rootMargin:'0px 0px 96px 0px'});
   const scan=()=>{
    for(const [el] of observed)if(!el.isConnected){observer.unobserve(el);near.delete(el);observed.delete(el);}
    for(const surface of surfaces)surface.querySelectorAll(selector).forEach(bind);

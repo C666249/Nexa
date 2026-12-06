@@ -1,5 +1,11 @@
 # Nexa Project State
 
+## Stable 1.0.43 (versionCode 49)
+
+- Restore card-based Space content library for mixed and individual filters; preserve existing favorites, tags and updater.
+- Use one persistent search glyph and cache geometry while animating.
+- Reveal whole outer cards, starting at zero opacity.
+
 ## Stable 1.0.42 (versionCode 48)
 
 - Closed magnifier uses actual toolbar geometry in CSS, even on first layout.
