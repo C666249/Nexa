@@ -560,7 +560,7 @@ body[data-nexa-page="space"] .nexa-nav-indicator{background:#EEEBF2;box-shadow:i
 body[data-nexa-page="space"].nexa-favorite-note-open .app{display:block!important;position:fixed;inset:0;max-width:none;padding:0;background:transparent;z-index:10020;pointer-events:none}
 body[data-nexa-page="space"].nexa-favorite-note-open .app>.sticky-header,body[data-nexa-page="space"].nexa-favorite-note-open #todo-list,body[data-nexa-page="space"].nexa-favorite-note-open #noteContainer{display:none!important}
 body.note-editor-open #categoryBar{display:none!important}
-.nexa-pdv-search{margin-bottom:calc(-1 * var(--pdv-h,0px));overflow-anchor:none}
+.nexa-pdv-search{margin-bottom:0;overflow-anchor:none}
 .nexa-pdv-search .header__top{padding-right:46px}
 .nexa-pdv-search .search-wrap{height:var(--pdv-h,0px);margin:0;position:relative}
 #nexa-search-morph{display:none}
@@ -747,3 +747,27 @@ body.nexa-mindspace-open>.nexa-nav,body.nexa-mindspace-open>#fab{opacity:0!impor
 .nexa-library-detailed .todo-item .checkbox.in-progress{background:#B39770;border-color:#B39770}
 .nexa-library-detailed .todo-item__category{font-family:inherit}
 @media(prefers-reduced-motion:reduce){.nexa-pdv-search .search-history:not(.active){transition:none!important}}
+
+/* Lab.8: compact, full-bleed sticky surface. Search occupies space only while growing. */
+body:is([data-nexa-page="todo"],[data-nexa-page="notes"]) .sticky-header{
+  width:100%;background:var(--bg-base);box-sizing:border-box;isolation:isolate;
+}
+body:is([data-nexa-page="todo"],[data-nexa-page="notes"]) .sticky-header .header{
+  padding-bottom:6px;background:var(--bg-base);
+}
+body:is([data-nexa-page="todo"],[data-nexa-page="notes"]) .sticky-header .header__top{
+  margin-bottom:4px;
+}
+body[data-nexa-page="todo"] .sticky-header .tabs-wrap{
+  margin:0;width:100%;padding:4px 9px 9px;background:var(--bg-base);
+  border-bottom:1px solid #E7DFD2;
+}
+body[data-nexa-page="notes"] .sticky-header .header{padding-bottom:8px}
+.nexa-pdv-search .search-wrap{height:var(--pdv-h,0px)}
+/* The return exposes the real final list before clipping the editor away. */
+html.note-editor-open.nexa-note-returning{overflow:visible!important}
+body.note-editor-open.nexa-note-returning{overflow-x:hidden!important;overflow-y:visible!important}
+body.note-editor-open.nexa-note-returning .nexa-nav{display:grid;opacity:var(--nexa-note-return-chrome,0);pointer-events:none}
+html.note-editor-open.nexa-note-returning #fab,
+body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:var(--nexa-note-return-chrome,0);pointer-events:none}
+.nexa-note-return-shield{position:fixed;inset:0;z-index:60999;background:transparent;touch-action:none}

@@ -5106,20 +5106,24 @@ function captureNoteSurfaceContext() {
     topicId: currentTopicId == null ? null : Number(currentTopicId),
     virtualFolder: currentVirtualNoteFolder,
     homeView: noteHomeView,
-    scrollTop: container ? container.scrollTop : 0
+    scrollTop: container ? container.scrollTop : 0,
+    pageScroll: window.scrollY || 0
   };
 }
-function restoreNoteSurfaceContext(ctx) {
+function restoreNoteSurfaceContext(ctx, options) {
+  options=options||{};
   ctx = ctx || {topicId:null,virtualFolder:null,homeView:'recent',scrollTop:0};
   currentTopicId = ctx.topicId == null ? null : Number(ctx.topicId);
   currentVirtualNoteFolder = ctx.virtualFolder === 'unfiled' ? 'unfiled' : null;
   noteHomeView = ctx.homeView === 'tree' ? 'tree' : 'recent';
   topicSummaryEditing = false;
-  renderNoteList();
+  if(!options.keepRendered)renderNoteList();
   var target = Number(ctx.scrollTop || 0);
-  requestAnimationFrame(function(){
+  var restore=function(){
     var container = document.getElementById('noteContainer'); if (container) container.scrollTop = target;
-  });
+    if(options.restorePageScroll&&Number.isFinite(ctx.pageScroll))window.scrollTo({top:ctx.pageScroll,behavior:'instant'});
+  };
+  if(options.landed)restore();else requestAnimationFrame(restore);
 }
 function noteBreadcrumbHtml(path, options) {
   options = options || {};
@@ -5925,9 +5929,9 @@ function closeNoteEditor(options) {
   options=options||{};
   if(options.restoreOrigin!==false&&!options.landed&&window.NexaMotion?.returnNoteMorph?.(currentNoteId,()=>closeNoteEditor({...options,landed:true})))return;
   window.NexaMotion?.forgetNoteMorph?.();
-  saveCurrentNote(); hideNoteEditorShell(); currentNoteId=null; noteEditorMode='read'; clearSuspendedNoteWorkspace();
+  var changed=saveCurrentNote(); hideNoteEditorShell(); currentNoteId=null; noteEditorMode='read'; clearSuspendedNoteWorkspace();
   var origin=noteOpenOrigin; noteOpenOrigin=null;
-  if(options.restoreOrigin!==false && origin) restoreNoteSurfaceContext(origin); else renderNoteList();
+  if(options.restoreOrigin!==false && origin) restoreNoteSurfaceContext(origin,{landed:!!options.landed,restorePageScroll:!!options.landed,keepRendered:!!options.landed&&!changed&&document.body.dataset.nexaPage==='notes'&&!nexaSurfaceState().notes}); else renderNoteList();
 }
 function navigateFromEditorToTopic(topicId) {
   saveCurrentNote(); closeNoteEditor({restoreOrigin:false});

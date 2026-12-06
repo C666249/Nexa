@@ -940,7 +940,7 @@
   const editor=document.getElementById('noteEditor');
   const src=source.querySelector('.note-node-title,[data-note-flight-title]')||source.querySelector('button[data-nx-open]>span,button[data-nx-favorite-open]>span');
   const dst=document.getElementById('noteEditorTitle');
-  const card=reverse?saved.card:source.getBoundingClientRect();
+  let card=reverse?saved.card:source.getBoundingClientRect();
   if(!src?.textContent.trim()||!dst||!editor||!card.height){openFn();return;}
   const measure=el=>{
    const box=el.getBoundingClientRect(),css=getComputedStyle(el);
@@ -949,21 +949,43 @@
    const left=parseFloat(css.paddingLeft)||0;
    return {x:box.left+left,y:box.top+(el===dst?box.height:height)/2,size,width:Math.max(1,box.width-left),family:css.fontFamily,weight:css.fontWeight,color:css.color};
   };
-  const origin=reverse?saved.origin:measure(src),radius=parseFloat(getComputedStyle(source).borderTopLeftRadius)||14;
+  let origin=reverse?saved.origin:measure(src);
+  const radius=parseFloat(getComputedStyle(source).borderTopLeftRadius)||14;
   const ghost=document.createElement('div');ghost.className='nexa-note-flight-title';ghost.setAttribute('aria-hidden','true');
   ghost.textContent=(reverse?dst.value:src.textContent).trim();
   Object.assign(ghost.style,{fontFamily:origin.family,fontWeight:origin.weight,color:origin.color});
-  const oldSource=source.style.visibility,oldTarget=dst.style.visibility;
-  if(!reverse){openFn();noteReturn={id:typeof currentNoteId!=='undefined'?currentNoteId:null,source,card,origin};}
+  const oldSource=source.style.visibility,oldSourceTitle=src.style.visibility,oldTarget=dst.style.visibility;
+  const pageScroll=reverse?saved.pageScroll:{x:root.scrollX||0,y:root.scrollY||0};
+  const listScroll=reverse?saved.listScroll:document.getElementById('noteContainer')?.scrollTop||0;
+  if(!reverse){openFn();noteReturn={id:typeof currentNoteId!=='undefined'?currentNoteId:null,source,card,origin,pageScroll,listScroll};}
   if(editor.getBoundingClientRect().height===0){if(reverse)action();return;}
   noteReturning=reverse;
-  source.style.visibility='hidden';dst.style.visibility='hidden';
-  editor.classList.add('nexa-note-flight-editor');document.body.append(ghost);
+  const html=document.documentElement,body=document.body;
+  const chromeReturn=reverse&&body.dataset.nexaPage==='notes';
+  const shield=reverse?document.createElement('div'):null;
+  if(reverse){
+   // Do not hide the destination card: its actual paper and preview must already exist.
+   if(chromeReturn){
+    html.classList.add('nexa-note-returning');body.classList.add('nexa-note-returning');
+    body.style.setProperty('--nexa-note-return-chrome','0');
+    const list=document.getElementById('noteContainer');
+    if(list)list.scrollTop=listScroll;
+    root.scrollTo({left:pageScroll?.x||0,top:pageScroll?.y||0,behavior:'instant'});
+    const live=source.getBoundingClientRect();
+    if(live.height&&live.width){card=live;origin=measure(src);}
+   }
+   src.style.visibility='hidden';
+   shield.className='nexa-note-return-shield';shield.setAttribute('aria-hidden','true');body.append(shield);
+  }else source.style.visibility='hidden';
+  dst.style.visibility='hidden';
+  editor.classList.add('nexa-note-flight-editor');body.append(ghost);
   let frame=0;
   const finish=()=>{
    cancelAnimationFrame(frame);ghost.remove();
-   source.style.visibility=oldSource;dst.style.visibility=oldTarget;
-   editor.style.removeProperty('clip-path');editor.style.removeProperty('--nexa-note-flight-content');
+   source.style.visibility=oldSource;src.style.visibility=oldSourceTitle;dst.style.visibility=oldTarget;
+   shield?.remove();
+   html.classList.remove('nexa-note-returning');body.classList.remove('nexa-note-returning');body.style.removeProperty('--nexa-note-return-chrome');
+   editor.style.removeProperty('opacity');editor.style.removeProperty('clip-path');editor.style.removeProperty('--nexa-note-flight-content');
    editor.classList.remove('nexa-note-flight-editor');noteMorphCleanup=null;noteReturning=false;
   };
   noteMorphCleanup=finish;
@@ -981,11 +1003,17 @@
     .map(edge=>`${mix(edge,0,t)}px`).join(' ');
    editor.style.clipPath=`inset(${inset} round ${radius*(1-t)}px)`;
    editor.style.setProperty('--nexa-note-flight-content',String(clamp((content-.34)/.56,0,1)));
+   if(reverse){
+    // Crossfade the shrinking editor onto the live card, not onto an empty hole.
+    editor.style.opacity=String(clamp(t/.38,0,1));
+    if(chromeReturn)body.style.setProperty('--nexa-note-return-chrome',String(clamp((progress-.18)/.55,0,1)));
+   }
    Object.assign(ghost.style,{
     transform:`translate3d(${mix(origin.x,anchor.x,t)}px,${mix(origin.y,anchor.y,t)}px,0) translateY(-50%)`,
     fontSize:`${mix(origin.size,anchor.size,t)}px`,width:`${mix(origin.width,anchor.width,t)}px`
    });
-   frame=requestAnimationFrame(progress===1?()=>{finish();if(reverse)action();}:draw);
+   if(progress===1){finish();if(reverse)action();return;}
+   frame=requestAnimationFrame(draw);
   };
   draw(start);
  }
