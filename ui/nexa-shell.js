@@ -45,6 +45,7 @@
     if(selectedButton&&window.NexaMotion)requestAnimationFrame(()=>NexaMotion.navIndicator(nav,selectedButton));
     const title=document.querySelector('.header__title');
     if(title)title.textContent=active==='notes'?'Note':'Todo';
+    if(active==='todo'||active==='notes')window.NexaMotion?.refreshStickySearch?.();
   }
   function navigate(page,afterCommit){
     page=NexaCore.route(page);

@@ -1,5 +1,11 @@
 # Nexa Project State
 
+## Stable 1.0.42 (versionCode 48)
+
+- Closed magnifier uses actual toolbar geometry in CSS, even on first layout.
+- Restore Lab lower-third card reveal and avoid redundant full-page route entry transform on Todo/Note.
+- Stable package, signer and storage unchanged.
+
 ## Stable 1.0.41 (versionCode 47)
 
 - Align collapsed search icon to actual toolbar center; preserve PDV timing.

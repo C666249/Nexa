@@ -220,7 +220,7 @@
   body.__nexaHeaderMotion?.cancel();
   clearTimeout(body.__nexaRouteTimer);body.classList.add('nexa-route-animate');
   body.__nexaRouteTimer=setTimeout(()=>body.classList.remove('nexa-route-animate'),300);
-  if(reduced())return;
+  if(reduced()||to==='todo'||to==='notes')return;
   const header=to==='home'?document.querySelector('#nexaHome .nexa-page-head'):to==='space'?document.querySelector('#nexaSpace .nexa-page-head'):to==='timeline'?document.querySelector('#nexaTimeline .nexa-page-head'):to==='daily'?document.querySelector('#dailyDrawer .daily-drawer__header'):document.querySelector('.header__top');
   if(header?.animate)body.__nexaHeaderMotion=header.animate([{transform:'translateY(3px)'},{transform:'none'}],{duration:220,easing:ease.emphasized});
   requestAnimationFrame(()=>animateRouteEntry(to));
@@ -235,7 +235,7 @@
   return document.querySelector('.app');
  }
  function animateRouteEntry(page){
-  if(reduced())return;const surface=routeSurface(page);if(!surface||!surface.animate)return;
+  if(reduced()||page==='todo'||page==='notes')return;const surface=routeSurface(page);if(!surface||!surface.animate)return;
   surface.__nexaRouteEntry?.cancel?.();
   const axis=document.body?.dataset?.nexaMotionAxis||'forward';
   const x=axis==='back'?-14:axis==='forward'?14:0,y=axis==='child'?10:axis==='parent'?-7:3;
@@ -437,10 +437,12 @@
 
   let progress=0,target=0,frame=0;
   const paint=()=>{
-   const g=pdvSearchGeometry(progress,wrap.clientWidth);
+   const g=pdvSearchGeometry(progress,wrap.clientWidth||42);
    const top=header.querySelector('.header__top').getBoundingClientRect();
-   if(!top.height||!wrap.clientWidth)return;
-   const iconY=searchIconY(top.top+top.height/2,wrap.getBoundingClientRect().top,42,g.height/54);
+   const wrapRect=wrap.getBoundingClientRect();
+   // Collapsed button is anchored by CSS, even before the hidden page first lays out.
+   // During growth, interpolate only the distance from the real toolbar center to the field.
+   const iconY=top.height?(wrapRect.top+22-(top.top+top.height/2))*g.height/54:0;
    for(const [key,value] of Object.entries({h:g.height+'px',y:g.y+'px',w:g.width+'px',x:g.x+'px',
     icon:iconY+'px',o:g.opacity,i:g.input,c:g.close,ix:g.inputOffset+'px',cx:g.closeOffset+'px'})){
     header.style.setProperty('--pdv-'+key,value);
@@ -450,14 +452,14 @@
    target=Number(open);cancelAnimationFrame(frame);
    const from=progress;
    wrap.classList.toggle('pdv-engaged',!!(open||from));
-   wrap.classList.remove('pdv-ready');
+   wrap.classList.remove('pdv-ready');header.classList.remove('pdv-search-ready');
    button.setAttribute('aria-expanded',String(open));
    button.setAttribute('aria-label',open?'收起搜索':'展开搜索');
    field.inert=true;
    if(!open){input.blur();root.hideSearchHistory?.();root.closeNoteSearchModeDrawer?.();}
    const finish=()=>{
     progress=target;paint();
-    wrap.classList.toggle('pdv-engaged',open);wrap.classList.toggle('pdv-ready',open);
+    wrap.classList.toggle('pdv-engaged',open);wrap.classList.toggle('pdv-ready',open);header.classList.toggle('pdv-search-ready',open);
     field.inert=!open;
     if(open&&focus)input.focus({preventScroll:true});
    };
@@ -476,11 +478,85 @@
   input.addEventListener('keydown',event=>{
    if(event.key==='Escape'&&!event.isComposing&&target){event.preventDefault();set(false);}
   });
-  new ResizeObserver(paint).observe(header.querySelector('.header__top'));
+  if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(paint);ro.observe(header.querySelector('.header__top'));ro.observe(wrap);}
+  const routeObserver=new MutationObserver(()=>{paint();requestAnimationFrame(paint);});routeObserver.observe(document.body,{attributes:true,attributeFilter:['data-nexa-page']});
   addEventListener('resize',paint,{passive:true});
-  stickySearch={set,close(){if(!target)return false;set(false);return true;}};
+  stickySearch={set,paint,close(){if(!target)return false;set(false);return true;}};
   set(!!input.value,true);
  }
+
+ const lowerThirdProgress=(rowTop,top,bottom)=>clamp((bottom-rowTop)/Math.max(1,(bottom-top)/3),0,1);
+ function installLowerThirdReveal(){
+  if(typeof IntersectionObserver!=='function')return;
+  const surfaces=[document.getElementById('todo-list'),document.getElementById('noteList'),document.getElementById('nexaSpace')].filter(Boolean);
+  const selector='.todo-item[data-id], [data-note-open-id], [data-note-id].note-doc-card, [data-nexa-result], [data-library-reveal], .todo-subitem[data-sub-id]';
+  const near=new Set(),observed=new Map();let frame=0;
+  const bind=el=>{
+   const item=el.closest('.todo-item');
+   const noteId=el.dataset.noteOpenId||el.dataset.noteId;
+   const key=el.dataset.libraryReveal||el.dataset.nexaResult||(noteId&&'note:'+noteId)||
+    (el.dataset.subId?'sub:'+item?.dataset.id+':'+el.dataset.subId:'todo:'+el.dataset.id);
+   if(observed.has(el))return;
+   observed.set(el,{key,paint:el.matches('.todo-item')?el.querySelector('.todo-item__inner'):el,offset:0});
+   observer.observe(el);
+  };
+  const clear=(el,done=false)=>{
+   const state=observed.get(el);if(!state)return;
+   state.paint?.style.removeProperty('opacity');state.paint?.style.removeProperty('translate');state.offset=0;
+   if(done)state.done=true;
+  };
+  const update=()=>{
+   frame=0;
+   const page=document.body.dataset.nexaPage;
+   const view=root.visualViewport;
+   const screenTop=view?.offsetTop||0;
+   const nav=document.getElementById('nexaNav')?.getBoundingClientRect();
+   const header=document.querySelector(page==='space'?'.nexa-space-page-head':'.sticky-header')?.getBoundingClientRect();
+   const top=Math.max(screenTop,header?.bottom||0);
+   const bottom=Math.min(screenTop+(view?.height||innerHeight),nav?.height?nav.top:Infinity);
+   if(!['todo','notes','space'].includes(page)||bottom<=top)return;
+   for(const el of near){
+    const state=observed.get(el);if(!state?.paint)continue;
+    const box=el.getBoundingClientRect();
+    if(!box.height||box.bottom<=top)continue;
+    if(state.done||reduced()||el.contains(document.activeElement)||el.closest('.nexa-reorder-active,.nexa-list-reflowing,.nexa-departing,.swipe-open,.checklist-animating')){clear(el,true);continue;}
+    const note=el.closest('#noteContainer');
+    const scroller=note&&/auto|scroll/.test(getComputedStyle(note).overflowY)&&note.scrollHeight>note.clientHeight+2?note:document.scrollingElement;
+    const limit=scroller.scrollHeight-scroller.clientHeight;
+    const atEnd=limit>2&&scroller.scrollTop>=limit-2;
+    let p=atEnd&&box.top<bottom?1:lowerThirdProgress(box.top-(state.paint===el?state.offset:0),top,bottom);
+    if(limit<=2&&p>0&&p<1){
+     const now=performance.now();state.shortStart??=now;
+     p=Math.max(p,clamp((now-state.shortStart)/300,0,1));
+     if(p<1)schedule();
+    }
+    if(p>=1){clear(el,true);continue;}
+    state.offset=36*(1-p);
+    state.paint.style.opacity=String(.12+.88*p);
+    state.paint.style.translate=`0 ${state.offset}px`;
+   }
+  };
+  const schedule=()=>{if(!frame)frame=requestAnimationFrame(update);};
+  const observer=new IntersectionObserver(entries=>{
+   for(const entry of entries){if(entry.isIntersecting)near.add(entry.target);else{near.delete(entry.target);clear(entry.target);const state=observed.get(entry.target);if(state){state.done=false;state.shortStart=undefined;}}}
+   schedule();
+  },{rootMargin:'0px 0px 45px 0px'});
+  const scan=()=>{
+   for(const [el] of observed)if(!el.isConnected){observer.unobserve(el);near.delete(el);observed.delete(el);}
+   for(const surface of surfaces)surface.querySelectorAll(selector).forEach(bind);
+   schedule();
+  };
+  const changes=new MutationObserver(scan);
+  surfaces.forEach(el=>changes.observe(el,{childList:true,subtree:true}));
+  const routeObserver=new MutationObserver(schedule);routeObserver.observe(document.body,{attributes:true,attributeFilter:['data-nexa-page']});
+  document.addEventListener('scroll',schedule,{passive:true,capture:true});
+  document.addEventListener('focusin',schedule);
+  addEventListener('resize',schedule,{passive:true});
+  root.visualViewport?.addEventListener('resize',schedule,{passive:true});
+  root.visualViewport?.addEventListener('scroll',schedule,{passive:true});
+  scan();
+ }
+
 
  let noteMorphCleanup=null,noteReturn=null,noteReturning=false;
  function cancelNoteMorph(){noteMorphCleanup?.();}
@@ -578,7 +654,7 @@
 
 
 
- function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installStickySearch();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
+ function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installStickySearch();installLowerThirdReveal();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
  if(hasDOM()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else setTimeout(install,0);}
- return {ease,reduced,captureFlow,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,enableTodoReorder,enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},pdvSearchGeometry,searchIconY,searchTiming,setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
+ return {ease,reduced,captureFlow,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,enableTodoReorder,enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
 });
