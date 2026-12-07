@@ -795,7 +795,7 @@
   const draw=now=>{
    const bounds=editor.getBoundingClientRect();
    if(!bounds.height){finish();return;}
-   const progress=clamp((now-start)/(reverse?715:770),0,1);
+   const progress=clamp((now-start)/(reverse?357.5:385),0,1);
    const t=reverse?1-easeOut(progress):easeOut(progress);
    const content=reverse?1-progress:progress;
    const anchor=measure(dst);

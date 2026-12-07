@@ -1,5 +1,11 @@
 # Nexa Project State
 
+## Stable 1.0.46 (versionCode 52)
+
+- Add a visible delete action within every Note Topic, and isolate Topic action clicks from the Note swipe guard.
+- Preserve child notes and topics on deletion; navigate to parent or root; rollback storage failure.
+- Halve shared-element Note open/return duration to 385/357.5ms, keeping the same path and easing.
+
 ## Stable 1.0.45 (versionCode 51)
 
 - Restore Lab.8 center-hover Todo merge, preserve anchored reorder and gesture isolation.

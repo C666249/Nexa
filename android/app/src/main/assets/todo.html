@@ -5445,6 +5445,14 @@ function renderTopicSummary(summaryEl, topic) {
   } else {
     summaryEl.innerHTML='<button class="note-workspace-summary__empty" onclick="startTopicSummaryEdit()">＋ 添加主题概览</button>';
   }
+  // A visible, swipe-independent action for every actual Topic, including empty ones.
+  var actions=document.createElement('div');
+  actions.className='nexa-topic-management';
+  var remove=document.createElement('button');
+  remove.type='button';remove.className='nexa-topic-delete';remove.textContent='删除此主题';
+  remove.setAttribute('aria-label','删除主题 '+topic.title);
+  remove.onclick=function(event){event.stopPropagation();deleteTopicFromList(topic.id);};
+  actions.appendChild(remove);summaryEl.appendChild(actions);
 }
 function startTopicSummaryEdit(){ if (currentTopicId==null) return; topicSummaryEditing=true; renderNoteList(); setTimeout(function(){ var el=document.getElementById('topicSummaryInput'); if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);} },40); }
 function cancelTopicSummaryEdit(){ topicSummaryEditing=false; renderNoteList(); }
@@ -5550,15 +5558,31 @@ function renameTopicFromList(id) {
 function deleteTopicPromoteChildren(id) {
   var topic=getTopicById(id);if(!topic)return false;
   var parent=topic.parentTopicId==null?null:Number(topic.parentTopicId);
-  noteTopics.forEach(function(t){if(Number(t.parentTopicId)===Number(id))t.parentTopicId=parent;});
-  notes.forEach(function(n){if(Number(n.topicId)===Number(id))n.topicId=parent;});
-  noteTopics=noteTopics.filter(function(t){return Number(t.id)!==Number(id);});
-  saveNotes();return true;
+  var oldTopics=noteTopics,oldNotes=notes;
+  var keys=[NOTE_TOPICS_KEY,NOTE_DOCS_KEY,NOTE_SCHEMA_VERSION_KEY];
+  var oldValues=keys.map(function(key){return localStorage.getItem(key);});
+  noteTopics=oldTopics.filter(function(t){return Number(t.id)!==Number(id);}).map(function(t){
+    return t.parentTopicId!=null&&Number(t.parentTopicId)===Number(id)?{...t,parentTopicId:parent}:t;
+  });
+  notes=oldNotes.map(function(n){return n.topicId!=null&&Number(n.topicId)===Number(id)?{...n,topicId:parent}:n;});
+  try{saveNotes();}catch(error){
+    noteTopics=oldTopics;notes=oldNotes;
+    try{keys.forEach(function(key,index){if(oldValues[index]===null)localStorage.removeItem(key);else localStorage.setItem(key,oldValues[index]);});}catch(e){}
+    showToast('主题未删除，请重试');return false;
+  }
+  noteViewStack=noteViewStack.filter(function(ctx){return ctx.topicId==null||Number(ctx.topicId)!==Number(id);});
+  if(currentTopicId!=null&&Number(currentTopicId)===Number(id)){
+    currentTopicId=parent;currentVirtualNoteFolder=null;topicSummaryEditing=false;
+    if(parent==null){noteHomeView='tree';noteViewStack=[];}
+    else if(noteViewStack.length&&Number(noteViewStack[noteViewStack.length-1].topicId)===parent)noteViewStack.pop();
+  }
+  return true;
 }
 function deleteTopicFromList(id) {
   var topic=getTopicById(id);if(!topic)return;
   var has=topicHasChildren(id);
   var msg=has?'删除主题“'+topic.title+'”？里面的子主题和笔记会保留，并提升到上一级。':'确定删除空主题“'+topic.title+'”？';
+  if(topic.summary)msg+=' 此主题自身的概览将被删除。';
   showConfirm(msg,function(){
     var row=document.querySelector('.topic-swipe-row[data-topic-swipe-id=\"'+Number(id)+'\"]');
     var finish=function(){if(deleteTopicPromoteChildren(id)){renderNoteList();renderFolderSidebar();showToast(has?'主题已删除，内容已提升':'主题已删除');}};
@@ -8440,11 +8464,12 @@ todoListEl.addEventListener('click',function(e){if(Date.now()<todoSwipeSuppressC
   list.addEventListener('touchend',settleNoteSwipeGesture,{passive:true});
   list.addEventListener('touchcancel',function(){var row=noteSwipeGesture.row;if(row)closeNoteSwipeRow(row,true);noteSwipeGesture={row:null,startX:0,startY:0,horizontal:false,moved:false};},{passive:true});
   list.addEventListener('click',function(e){
+    if(e.target.closest('[data-topic-swipe-action]'))return;
     if(Date.now()<noteSwipeSuppressClickUntil){e.preventDefault();e.stopPropagation();return;}
     var card=e.target.closest('[data-note-open-id]');
     if(card){e.preventDefault();var noteId=Number(card.getAttribute('data-note-open-id'));if(window.NexaMotion)NexaMotion.noteMorph(card,function(){openNoteFromSurface(noteId);});else openNoteFromSurface(noteId);}
   });
-  list.addEventListener('click',function(e){if(Date.now()<noteSwipeSuppressClickUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
+  list.addEventListener('click',function(e){if(!e.target.closest('[data-topic-swipe-action]')&&Date.now()<noteSwipeSuppressClickUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
 })();
 
 // Topic cards keep their existing rename/delete rail; the new action ladder applies only to Note cards.
