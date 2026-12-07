@@ -5445,14 +5445,6 @@ function renderTopicSummary(summaryEl, topic) {
   } else {
     summaryEl.innerHTML='<button class="note-workspace-summary__empty" onclick="startTopicSummaryEdit()">＋ 添加主题概览</button>';
   }
-  // A visible, swipe-independent action for every actual Topic, including empty ones.
-  var actions=document.createElement('div');
-  actions.className='nexa-topic-management';
-  var remove=document.createElement('button');
-  remove.type='button';remove.className='nexa-topic-delete';remove.textContent='删除此主题';
-  remove.setAttribute('aria-label','删除主题 '+topic.title);
-  remove.onclick=function(event){event.stopPropagation();deleteTopicFromList(topic.id);};
-  actions.appendChild(remove);summaryEl.appendChild(actions);
 }
 function startTopicSummaryEdit(){ if (currentTopicId==null) return; topicSummaryEditing=true; renderNoteList(); setTimeout(function(){ var el=document.getElementById('topicSummaryInput'); if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);} },40); }
 function cancelTopicSummaryEdit(){ topicSummaryEditing=false; renderNoteList(); }

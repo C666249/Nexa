@@ -2,9 +2,10 @@ const {test}=require('node:test');
 const a=require('node:assert/strict');
 const fs=require('node:fs');
 const h=fs.readFileSync('ui/todo.html','utf8'),m=fs.readFileSync('ui/nexa-motion.js','utf8');
-test('each topic has a visible independent deletion action with confirmation',()=>{
- a.match(h,/remove\.textContent='删除此主题'/);
- a.match(h,/deleteTopicFromList\(topic\.id\)/);
+test('topics retain swipe deletion without the redundant in-topic delete button',()=>{
+ a.doesNotMatch(h,/nexa-topic-delete|nexa-topic-management|删除此主题/);
+ a.match(h,/data-topic-swipe-action="delete"/);
+ a.match(h,/function deleteTopicFromList\(id\)/);
  a.match(h,/里面的子主题和笔记会保留，并提升到上一级/);
  a.match(h,/!e\.target\.closest\('\[data-topic-swipe-action\]'\)/);
 });

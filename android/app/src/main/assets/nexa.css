@@ -824,7 +824,3 @@ body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:va
 .todo-item.nexa-merge-target{outline:2px dashed #b49a71!important;outline-offset:3px}
 .todo-item.nexa-merge-armed{outline-style:solid!important;background:#f5ebd7!important;box-shadow:0 0 0 5px #b49a7122!important}
 
-/* Stable 52: accessible, quiet topic management, independent of the swipe rail. */
-.nexa-topic-management{display:flex;justify-content:flex-end;align-items:center;margin-top:8px;padding-top:5px;border-top:1px solid #E8E0D4}
-.nexa-topic-delete{min-height:32px;padding:4px 9px;border:0;border-radius:8px;background:transparent;color:#A46B62;font:500 12px/1.4 inherit;cursor:pointer}
-.nexa-topic-delete:active{background:#A46B6210}

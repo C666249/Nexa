@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.47 (versionCode 53)
+
+- Remove the extra in-topic delete button and its dedicated styling at the user's request. Existing topic swipe deletion, confirmation, data protection, Note transition timing and all other behavior remain unchanged.
+
 ## Stable 1.0.46 (versionCode 52)
 
 - Add a visible delete action within every Note Topic, and isolate Topic action clicks from the Note swipe guard.
