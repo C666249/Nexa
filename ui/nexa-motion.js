@@ -32,6 +32,31 @@
    else{el.style.transition='none';el.style.transform=`translate3d(${dx}px,${dy}px,0)`;raf2(()=>{el.style.transition=`transform 420ms ${ease.spring}`;el.style.transform='';});}
   });
  }
+ // FMV-CONTINUOUS-MOTION-001 + FMV-LIST-LEDGER-REFLOW-001.
+ // Immediate stable-ID FLIP; original card nodes and ink states remain alive.
+ const completionFlights=new WeakMap();
+ function completionFlightDuration(distance){return Math.round(clamp(340+Math.abs(distance)*.23,360,620));}
+ function animateTodoCompletion(before,container,id,done){
+  const previous=completionFlights.get(container);
+  if(previous){previous.animations.forEach(a=>a.cancel());clearTimeout(previous.timer);completionFlights.delete(container);}
+  const token={animations:[],timer:0};completionFlights.set(container,token);
+  const finish=()=>{if(completionFlights.get(container)!==token)return;completionFlights.delete(container);clearTimeout(token.timer);container.querySelectorAll('.nexa-completing').forEach(el=>el.classList.remove('nexa-completing'));done?.();};
+  if(reduced()||!before){finish();return;}
+  let longest=0;
+  for(const el of flowRows(container)){
+   const key=motionKey(el),old=before.get(key);
+   if(!old||typeof el.animate!=='function')continue;
+   const now=el.getBoundingClientRect(),dx=old.left-now.left,dy=old.top-now.top;
+   const moving=String(el.dataset.id)===String(id);
+   if(Math.abs(dx)<.5&&Math.abs(dy)<.5)continue;
+   const duration=moving?completionFlightDuration(Math.hypot(dx,dy)):360;
+   const a=el.animate([{transform:'translate3d('+dx+'px,'+dy+'px,0)'},{transform:'translate3d(0,0,0)'}],{duration,easing:moving?'cubic-bezier(.27,.12,.20,1)':'cubic-bezier(.18,.80,.24,1)',fill:'both'});
+   token.animations.push(a);longest=Math.max(longest,duration);
+   a.finished.then(()=>a.cancel(),()=>{});
+  }
+  // The strike and existing SVG check can complete in parallel with layout motion.
+  token.timer=setTimeout(finish,Math.max(longest,330)+20);
+ }
  function departureTrace(element,options){
   options=options||{};
   const rect=element?.getBoundingClientRect?element.getBoundingClientRect():{width:280,height:72};
@@ -375,13 +400,20 @@
   if(y>bottom-edge){const t=clamp((y-(bottom-edge))/edge,0,1);return maxPerMs*t*t;}
   return 0;
  }
- // Reorder only: preserve Stable's date key convention and do not merge records.
+ // Reorder anchors preserve Stable's date key convention; merge uses its own transaction.
  function anchorTodoOrder(ids,movedId,beforeId,afterId){
   const moved=Number(movedId),next=ids.map(Number).filter(id=>id!==moved);
   const anchor=beforeId??afterId;
   const index=anchor==null?0:next.indexOf(Number(anchor));
   if(index<0)return null;
   next.splice(index+(afterId!=null?1:0),0,moved);return next;
+ }
+ function findTodoMergeTarget(rows,y,x){
+  return (rows||[]).find(r=>{
+   const height=r.bottom-r.top;
+   const gap=Math.min(16,Math.max(6,height*.14));
+   return height>0&&y>=r.top+gap&&y<=r.bottom-gap&&x>=r.left&&x<=r.right;
+  })||null;
  }
  function enableTodoReorder(container){
   if(reorderBinding)reorderBinding();
@@ -437,16 +469,17 @@
    }
    // Measure untransformed layout once. Dragging only moves the proxy and drop marker.
    const top=container.getBoundingClientRect().top;
-   const sections=new Map();
+   const sections=new Map(),mergeRows=[];
    for(const el of container.children){
     const r=el.getBoundingClientRect();
     if(el.matches('.date-divider[data-date]'))sections.set(el.dataset.date,{el,top:r.top-top,bottom:r.bottom-top,rows:[]});
     else if(el.matches('.todo-item[data-id]')){
      const section=sections.get(el.dataset.dateKey);
+     if(el!==row)mergeRows.push({el,top:r.top-top,bottom:r.bottom-top,left:r.left,right:r.right});
      if(section&&el!==row&&el.dataset.statusGroup===state.status)section.rows.push({el,top:r.top-top,bottom:r.bottom-top});
     }
    }
-   state.sections=[...sections.entries()].reverse();
+   state.sections=[...sections.entries()].reverse();state.mergeRows=mergeRows;
   };
   const setHint=message=>{if(hint.textContent!==message)hint.textContent=message;};
   const updateDrop=()=>{
@@ -464,11 +497,12 @@
    const edge=58;
    const velocity=todoEdgeScrollVelocity(y,top,bottom,edge,1.12)*16;
    if(y<top||y>=bottom||y<rect.top||y>rect.bottom){setTarget(null);setHint(instruction);return velocity;}
-   const hit=document.elementFromPoint(x,y)?.closest('.todo-item[data-id]');
-   const main=hit&&hit!==row&&container.contains(hit)?hit.querySelector('.todo-item__main')?.getBoundingClientRect():null;
-   if(main&&y>=main.top+main.height*.22&&y<=main.bottom-main.height*.22){setTarget(hit);return velocity;}
-   setTarget(null);
+   // Use cached full-card geometry, not DOM hit-testing of the proxy or a narrow header.
+   // Both active/completed and expanded checklist cards can be merge destinations.
    const localY=y-rect.top;
+   const hit=findTodoMergeTarget(state.mergeRows,localY,x);
+   if(hit&&hit.el.isConnected&&container.contains(hit.el)){setTarget(hit.el);return velocity;}
+   setTarget(null);
    const entry=sections.find(([,section])=>localY>=section.top);
    if(!entry){setHint(instruction);return velocity;}
    const [dateKey,section]=entry;
@@ -822,5 +856,5 @@
 
  function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installStickySearch();installLowerThirdReveal();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
  if(hasDOM()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else setTimeout(install,0);}
- return {ease,reduced,captureFlow,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,mergeTodoPairData,restoreTodoPairData,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
+ return {ease,reduced,captureFlow,animateTodoCompletion,completionFlightDuration,findTodoMergeTarget,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,mergeTodoPairData,restoreTodoPairData,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
 });

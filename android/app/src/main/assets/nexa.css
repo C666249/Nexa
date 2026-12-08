@@ -824,3 +824,14 @@ body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:va
 .todo-item.nexa-merge-target{outline:2px dashed #b49a71!important;outline-offset:3px}
 .todo-item.nexa-merge-armed{outline-style:solid!important;background:#f5ebd7!important;box-shadow:0 0 0 5px #b49a7122!important}
 
+
+/* FMV opt-in: app-owned form fields, not the user's locked white search capsule. */
+.prompt-input,.todo-create-title,.todo-create-items,.nexa-dialog input:not([type=checkbox]):not([type=radio]),.nexa-dialog textarea{
+ background:linear-gradient(120deg,#fffdf8,#f3ebe1);border:1px solid transparent;border-radius:14px;
+ box-shadow:0 4px 12px #725c4214,0 1px 3px #725c4208;outline:none;
+}
+.prompt-input:focus,.todo-create-title:focus,.todo-create-items:focus,.nexa-dialog input:focus,.nexa-dialog textarea:focus{
+ background:linear-gradient(120deg,#fffefa,#f8f1e8);border-color:#b49a7166;box-shadow:0 4px 12px #725c4217,0 1px 3px #725c420a;
+}
+.todo-list.nexa-list-reflowing>.todo-item{position:relative;top:auto;translate:none!important;opacity:1!important;transition:none;z-index:auto}
+.todo-list.nexa-list-reflowing>.todo-item.nexa-completing{z-index:90}

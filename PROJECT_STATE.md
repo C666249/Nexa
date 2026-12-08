@@ -1,5 +1,11 @@
 # Nexa Project State
 
+## Stable 1.0.49 (versionCode 55)
+
+- Restore reliable center-dwell merging across full card bodies, including expanded checklists; preserve merge data guards and gap sorting.
+- Replace delayed Todo completion settle with immediate stable-ID FLIP and retained card nodes, parallel check ink and layout movement.
+- FMV default control audit: custom Stable updater dialogs and real progress, custom DeepSeek setup prompt, soft-gradient form fields; preserve platform installer and explicit white search design.
+
 ## Stable 1.0.48 (versionCode 54)
 
 - Restore Lab.8 Todo checklist child text inline editing; only the child's checkbox toggles completion. Blank or cancelled child text edits never delete the parent. Preserve all unrelated UI, animation, signing and data formats.

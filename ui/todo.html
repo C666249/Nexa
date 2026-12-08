@@ -6243,7 +6243,8 @@ function filterTodos() {
 }
 
 // ===== Render =====
-function render() {
+function render(preserveRows) {
+  const reuse=preserveRows instanceof Map?preserveRows:null;
   window.NexaMotion?.cancelTodoDrag?.();
   nexaSurfaceState().todo = false;
   const filtered = filterTodos();
@@ -6297,6 +6298,8 @@ function render() {
         doneDivider.innerHTML = '<span>完成</span><i></i>';
         todoListEl.appendChild(doneDivider);
       }
+      const retained=reuse?.get(String(todo.id));
+      if(retained){todoListEl.appendChild(retained);return;}
       const el = document.createElement('div');
       if (Array.isArray(todo.checklist) && todo.checklist.length) syncChecklistStatus(todo);
       const statusClass = todo.status === 'completed' ? ' completed' : todo.status === 'in-progress' ? ' in-progress' : '';
@@ -6347,8 +6350,8 @@ function render() {
     });
   });
 
-  // Scroll to first highlight on search
-  if (searchQuery) {
+  // Scroll to first highlight on search; status reflow must not move the viewport.
+  if (searchQuery && !reuse) {
     const firstHL = todoListEl.querySelector('.highlight');
     if (firstHL) {
       firstHL.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -6978,10 +6981,8 @@ function toggleChecklistItem(todoId, subId) {
   if (el) refreshChecklistTodoDOM(el, todo);
   updateCounts();
   const nowCompleted = todo.status === 'completed';
-  if (nowCompleted && !wasCompleted && el && window.NexaMotion) {
-    NexaMotion.softSettle(el, function(){ reflowTodoRender(); });
-  } else if (wasCompleted !== nowCompleted || currentTab !== 'all') {
-    setTimeout(reflowTodoRender, 120);
+  if (wasCompleted !== nowCompleted || currentTab !== 'all') {
+    reflowTodoCompletion(todo.id,nowCompleted&&!wasCompleted);
   }
 }
 
@@ -7064,10 +7065,8 @@ function toggleTodo(id) {
     if (el) refreshChecklistTodoDOM(el, todo);
     updateCounts();
     const nowCompleted = todo.status === 'completed';
-    if (nowCompleted && !wasCompleted && el && window.NexaMotion) {
-      NexaMotion.softSettle(el, function(){ reflowTodoRender(); });
-    } else if (wasCompleted !== nowCompleted || currentTab !== 'all') {
-      setTimeout(reflowTodoRender, 120);
+    if (wasCompleted !== nowCompleted || currentTab !== 'all') {
+      reflowTodoCompletion(todo.id,nowCompleted&&!wasCompleted);
     }
     return;
   }
@@ -7080,11 +7079,34 @@ function toggleTodo(id) {
   if (el) refreshTodoItemDOM(el, todo);
   updateStats();
   const nowCompleted = todo.status === 'completed';
-  if (nowCompleted && !wasCompleted && el && window.NexaMotion) {
-    NexaMotion.softSettle(el, function(){ reflowTodoRender(); });
-  } else if (wasCompleted !== nowCompleted || currentTab !== 'all') {
-    setTimeout(reflowTodoRender, 120);
+  if (wasCompleted !== nowCompleted || currentTab !== 'all') {
+    reflowTodoCompletion(todo.id,nowCompleted&&!wasCompleted);
   }
+}
+
+// Status-specific reflow only: keep actual cards and capture current visual position
+// before changing layout. No delayed settle, no extra animation pass.
+let todoCompletionEpoch=0;
+function reflowTodoCompletion(id,completed){
+  const motion=window.NexaMotion;
+  if(!motion||motion.reduced()){render();return;}
+  const before=motion.captureFlow(todoListEl);
+  const epoch=++todoCompletionEpoch;
+  todoListEl.classList.add('nexa-list-reflowing');
+  const rows=new Map();
+  todoListEl.querySelectorAll('.todo-item[data-id]').forEach(el=>{
+    el.classList.remove('nexa-reveal-active','nexa-list-stack-card','nexa-list-stack-front','nexa-completing');
+    el.style.removeProperty('opacity');el.style.removeProperty('translate');el.style.removeProperty('pointer-events');
+    rows.set(String(el.dataset.id),el);
+  });
+  render(rows);
+  const row=rows.get(String(id));
+  if(completed&&row?.isConnected)row.classList.add('nexa-completing');
+  motion.animateTodoCompletion(before,todoListEl,id,()=>{
+    if(epoch!==todoCompletionEpoch)return;
+    todoListEl.classList.remove('nexa-list-reflowing');
+    window.dispatchEvent(new Event('scroll'));
+  });
 }
 
 // ===== DOM helpers: surgical updates (no full render) =====
@@ -9173,9 +9195,13 @@ function switchAiProvider() {
   var cur = getAiProvider();
   var next = cur === 'agnes' ? 'deepseek' : 'agnes';
   if (next === 'deepseek' && !getDeepseekKey()) {
-    var k = prompt('请输入 DeepSeek API Key（从 platform.deepseek.com 获取）：');
-    if (!k || !k.trim()) return;
-    setDeepseekKey(k.trim());
+    showPrompt('配置 DeepSeek API Key','从 platform.deepseek.com 获取',function(k){
+      if(!k||!k.trim())return;
+      setDeepseekKey(k.trim());
+      setAiProvider(next);
+      showToast('已切换到 ' + AI_PROVIDERS[next].label);
+    });
+    return;
   }
   setAiProvider(next);
   showToast('已切换到 ' + AI_PROVIDERS[next].label);

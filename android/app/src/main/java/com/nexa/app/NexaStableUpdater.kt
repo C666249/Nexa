@@ -11,7 +11,19 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
+import android.app.Dialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.view.Window
+import android.view.WindowManager
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.ProgressBar
+import android.content.res.ColorStateList
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -37,8 +49,9 @@ internal object NexaStableUpdater {
 
     fun check(activity: MainActivity) {
         if (activity.packageName != PACKAGE || !busy.compareAndSet(false, true)) return
-        val progress = AlertDialog.Builder(activity).setTitle("检查 Stable 更新")
-            .setMessage("正在读取 GitHub 发布渠道…").setCancelable(false).show()
+        val progress = NexaUpdateDialog(activity, "检查 Stable 更新", "正在读取 GitHub 发布渠道…", progressMode = 1)
+        progress.setCancelable(false)
+        progress.show()
         thread(name = "NexaStableCheck") {
             try {
                 val pm = activity.packageManager
@@ -50,14 +63,16 @@ internal object NexaStableUpdater {
                     if (release.code <= version(current)) {
                         toast(activity, "当前已是最新 Stable 版本")
                     } else {
-                        AlertDialog.Builder(activity).setTitle("发现 Nexa Stable ${release.name}")
-                            .setMessage("下载完成后会打开 Android 安装确认。覆盖更新会保留 Stable 数据。")
-                            .setNegativeButton("稍后", null)
-                            .setPositiveButton("下载并安装") { _, _ -> download(activity, release, pin) }.show()
+                        NexaUpdateDialog(activity, "发现 Nexa Stable ${release.name}",
+                            "下载完成后会打开 Android 安装确认。覆盖更新会保留 Stable 数据。",
+                            negative = "稍后", positive = "下载并安装", onPositive = { download(activity, release, pin) }).show()
                     }
                 }
             } catch (error: Exception) {
-                finish(activity, progress) { toast(activity, "检查失败：${error.message ?: "网络异常"}") }
+                finish(activity, progress) {
+                    NexaUpdateDialog(activity, "检查更新失败", error.message ?: "网络异常",
+                        negative = "取消", positive = "重试", onPositive = { check(activity) }).show()
+                }
             }
         }
     }
@@ -89,20 +104,21 @@ internal object NexaStableUpdater {
     private fun download(activity: MainActivity, release: Release, pin: String) {
         val pm = activity.packageManager
         if (!pm.canRequestPackageInstalls()) {
-            AlertDialog.Builder(activity).setTitle("允许 Nexa Stable 安装更新")
-                .setMessage("请在系统设置允许 Nexa Stable 安装应用，返回后再次检查更新。")
-                .setNegativeButton("取消", null).setPositiveButton("去设置") { _, _ ->
+            NexaUpdateDialog(activity, "允许 Nexa Stable 安装更新",
+                "请在系统设置允许 Nexa Stable 安装应用，返回后再次检查更新。",
+                negative = "取消", positive = "去设置", onPositive = {
                     try {
                         activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$PACKAGE")))
                     } catch (_: Exception) { toast(activity, "请在系统设置中授权") }
-                }.show()
+                }).show()
             return
         }
         if (!busy.compareAndSet(false, true)) return
         val cancelled = AtomicBoolean()
-        val progress = AlertDialog.Builder(activity).setTitle("下载 ${release.name}").setMessage("正在下载 0.0%")
-            .setNegativeButton("取消") { _, _ -> cancelled.set(true) }
-            .setOnCancelListener { cancelled.set(true) }.show()
+        val progress = NexaUpdateDialog(activity, "下载 ${release.name}", "正在下载 0.0%",
+            negative = "取消", onNegative = { cancelled.set(true) }, progressMode = 2)
+        progress.setOnCancelListener { cancelled.set(true) }
+        progress.show()
         thread(name = "NexaStableDownload") {
             val installer = pm.packageInstaller
             var apk: File? = null
@@ -134,7 +150,7 @@ internal object NexaStableUpdater {
                                 shown = tenths
                                 nextProgressAt = now + 80
                                 val label = "${tenths / 10}.${tenths % 10}%"
-                                activity.runOnUiThread { if (progress.isShowing) progress.setMessage("正在下载 $label") }
+                                activity.runOnUiThread { if (progress.isShowing) { progress.setMessage("正在下载 $label"); progress.setDownloadProgress(tenths) } }
                             }
                         }
                     }
@@ -171,7 +187,10 @@ internal object NexaStableUpdater {
                 }
                 finish(activity, progress) { toast(activity, "请在 Android 安装界面确认覆盖更新") }
             } catch (error: Exception) {
-                finish(activity, progress) { toast(activity, error.message ?: "安装未完成") }
+                finish(activity, progress) {
+                    if (!cancelled.get()) NexaUpdateDialog(activity, "下载或安装未完成", error.message ?: "请重试",
+                        negative = "取消", positive = "重试", onPositive = { download(activity, release, pin) }).show()
+                }
             } finally {
                 if (!committed) sessionId?.let { runCatching { installer.abandonSession(it) } }
                 apk?.delete()
@@ -213,7 +232,7 @@ internal object NexaStableUpdater {
                 when (val status = connection.responseCode) {
                     200 -> return connection.inputStream.use(read)
                     301, 302, 303, 307, 308 -> url = URL(url, connection.getHeaderField("Location") ?: throw IOException("更新重定向无效"))
-                    404 -> throw IOException("Lab 更新渠道暂无可用发布")
+                    404 -> throw IOException("Stable 更新渠道暂无可用发布")
                     else -> throw IOException("GitHub HTTP $status")
                 }
             } finally { connection.disconnect() }
@@ -221,7 +240,7 @@ internal object NexaStableUpdater {
         throw IOException("更新重定向次数过多")
     }
 
-    private fun finish(activity: MainActivity, dialog: AlertDialog, callback: () -> Unit) {
+    private fun finish(activity: MainActivity, dialog: NexaUpdateDialog, callback: () -> Unit) {
         activity.runOnUiThread {
             busy.set(false)
             if (!activity.isFinishing && !activity.isDestroyed) { dialog.dismiss(); callback() }
@@ -229,6 +248,87 @@ internal object NexaStableUpdater {
     }
 
     private fun toast(context: Context, message: String) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+}
+
+/** Project-owned, theme-matched updater surface. Android still owns installer/permission UI. */
+private class NexaUpdateDialog(
+    private val activity: MainActivity,
+    title: String,
+    message: String,
+    negative: String? = null,
+    positive: String? = null,
+    onNegative: (() -> Unit)? = null,
+    onPositive: (() -> Unit)? = null,
+    progressMode: Int = 0
+) : Dialog(activity) {
+    private val density = activity.resources.displayMetrics.density
+    private fun dp(value: Int) = (value * density + .5f).toInt()
+    private fun tone(hex: String) = Color.parseColor(hex)
+    private fun shape(color: String, radius: Int) = GradientDrawable().apply {
+        setColor(tone(color)); cornerRadius = dp(radius).toFloat()
+    }
+    private val body = TextView(activity)
+    private val bar = if (progressMode != 0) ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal) else null
+    private val panel = LinearLayout(activity)
+    init {
+        requestWindowFeature(Window.FEATURE_NO_TITLE)
+        setCanceledOnTouchOutside(false)
+        panel.orientation = LinearLayout.VERTICAL
+        panel.setPadding(dp(22), dp(22), dp(22), dp(18))
+        panel.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(tone("#FFFEFA"), tone("#F6EFE5"))).apply { cornerRadius = dp(24).toFloat() }
+        panel.elevation = dp(12).toFloat()
+        val heading = TextView(activity).apply {
+            text = title; textSize = 19f; setTextColor(tone("#302A23"))
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        panel.addView(heading)
+        body.apply {
+            text = message; textSize = 14f; setTextColor(tone("#756451")); setLineSpacing(dp(3).toFloat(), 1f)
+        }
+        panel.addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        bar?.let {
+            it.isIndeterminate = progressMode == 1
+            it.max = 1000
+            it.progressTintList = ColorStateList.valueOf(tone("#9B805E"))
+            it.indeterminateTintList = ColorStateList.valueOf(tone("#9B805E"))
+            it.progressBackgroundTintList = ColorStateList.valueOf(tone("#E8DECF"))
+            panel.addView(it, LinearLayout.LayoutParams(-1, dp(6)).apply { topMargin = dp(18) })
+        }
+        if (negative != null || positive != null) {
+            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            fun addAction(label: String, primary: Boolean, action: (() -> Unit)?) {
+                val view = TextView(activity).apply {
+                    text = label; textSize = 14f; gravity = Gravity.CENTER
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(tone(if (primary) "#FFFFFF" else "#756451"))
+                    background = shape(if (primary) "#897052" else "#EDE4D7", 12)
+                    isClickable = true; isFocusable = true
+                    setOnClickListener { dismiss(); action?.invoke() }
+                }
+                row.addView(view, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                    if (row.childCount > 0) marginStart = dp(10)
+                })
+            }
+            negative?.let { addAction(it, false, onNegative) }
+            positive?.let { addAction(it, true, onPositive) }
+            panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) })
+        }
+        setContentView(panel)
+        window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(.30f)
+        }
+    }
+    override fun show() {
+        super.show()
+        window?.setLayout(minOf(dp(356), activity.resources.displayMetrics.widthPixels - dp(40)), ViewGroup.LayoutParams.WRAP_CONTENT)
+        panel.alpha = 0f; panel.translationY = dp(12).toFloat()
+        panel.animate().alpha(1f).translationY(0f).setDuration(220).start()
+    }
+    fun setMessage(value: String) { body.text = value }
+    fun setDownloadProgress(value: Int) { bar?.setProgress(value.coerceIn(0, 1000), true) }
 }
 
 class NexaStableInstallReceiver : BroadcastReceiver() {
@@ -245,7 +345,7 @@ class NexaStableInstallReceiver : BroadcastReceiver() {
             if (id >= 0) runCatching { context.packageManager.packageInstaller.abandonSession(id) }
         }
         if (status != PackageInstaller.STATUS_SUCCESS) {
-            Toast.makeText(context, "Lab 安装未完成，原版仍可打开", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Stable 安装未完成，原版仍可打开", Toast.LENGTH_LONG).show()
         }
     }
 }
