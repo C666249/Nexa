@@ -497,23 +497,27 @@
   const cx=to.left+to.width/2,cy=to.top+to.height*.80;
   const distance=Math.hypot(cx-from.left-from.width/2,cy-from.top-from.height/2);
   const duration=Math.round(clamp(740+distance*.24,740,920));
-  const at=(sx,sy,offset,opacity,easing)=>{
-   const x=cx-from.left-from.width*sx/2,y=cy-from.top-from.height*sy/2;
+  const contact=.34,growStart=.34,growEnd=.94;
+  // No spread, ripple, or wave: once the card touches the receiver its
+  // original outline softly contracts and sinks while its opacity decays.
+  const sink=Math.min(18,Math.max(8,from.height*.22));
+  const at=(sx,sy,depth,offset,opacity,easing)=>{
+   const x=cx-from.left-from.width*sx/2,y=cy-from.top-from.height*sy/2+depth;
    return {offset,transform:'translate3d('+x+'px,'+y+'px,0) scale('+sx+','+sy+')',opacity,easing};
   };
-  const spread=Math.max(.78,to.width/Math.max(1,from.width));
-  return {duration,contact:.38,growStart:.22,growEnd:.88,frames:[
+  return {duration,contact,growStart,growEnd,frames:[
    {offset:0,transform:'translate3d(0,0,0) scale(1,1)',opacity:1,easing:'cubic-bezier(.24,.60,.32,1)'},
-   at(.94,.86,.38,1,'cubic-bezier(.18,.76,.24,1)'),
-   at(spread*.94,.33,.65,.70,'cubic-bezier(.18,.76,.24,1)'),
-   at(spread*1.06,.13,.88,0,'linear'),
-   at(spread*1.06,.13,1,0,'linear')
+   at(1,1,0,contact,1,'cubic-bezier(.32,.12,.36,1)'),
+   at(.98,.96,sink*.25,.53,.84,'cubic-bezier(.25,.45,.35,1)'),
+   at(.94,.86,sink*.75,.76,.34,'cubic-bezier(.18,.72,.24,1)'),
+   at(.90,.75,sink,.96,0,'linear'),
+   at(.90,.75,sink,1,0,'linear')
   ]};
  }
  function todoLiquidCascade(count,index,duration){
   const step=count>1?Math.min(44,180/(count-1)):0;
-  const start=(duration*.39+index*step)/duration;
-  const end=Math.min(.96,start+245/duration);
+  const start=(duration*.43+index*step)/duration;
+  const end=Math.min(.98,start+240/duration);
   return [{offset:0,opacity:0,transform:'translate3d(0,13px,0)'},
    {offset:start,opacity:0,transform:'translate3d(0,13px,0)',easing:'cubic-bezier(.18,.86,.25,1)'},
    {offset:end,opacity:1,transform:'translate3d(0,0,0)'},{offset:1,opacity:1,transform:'translate3d(0,0,0)'}];
@@ -522,14 +526,13 @@
   return !!rect&&rect.top+rect.height>=top-margin&&rect.top<=bottom+margin;
  }
  function landTodoDrag(proxy,destination,container,before,options,done){
-  const animations=[],hidden=[],cleanupNodes=[],ephemeral=[];
+  const animations=[],hidden=[],cleanupNodes=[];
   let finished=false,timer=0;
   const finish=()=>{
    if(finished)return;finished=true;clearTimeout(timer);
    animations.forEach(a=>{try{a.cancel();}catch(e){}});
    hidden.forEach(el=>el.classList.remove('nexa-drop-hidden'));
    cleanupNodes.forEach(el=>el.classList.remove('nexa-drop-growing'));
-   ephemeral.forEach(el=>el.remove());
    proxy?.remove();done?.();
   };
   if(!proxy||!destination||!destination.isConnected||reduced()||typeof proxy.animate!=='function'){finish();return null;}
@@ -580,7 +583,7 @@
    ]);
   }else if(liquid){
    // A whole checklist is a different object after merge. It sinks into the
-   // receiving container, spreads after contact, then real rows grow in order.
+   // receiving container, gently erodes after contact, then real rows grow in order.
    proxy.classList.add('nexa-liquid-merge-flight');
    proxy.style.width=from.width+'px';proxy.style.height=from.height+'px';
    const dx=(oldTarget?.left??to.left)-to.left,dy=(oldTarget?.top??to.top)-to.top;
@@ -590,12 +593,6 @@
    const first={transform:'translate3d('+dx+'px,'+dy+'px,0)'},last={transform:'translate3d(0,0,0)'};
    if(clipGrowth){first.clipPath='inset(0 0 '+cut+'px 0 round 16px)';last.clipPath='inset(0 0 0 0 round 16px)';}
    play(destination,[{...first,offset:0},{...first,offset:liquidFlight.growStart,easing:'cubic-bezier(.18,.82,.22,1)'},{...last,offset:liquidFlight.growEnd},{...last,offset:1}],duration,'linear');
-   // One bounded material wash, not a filter, shader or per-child clone.
-   const wash=document.createElement('span');
-   wash.className='nexa-liquid-merge-wash';wash.setAttribute('aria-hidden','true');
-   Object.assign(wash.style,{left:(headerRect.left-to.left)+'px',top:(headerRect.top-to.top+headerRect.height*.40)+'px',width:headerRect.width+'px',height:Math.min(96,headerRect.height*1.6)+'px'});
-   destination.append(wash);ephemeral.push(wash);
-   play(wash,[{offset:0,transform:'scale(.18,.40)',opacity:0},{offset:liquidFlight.contact,transform:'scale(.18,.40)',opacity:0,easing:'cubic-bezier(.18,.82,.22,1)'},{offset:.60,transform:'scale(.84,.82)',opacity:.52},{offset:.90,transform:'scale(1.15,1.12)',opacity:0},{offset:1,transform:'scale(1.15,1.12)',opacity:0}],duration,'linear');
    play(proxy,liquidFlight.frames,duration,'linear');
    const visible=imported.filter(({rect})=>todoMergeNearViewport(rect,viewTop,viewBottom));
    visible.forEach(({el},index)=>play(el,todoLiquidCascade(visible.length,index,duration),duration,'linear'));

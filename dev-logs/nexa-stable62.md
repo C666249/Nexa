@@ -1,0 +1,3 @@
+# Stable 62 / 1.0.56
+
+User refinement: remove spread/diffusion entirely. Whole-list carrier stays opaque and unchanged in size until contact (34%); then gentle monotonic contraction (100%→90% width, 100%→75% height), a small 8–18px downward sink, and staged opacity decay to zero near the end. Target grows from contact, and new rows float up 13px with bounded stagger. No material wash node, ripple, radial gradient, blur or per-frame layout. Keep previous duration 740–920ms, visible-row budget, tall-target performance guard, single-item shared shell morph, ordinary drag and all data semantics. Tests verify no spreading, no wash, ordered reveal and asset parity. True erosion is represented by soft contraction and fade, not a shader. Device acceptance pending.

@@ -865,4 +865,3 @@ body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:va
 .nexa-merge-receiving-shell{position:absolute;inset:0;pointer-events:none;opacity:0;will-change:opacity}
 .nexa-merge-source-face{will-change:opacity,transform}
 .nexa-drop-flight.nexa-liquid-merge-flight{transform-origin:top left;will-change:transform,opacity;contain:layout paint style;box-shadow:0 8px 22px #392f231a!important}
-.nexa-liquid-merge-wash{position:absolute;display:block;pointer-events:none;z-index:3;transform-origin:center;border-radius:50%;opacity:0;background:radial-gradient(ellipse at center,#bfa17a55 0%,#bfa17a28 42%,#bfa17a00 74%);will-change:transform,opacity}

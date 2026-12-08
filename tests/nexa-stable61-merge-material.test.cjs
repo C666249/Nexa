@@ -12,13 +12,20 @@ test('single-item receiving material reaches opacity one before source starts fa
  const flight=m.todoMergeLandingFrames({left:0,top:0,width:300,height:60},{left:20,top:100,width:260,height:42});
  a.ok(flight.frames.every(x=>x.opacity===1));
 });
-test('whole-list liquid source stays opaque to contact then sinks and spreads, without per-frame layout',()=>{
+test('whole-list source stays opaque to contact then softly sinks and fades, without spreading or per-frame layout',()=>{
  const p=m.todoLiquidMergeFrames({left:0,top:0,width:300,height:60},{left:20,top:100,width:280,height:64});
  a.equal(p.frames[1].offset,p.contact);a.equal(p.frames[1].opacity,1);
  a.ok(p.frames[2].opacity<1&&p.frames[2].opacity>0);
- a.equal(p.frames[3].opacity,0);a.equal(p.frames[4].opacity,0);
+ a.equal(p.frames.at(-2).opacity,0);a.equal(p.frames.at(-1).opacity,0);
+ let previous=[1,1,1];
+ for(const frame of p.frames){
+  const match=frame.transform.match(/scale\(([^,]+),([^\)]+)\)/);
+  const current=[Number(match[1]),Number(match[2]),frame.opacity];
+  a.ok(current.every((value,i)=>value<=previous[i]&&value>=0));
+  previous=current;
+ }
  a.ok(p.frames.every(f=>!('width' in f)&&!('height' in f)&&!('filter' in f)));
- a.ok(p.growStart<p.contact&&p.growEnd>p.contact);
+ a.equal(p.growStart,p.contact);a.ok(p.growEnd>p.contact);
  a.ok(p.duration>=740&&p.duration<=920);
 });
 test('new real rows float upward in order, with bounded total stagger for long lists',()=>{
@@ -35,7 +42,8 @@ test('liquid path does not clone child rows; single-item path keeps exact shared
  a.doesNotMatch(liquid,/cloneNode/);
  a.match(liquid,/todoLiquidCascade/);a.match(liquid,/play\(proxy,liquidFlight\.frames/);
  a.match(src,/sourceChecklist=s\.row\.classList\.contains\('has-checklist'\)/);
- a.match(src,/ephemeral\.forEach\(el=>el\.remove\(\)\)/);
+ a.doesNotMatch(liquid,/nexa-liquid-merge-wash|radial-gradient|createElement/);
+ a.doesNotMatch(fs.readFileSync('ui/nexa.css','utf8'),/nexa-liquid-merge-wash/);
  a.match(src,/play\(receivingShell,material\.shell/);
  a.match(src,/play\(proxy,mergeFlight\.frames,duration,'linear'\)/);
  for(const p of ['nexa-motion.js','nexa.css'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));

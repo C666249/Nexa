@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.56 (versionCode 62)
+
+- Whole-checklist merge only: remove horizontal spread and material wash entirely. Preserve intact source until contact, then monotonically contract and sink slightly while gradually fading away; target grows from contact, with new real rows floating upward in bounded sequence. Keep single-item shared-element flight and Stable 60 performance architecture unchanged.
+
 ## Stable 1.0.55 (versionCode 61)
 
 - Separate merge motion by source type. Single Todo retains exact child-bound shared flight, gradually transforming the original shell into the actual receiving material before handoff. Whole checklist uses contact-driven squash/spread dissolution, bounded soft material wash, target growth and staggered upward reveal of new real rows (not shared-element child clones). Keep Stable 60 fixed-geometry flight, bounded visible reflow, retained DOM and data transaction intact.
