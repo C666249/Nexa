@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.55 (versionCode 61)
+
+- Separate merge motion by source type. Single Todo retains exact child-bound shared flight, gradually transforming the original shell into the actual receiving material before handoff. Whole checklist uses contact-driven squash/spread dissolution, bounded soft material wash, target growth and staggered upward reveal of new real rows (not shared-element child clones). Keep Stable 60 fixed-geometry flight, bounded visible reflow, retained DOM and data transaction intact.
+
 ## Stable 1.0.54 (versionCode 60)
 
 - Merge performance: fixed-size visual carrier with transform-only flight, retained unrelated Todo nodes, batched geometry reads, visible-neighbour reflow, no redundant Todo storage write, linear-time manual-order rank preparation. Preserve full-opacity exact bounds and 64ms stationary handoff; very tall targets omit expensive full-height clip animation. Native synchronization and data transaction unchanged.

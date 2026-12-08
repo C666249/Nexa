@@ -485,30 +485,66 @@
    {...end,offset:1}
   ]};
  }
+ // Separate motion grammars: a single item retains identity, a whole checklist
+ // loses its outer identity only after contacting the receiving card.
+ function todoMergeMaterialFrames(arrival){
+  const shell=[{opacity:0,offset:0},{opacity:0,offset:arrival*.10},{opacity:1,offset:arrival*.40},{opacity:1,offset:1}];
+  const source=[{opacity:1,offset:0},{opacity:1,offset:arrival*.40},{opacity:0,offset:arrival*.91},{opacity:0,offset:1}];
+  const content=[{opacity:0,offset:0},{opacity:0,offset:arrival*.40},{opacity:1,offset:arrival*.91},{opacity:1,offset:1}];
+  return {shell,source,content};
+ }
+ function todoLiquidMergeFrames(from,to){
+  const cx=to.left+to.width/2,cy=to.top+to.height*.80;
+  const distance=Math.hypot(cx-from.left-from.width/2,cy-from.top-from.height/2);
+  const duration=Math.round(clamp(740+distance*.24,740,920));
+  const at=(sx,sy,offset,opacity,easing)=>{
+   const x=cx-from.left-from.width*sx/2,y=cy-from.top-from.height*sy/2;
+   return {offset,transform:'translate3d('+x+'px,'+y+'px,0) scale('+sx+','+sy+')',opacity,easing};
+  };
+  const spread=Math.max(.78,to.width/Math.max(1,from.width));
+  return {duration,contact:.38,growStart:.22,growEnd:.88,frames:[
+   {offset:0,transform:'translate3d(0,0,0) scale(1,1)',opacity:1,easing:'cubic-bezier(.24,.60,.32,1)'},
+   at(.94,.86,.38,1,'cubic-bezier(.18,.76,.24,1)'),
+   at(spread*.94,.33,.65,.70,'cubic-bezier(.18,.76,.24,1)'),
+   at(spread*1.06,.13,.88,0,'linear'),
+   at(spread*1.06,.13,1,0,'linear')
+  ]};
+ }
+ function todoLiquidCascade(count,index,duration){
+  const step=count>1?Math.min(44,180/(count-1)):0;
+  const start=(duration*.39+index*step)/duration;
+  const end=Math.min(.96,start+245/duration);
+  return [{offset:0,opacity:0,transform:'translate3d(0,13px,0)'},
+   {offset:start,opacity:0,transform:'translate3d(0,13px,0)',easing:'cubic-bezier(.18,.86,.25,1)'},
+   {offset:end,opacity:1,transform:'translate3d(0,0,0)'},{offset:1,opacity:1,transform:'translate3d(0,0,0)'}];
+ }
  function todoMergeNearViewport(rect,top,bottom,margin=120){
   return !!rect&&rect.top+rect.height>=top-margin&&rect.top<=bottom+margin;
  }
  function landTodoDrag(proxy,destination,container,before,options,done){
-  const animations=[],hidden=[],cleanupNodes=[];
+  const animations=[],hidden=[],cleanupNodes=[],ephemeral=[];
   let finished=false,timer=0;
   const finish=()=>{
    if(finished)return;finished=true;clearTimeout(timer);
    animations.forEach(a=>{try{a.cancel();}catch(e){}});
    hidden.forEach(el=>el.classList.remove('nexa-drop-hidden'));
    cleanupNodes.forEach(el=>el.classList.remove('nexa-drop-growing'));
+   ephemeral.forEach(el=>el.remove());
    proxy?.remove();done?.();
   };
   if(!proxy||!destination||!destination.isConnected||reduced()||typeof proxy.animate!=='function'){finish();return null;}
   const from=proxy.getBoundingClientRect(),to=destination.getBoundingClientRect();
   if(!from.width||!to.width||!to.height){finish();return null;}
-  const merge=options.merge===true;
+  const merge=options.merge===true,liquid=merge&&options.sourceChecklist===true;
   const oldTarget=options.oldTarget;
   const importedIds=new Set(merge?options.childIds:[]);
-  const targetChildren=merge?[...destination.querySelectorAll('.todo-subitem[data-sub-id]')].filter(el=>importedIds.has(Number(el.dataset.subId))):[];
+  const targetChildren=merge?[...destination.querySelectorAll('.todo-subitem[data-sub-id]')].filter(el=>(liquid&&!options.targetChecklist)||importedIds.has(Number(el.dataset.subId))):[];
   const imported=targetChildren.map(el=>({el,rect:el.getBoundingClientRect()})).filter(item=>item.rect.width>0&&item.rect.height>0);
-  const aim=todoMergeBounds(imported.map(item=>item.rect),destination.querySelector('.todo-item__main')?.getBoundingClientRect()||to);
-  const mergeFlight=merge?todoMergeLandingFrames(from,aim):null;
-  const plan=todoLandingPlan(from,merge?aim:to,merge),duration=mergeFlight?.duration??plan.duration;
+  const headerRect=destination.querySelector('.todo-item__main')?.getBoundingClientRect()||to;
+  const aim=todoMergeBounds(imported.map(item=>item.rect),headerRect);
+  const mergeFlight=merge&&!liquid?todoMergeLandingFrames(from,aim):null;
+  const liquidFlight=liquid?todoLiquidMergeFrames(from,headerRect):null;
+  const plan=todoLandingPlan(from,merge?aim:to,merge),duration=liquidFlight?.duration??mergeFlight?.duration??plan.duration;
   const curve='cubic-bezier(.18,.72,.22,1)';
   const play=(el,frames,ms=duration,easing=curve)=>{
    if(typeof el.animate!=='function')return;
@@ -542,6 +578,27 @@
     {transform:'scale('+scale+')',clipPath:'inset(0 0 '+cut+'px 0 round 16px)',opacity:.98},
     {transform:'translate3d('+plan.dx+'px,'+plan.dy+'px,0) scale(1)',clipPath:'inset(0 0 0 0 round 16px)',opacity:1}
    ]);
+  }else if(liquid){
+   // A whole checklist is a different object after merge. It sinks into the
+   // receiving container, spreads after contact, then real rows grow in order.
+   proxy.classList.add('nexa-liquid-merge-flight');
+   proxy.style.width=from.width+'px';proxy.style.height=from.height+'px';
+   const dx=(oldTarget?.left??to.left)-to.left,dy=(oldTarget?.top??to.top)-to.top;
+   const cut=Math.max(0,to.height-(oldTarget?.height??headerRect.height));
+   const clipGrowth=to.height<=Math.max(1,viewBottom-viewTop)*1.6;
+   destination.classList.add('nexa-drop-growing');cleanupNodes.push(destination);
+   const first={transform:'translate3d('+dx+'px,'+dy+'px,0)'},last={transform:'translate3d(0,0,0)'};
+   if(clipGrowth){first.clipPath='inset(0 0 '+cut+'px 0 round 16px)';last.clipPath='inset(0 0 0 0 round 16px)';}
+   play(destination,[{...first,offset:0},{...first,offset:liquidFlight.growStart,easing:'cubic-bezier(.18,.82,.22,1)'},{...last,offset:liquidFlight.growEnd},{...last,offset:1}],duration,'linear');
+   // One bounded material wash, not a filter, shader or per-child clone.
+   const wash=document.createElement('span');
+   wash.className='nexa-liquid-merge-wash';wash.setAttribute('aria-hidden','true');
+   Object.assign(wash.style,{left:(headerRect.left-to.left)+'px',top:(headerRect.top-to.top+headerRect.height*.40)+'px',width:headerRect.width+'px',height:Math.min(96,headerRect.height*1.6)+'px'});
+   destination.append(wash);ephemeral.push(wash);
+   play(wash,[{offset:0,transform:'scale(.18,.40)',opacity:0},{offset:liquidFlight.contact,transform:'scale(.18,.40)',opacity:0,easing:'cubic-bezier(.18,.82,.22,1)'},{offset:.60,transform:'scale(.84,.82)',opacity:.52},{offset:.90,transform:'scale(1.15,1.12)',opacity:0},{offset:1,transform:'scale(1.15,1.12)',opacity:0}],duration,'linear');
+   play(proxy,liquidFlight.frames,duration,'linear');
+   const visible=imported.filter(({rect})=>todoMergeNearViewport(rect,viewTop,viewBottom));
+   visible.forEach(({el},index)=>play(el,todoLiquidCascade(visible.length,index,duration),duration,'linear'));
   }else{
    // The target grows while a single opaque carrier approaches its final imported rows.
    // Only the inner content changes near arrival; the carrier itself never fades out.
@@ -555,9 +612,23 @@
    sourceFace.style.backgroundColor=sourceBackground;
    Object.assign(sourceFace.style,{width:from.width+'px',height:from.height+'px',right:'auto',bottom:'auto',transformOrigin:'top left',transform:'scale('+mergeFlight.sourceScaleX+','+mergeFlight.sourceScaleY+')'});
    sourceFace.append(...proxy.childNodes);
+   // Fixed-size receiving shell appears progressively under the source shell,
+   // so corners, outline and material change with the flight rather than at handoff.
+   const receivingShell=document.createElement('div');
+   receivingShell.className='nexa-merge-receiving-shell';
+   receivingShell.style.backgroundColor=targetBackground;
+   if(imported.length){
+    const parent=imported[0].el.parentElement,style=getComputedStyle(parent),bounds=parent.getBoundingClientRect();
+    if(style.backgroundColor!=='rgba(0, 0, 0, 0)'&&style.backgroundColor!=='transparent')receivingShell.style.backgroundColor=style.backgroundColor;
+    if(style.backgroundImage!=='none'){
+     receivingShell.style.backgroundImage=style.backgroundImage;
+     receivingShell.style.backgroundSize=bounds.width+'px '+bounds.height+'px';
+     receivingShell.style.backgroundPosition=(bounds.left-aim.left)+'px '+(bounds.top-aim.top)+'px';
+     receivingShell.style.backgroundRepeat='no-repeat';
+    }
+   }
    const finalFace=document.createElement('div');
    finalFace.className='nexa-merge-final-face';
-   finalFace.style.backgroundColor=targetBackground;
    finalFace.style.width=aim.width+'px';finalFace.style.height=aim.height+'px';
    for(const {el,rect} of imported){
     const copy=el.cloneNode(true);
@@ -569,6 +640,7 @@
     el.classList.add('nexa-drop-hidden');hidden.push(el);
    }
    // If no real imported row is measurable, preserve the source face to the header endpoint.
+   if(imported.length)proxy.append(receivingShell);
    proxy.append(sourceFace);
    if(imported.length)proxy.append(finalFace);
    const dx=(oldTarget?.left??to.left)-to.left,dy=(oldTarget?.top??to.top)-to.top;
@@ -584,11 +656,12 @@
    play(destination,[targetStart,{...targetEnd,offset:arrival},{...targetEnd,offset:1}],duration,'linear');
    play(proxy,mergeFlight.frames,duration,'linear');
    if(imported.length){
-    // The source's appearance morphs into the exact child rows very near the endpoint.
-    // Both layers occupy the same carrier, and real child rows stay hidden until finish().
-    const morphStart=arrival*.86;
-    play(finalFace,[{opacity:0,offset:0},{opacity:0,offset:morphStart},{opacity:1,offset:arrival},{opacity:1,offset:1}],duration,'linear');
-    // Keep the opaque source under the incoming face; no second fade or transparent gap.
+    // Material first, content follows. The receiving shell is fully opaque
+    // before source content fades; no mid-flight transparent gap or late shell swap.
+    const material=todoMergeMaterialFrames(arrival);
+    play(receivingShell,material.shell,duration,'linear');
+    play(sourceFace,material.source,duration,'linear');
+    play(finalFace,material.content,duration,'linear');
    }
 
   }
@@ -617,6 +690,8 @@
    cancelHold();if(!state)return;
    const s=state,mergeTarget=s.armed&&s.target?.isConnected?s.target:null;
    const ready=s.ready&&s.row.isConnected,proxy=clone;
+   const sourceChecklist=s.row.classList.contains('has-checklist');
+   const targetChecklist=!!mergeTarget?.classList.contains('has-checklist');
    cancelAnimationFrame(frame);frame=0;
    const before=s.dragging?captureFlow(container):null;
    const oldTarget=mergeTarget?before?.get('todo:'+mergeTarget.dataset.id):null;
@@ -634,7 +709,7 @@
    }
    const dest=container.querySelector('.todo-item[data-id="'+landing.id+'"]');
    const done=()=>{landingCleanup=null;container.classList.remove('nexa-drop-landing');document.dispatchEvent(new CustomEvent('nexa:todo-drag-end'));root.dispatchEvent(new Event('scroll'));};
-   landingCleanup=landTodoDrag(proxy,dest,container,before,{merge:!!mergeTarget&&landing.applied,oldTarget,childIds:landing.childIds},done);
+   landingCleanup=landTodoDrag(proxy,dest,container,before,{merge:!!mergeTarget&&landing.applied,oldTarget,childIds:landing.childIds,sourceChecklist,targetChecklist},done);
    // Business state has already committed (or failed safely); animation owns no data.
   };
   cancelTodoDrag=()=>{if(state){finish(true,true);return true;}return cancelLanding();};
@@ -1047,5 +1122,5 @@
 
  function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installStickySearch();installLowerThirdReveal();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
  if(hasDOM()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else setTimeout(install,0);}
- return {ease,reduced,captureFlow,todoLandingDuration,todoLandingPlan,todoMergeBounds,todoMergeLandingFrames,todoMergeNearViewport,animateTodoCompletion,completionFlightDuration,findTodoMergeTarget,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,mergeTodoPairData,restoreTodoPairData,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
+ return {ease,reduced,captureFlow,todoLandingDuration,todoLandingPlan,todoMergeBounds,todoMergeLandingFrames,todoMergeNearViewport,todoMergeMaterialFrames,todoLiquidMergeFrames,todoLiquidCascade,animateTodoCompletion,completionFlightDuration,findTodoMergeTarget,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,mergeTodoPairData,restoreTodoPairData,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
 });
