@@ -188,7 +188,7 @@
    const activeCount=groups.reduce((n,g)=>n+(g.kind==='active'?g.cards.length:0),0),longList=activeCount>=minItems;groups.forEach(g=>{g.stackable=longList&&g.kind==='active'&&g.cards.length>=minGroupItems;});enabled=groups.some(g=>g.stackable);
    container.classList.toggle('nexa-list-stack-enabled',enabled);
   };
-  const suspended=()=>container.classList.contains('nexa-list-reflowing')||!!container.querySelector('.checklist-expanded,.checklist-animating,.swipe-open,.nexa-reorder-source,.nexa-departing,.todo-item__text.editing,.nexa-swipe-active');
+  const suspended=()=>container.classList.contains('nexa-list-reflowing')||container.classList.contains('nexa-drop-landing')||!!container.querySelector('.checklist-expanded,.checklist-animating,.swipe-open,.nexa-reorder-source,.nexa-departing,.todo-item__text.editing,.nexa-swipe-active');
   const anchorTop=()=>{const header=document.querySelector('.sticky-header');const rect=header?.getBoundingClientRect?.();return Math.max(fallbackTop,Math.round((rect?.bottom||header?.offsetHeight||0)+8));};
   const naturalTop=(el,containerRect)=>{if(!el)return Infinity;return (containerRect?.top||container.getBoundingClientRect().top)+(Number(el.offsetTop)||0)-(Number(container.scrollTop)||0);};
   const setActiveGroup=g=>{if(activeGroup===g)return;if(activeGroup)releaseGroup(activeGroup);activeGroup=g||null;if(activeGroup)activeGroup.cards.forEach(c=>c.classList.add('nexa-list-stack-card'));};
@@ -456,12 +456,86 @@
    return height>0&&y>=r.top+gap&&y<=r.bottom-gap&&x>=r.left&&x<=r.right;
   })||null;
  }
+ // FMV: keep the released visual carrier until the real destination takes ownership.
+ function todoLandingDuration(distance,merge=false){
+  return Math.round(clamp((merge?420:280)+Math.abs(distance)*.27,merge?420:280,merge?620:500));
+ }
+ function todoLandingPlan(from,to,merge=false){
+  const dx=to.left-from.left,dy=to.top-from.top;
+  return {dx,dy,duration:todoLandingDuration(Math.hypot(dx,dy),merge),startScale:from.width/Math.max(1,to.width)};
+ }
+ function landTodoDrag(proxy,destination,container,before,options,done){
+  const animations=[],hidden=[],cleanupNodes=[];
+  let finished=false,timer=0;
+  const finish=()=>{
+   if(finished)return;finished=true;clearTimeout(timer);
+   animations.forEach(a=>{try{a.cancel();}catch(e){}});
+   hidden.forEach(el=>el.classList.remove('nexa-drop-hidden'));
+   cleanupNodes.forEach(el=>el.classList.remove('nexa-drop-growing'));
+   proxy?.remove();done?.();
+  };
+  if(!proxy||!destination||!destination.isConnected||reduced()||typeof proxy.animate!=='function'){finish();return null;}
+  const from=proxy.getBoundingClientRect(),to=destination.getBoundingClientRect();
+  if(!from.width||!to.width||!to.height){finish();return null;}
+  const merge=options.merge===true;
+  const oldTarget=options.oldTarget;
+  const targetChildren=merge?[...destination.querySelectorAll('.todo-subitem[data-sub-id]')].filter(el=>options.childIds.includes(Number(el.dataset.subId))):[];
+  const child=targetChildren.find(el=>el.getBoundingClientRect().height>0);
+  const aim=child?child.getBoundingClientRect():destination.querySelector('.todo-item__main')?.getBoundingClientRect()||to;
+  const plan=todoLandingPlan(from,merge?aim:to,merge),duration=plan.duration;
+  const curve='cubic-bezier(.18,.72,.22,1)';
+  const play=(el,frames,ms=duration,easing=curve)=>{
+   if(typeof el.animate!=='function')return;
+   const a=el.animate(frames,{duration:ms,easing,fill:'both'});animations.push(a);return a;
+  };
+  // Neighbour positions are measured before the data transaction and after actual layout.
+  for(const el of flowRows(container)){
+   if(el===destination)continue;
+   const old=before?.get(motionKey(el));if(!old)continue;
+   const r=el.getBoundingClientRect(),dx=old.left-r.left,dy=old.top-r.top;
+   if(Math.abs(dx)<.5&&Math.abs(dy)<.5)continue;
+   play(el,[{transform:'translate3d('+dx+'px,'+dy+'px,0)'},{transform:'translate3d(0,0,0)'}],duration,'cubic-bezier(.18,.80,.24,1)');
+  }
+  proxy.classList.remove('nexa-reorder-clone');
+  proxy.classList.add('nexa-drop-flight');
+  proxy.style.left=from.left+'px';proxy.style.top=from.top+'px';proxy.style.transform='none';
+  if(!merge){
+   // An expanded card was picked up as a compact preview. Grow its actual final
+   // content under a clip, without vertically scaling the text.
+   const copy=destination.cloneNode(true);
+   proxy.replaceChildren(...copy.childNodes);
+   const scale=plan.startScale,cut=Math.max(0,to.height-from.height/Math.max(.01,scale));
+   proxy.style.width=to.width+'px';proxy.style.height=to.height+'px';
+   destination.classList.add('nexa-drop-hidden');hidden.push(destination);
+   play(proxy,[
+    {transform:'scale('+scale+')',clipPath:'inset(0 0 '+cut+'px 0 round 16px)',opacity:.98},
+    {transform:'translate3d('+plan.dx+'px,'+plan.dy+'px,0) scale(1)',clipPath:'inset(0 0 0 0 round 16px)',opacity:1}
+   ]);
+  }else{
+   // A target retains its real final layout and expands from its previous bounds;
+   // imported rows reveal as the released carrier reaches the actual insertion area.
+   proxy.style.width=from.width+'px';proxy.style.height=from.height+'px';
+   const dx=(oldTarget?.left??to.left)-to.left,dy=(oldTarget?.top??to.top)-to.top;
+   const cut=Math.max(0,to.height-(oldTarget?.height??aim.height));
+   destination.classList.add('nexa-drop-growing');cleanupNodes.push(destination);
+   play(destination,[{transform:'translate3d('+dx+'px,'+dy+'px,0)',clipPath:'inset(0 0 '+cut+'px 0 round 16px)'},{transform:'translate3d(0,0,0)',clipPath:'inset(0 0 0 0 round 16px)'}]);
+   for(const el of targetChildren)play(el,[{opacity:0,offset:0},{opacity:0,offset:.48},{opacity:1,offset:1}],duration,'linear');
+   const endScale=clamp(aim.width/Math.max(1,from.width),.72,.96);
+   const tx=aim.left-from.left+(aim.width-from.width*endScale)/2;
+   const ty=aim.top-from.top+(aim.height-from.height*endScale)/2;
+   play(proxy,[{transform:'translate3d(0,0,0) scale(1)',opacity:.98,offset:0},{transform:'translate3d('+tx*.86+'px,'+ty*.86+'px,0) scale('+(1+(endScale-1)*.86)+')',opacity:.94,offset:.72},{transform:'translate3d('+tx+'px,'+ty+'px,0) scale('+endScale+')',opacity:0,offset:1}]);
+  }
+  timer=setTimeout(finish,duration+45);
+  Promise.all(animations.map(a=>a.finished.catch(()=>{}))).then(finish);
+  return finish;
+ }
  function enableTodoReorder(container){
   if(reorderBinding)reorderBinding();
   if(!container)return function(){};
   const header=document.querySelector('.sticky-header'),nav=document.getElementById('nexaNav');
   const instruction='拖到空隙放置，停在卡片中央合并';
-  let hold=0,state=null,clone=null,hint=null,today=null,line=null,frame=0,suppressUntil=0;
+  let hold=0,state=null,clone=null,hint=null,today=null,line=null,frame=0,suppressUntil=0,landingCleanup=null;
+  const cancelLanding=()=>{const stop=landingCleanup;landingCleanup=null;stop?.();return !!stop;};
   const cancelHold=()=>{clearTimeout(hold);hold=0;};
   const eligible=e=>{const row=e.target.closest?.('.todo-item[data-id]');return !row||e.target.closest?.('button,.checkbox,.todo-checklist-shell,.todo-item__category,[contenteditable="true"]')?null:row;};
   const clearTarget=()=>{if(state?.target)state.target.classList.remove('nexa-merge-target','nexa-merge-armed');if(state){state.target=null;clearTimeout(state.armTimer);state.armed=false;}};
@@ -472,24 +546,33 @@
    target.classList.add('nexa-merge-target');hint.textContent='停留片刻后松手合并';
    const s=state;s.armTimer=setTimeout(()=>{if(state!==s||s.target!==target||!target.isConnected)return;s.armed=true;target.classList.add('nexa-merge-armed');hint.textContent='松手合并到这里';try{root.AndroidBridge?.performHaptic?.('tick');}catch(e){}},280);
   };
-  const finish=(cancelled=false)=>{
+  const finish=(cancelled=false,instant=false)=>{
    cancelHold();if(!state)return;
    const s=state,mergeTarget=s.armed&&s.target?.isConnected?s.target:null;
-   const ready=s.ready&&s.row.isConnected;
+   const ready=s.ready&&s.row.isConnected,proxy=clone;
    cancelAnimationFrame(frame);frame=0;
+   const before=s.dragging?captureFlow(container):null;
+   const oldTarget=mergeTarget?before?.get('todo:'+mergeTarget.dataset.id):null;
    clearTarget();state=null;
+   if(proxy&&ready&&!instant)container.classList.add('nexa-drop-landing');
    s.row.classList.remove('nexa-longpress-ready','nexa-reorder-source');container.classList.remove('nexa-reorder-active');
-   clone?.remove();hint?.remove();today?.remove();line?.remove();clone=hint=today=line=null;
+   hint?.remove();today?.remove();line?.remove();clone=hint=today=line=null;
    document.dispatchEvent(new CustomEvent('nexa:todo-drag-end'));
    if(s.ready)suppressUntil=Date.now()+650;
-   if(cancelled||!ready)return;
-   if(mergeTarget){document.dispatchEvent(new CustomEvent('nexa:todo-merge',{detail:{sourceId:Number(s.row.dataset.id),targetId:Number(mergeTarget.dataset.id)}}));return;}
-   if(s.drop)document.dispatchEvent(new CustomEvent('nexa:todo-reorder',{detail:{...s.drop,movedId:Number(s.row.dataset.id)}}));
-   // A long press without movement does not mutate records.
+   if(!proxy||!ready||instant){proxy?.remove();container.classList.remove('nexa-drop-landing');return;}
+   const landing={id:Number(s.row.dataset.id),applied:false,childIds:[]};
+   if(!cancelled){
+    if(mergeTarget){document.dispatchEvent(new CustomEvent('nexa:todo-merge',{detail:{sourceId:Number(s.row.dataset.id),targetId:Number(mergeTarget.dataset.id),landing}}));}
+    else if(s.drop)document.dispatchEvent(new CustomEvent('nexa:todo-reorder',{detail:{...s.drop,movedId:Number(s.row.dataset.id),landing}}));
+   }
+   const dest=container.querySelector('.todo-item[data-id="'+landing.id+'"]');
+   const done=()=>{landingCleanup=null;container.classList.remove('nexa-drop-landing');document.dispatchEvent(new CustomEvent('nexa:todo-drag-end'));root.dispatchEvent(new Event('scroll'));};
+   landingCleanup=landTodoDrag(proxy,dest,container,before,{merge:!!mergeTarget&&landing.applied,oldTarget,childIds:landing.childIds},done);
+   // Business state has already committed (or failed safely); animation owns no data.
   };
-  cancelTodoDrag=()=>{if(!state)return false;finish(true);return true;};
+  cancelTodoDrag=()=>{if(state){finish(true,true);return true;}return cancelLanding();};
   const prep=(row,x,y,id)=>{
-   finish(true);state={row,startX:x,startY:y,x,y,id,ready:false,dragging:false,date:row.dataset.dateKey,status:row.dataset.statusGroup,target:null,armed:false,drop:null};
+   finish(true,true);cancelLanding();state={row,startX:x,startY:y,x,y,id,ready:false,dragging:false,date:row.dataset.dateKey,status:row.dataset.statusGroup,target:null,armed:false,drop:null};
    const s=state;hold=setTimeout(()=>{hold=0;if(state!==s)return;s.ready=true;row.classList.add('nexa-longpress-ready');try{root.AndroidBridge?.performHaptic?.('tick');}catch(e){}},330);
   };
   const startDrag=()=>{
@@ -577,11 +660,11 @@
    prevent();clone.style.top=(y-state.offsetY)+'px';clone.style.transform=reduced()?'none':'scale(1.018)';
    if(!frame)frame=requestAnimationFrame(tick);
   };
-  const onTouchStart=e=>{if(e.touches?.length!==1){finish(true);return;}const row=eligible(e);if(row)prep(row,e.touches[0].clientX,e.touches[0].clientY,'touch');};
+  const onTouchStart=e=>{cancelLanding();if(e.touches?.length!==1){finish(true);return;}const row=eligible(e);if(row)prep(row,e.touches[0].clientX,e.touches[0].clientY,'touch');};
   const onTouchMove=e=>{if(!state||state.id!=='touch')return;if(e.touches?.length!==1){finish(true);return;}move(e.touches[0].clientX,e.touches[0].clientY,()=>e.preventDefault());};
   const release=(x,y)=>{if(!state)return;if(state.dragging){state.x=x;state.y=y;updateDrop();}finish();};
   const onTouchEnd=e=>{if(state?.id==='touch')release(e.changedTouches[0]?.clientX??state.x,e.changedTouches[0]?.clientY??state.y);},onCancel=()=>finish(true);
-  const onMouseDown=e=>{if(e.button!==0||e.pointerType==='touch')return;const row=eligible(e);if(row)prep(row,e.clientX,e.clientY,e.pointerId);};
+  const onMouseDown=e=>{if(e.button!==0||e.pointerType==='touch')return;cancelLanding();const row=eligible(e);if(row)prep(row,e.clientX,e.clientY,e.pointerId);};
   const onMouseMove=e=>{if(state&&state.id===e.pointerId)move(e.clientX,e.clientY,()=>e.preventDefault());};
   const onMouseUp=e=>{if(state&&state.id===e.pointerId)release(e.clientX,e.clientY);};
   const clickGuard=e=>{if(Date.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}};
@@ -590,7 +673,7 @@
   addEventListener('touchmove',onTouchMove,{passive:false,capture:true});addEventListener('touchend',onTouchEnd,true);addEventListener('touchcancel',onCancel,true);
   container.addEventListener('pointerdown',onMouseDown,true);addEventListener('pointermove',onMouseMove,true);addEventListener('pointerup',onMouseUp,true);addEventListener('pointercancel',onCancel,true);addEventListener('blur',onCancel);
   container.addEventListener('click',clickGuard,true);container.addEventListener('contextmenu',contextGuard,true);
-  reorderBinding=()=>{finish(true);container.removeEventListener('touchstart',onTouchStart,true);removeEventListener('touchmove',onTouchMove,true);removeEventListener('touchend',onTouchEnd,true);removeEventListener('touchcancel',onCancel,true);container.removeEventListener('pointerdown',onMouseDown,true);removeEventListener('pointermove',onMouseMove,true);removeEventListener('pointerup',onMouseUp,true);removeEventListener('pointercancel',onCancel,true);removeEventListener('blur',onCancel);container.removeEventListener('click',clickGuard,true);container.removeEventListener('contextmenu',contextGuard,true);};
+  reorderBinding=()=>{finish(true,true);cancelLanding();container.removeEventListener('touchstart',onTouchStart,true);removeEventListener('touchmove',onTouchMove,true);removeEventListener('touchend',onTouchEnd,true);removeEventListener('touchcancel',onCancel,true);container.removeEventListener('pointerdown',onMouseDown,true);removeEventListener('pointermove',onMouseMove,true);removeEventListener('pointerup',onMouseUp,true);removeEventListener('pointercancel',onCancel,true);removeEventListener('blur',onCancel);container.removeEventListener('click',clickGuard,true);container.removeEventListener('contextmenu',contextGuard,true);};
   return reorderBinding;
  }
 
@@ -756,7 +839,7 @@
     const state=observed.get(el);if(!state?.paint)continue;
     const box=el.getBoundingClientRect();
     if(!box.height||box.bottom<=top)continue;
-    if(el.closest('.nexa-reorder-active,.nexa-list-reflowing')){clear(el);continue;}
+    if(el.closest('.nexa-reorder-active,.nexa-list-reflowing,.nexa-drop-landing')){clear(el);continue;}
     if(state.done||reduced()||el.contains(document.activeElement)||el.closest('.nexa-departing,.swipe-open,.checklist-animating')){clear(el,true);continue;}
     const note=el.closest('#noteContainer');
     const scroller=note&&/auto|scroll/.test(getComputedStyle(note).overflowY)&&note.scrollHeight>note.clientHeight+2?note:document.scrollingElement;
@@ -897,5 +980,5 @@
 
  function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installStickySearch();installLowerThirdReveal();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
  if(hasDOM()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else setTimeout(install,0);}
- return {ease,reduced,captureFlow,animateTodoCompletion,completionFlightDuration,findTodoMergeTarget,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,mergeTodoPairData,restoreTodoPairData,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
+ return {ease,reduced,captureFlow,todoLandingDuration,todoLandingPlan,animateTodoCompletion,completionFlightDuration,findTodoMergeTarget,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,mergeTodoPairData,restoreTodoPairData,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
 });

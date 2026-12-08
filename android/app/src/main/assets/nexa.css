@@ -835,3 +835,12 @@ body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:va
 }
 .todo-list.nexa-list-reflowing>.todo-item{position:relative;top:auto;translate:none!important;opacity:1!important;transition:none;z-index:auto}
 .todo-list.nexa-list-reflowing>.todo-item.nexa-completing{z-index:90}
+
+/* FMV Todo release flight: one visual owner, true layout, isolated from other pages. */
+.todo-list.nexa-drop-landing{overflow-anchor:none}
+.todo-list.nexa-drop-landing>.todo-item{position:relative;top:auto;translate:none!important;opacity:1!important;transition:none}
+.todo-list.nexa-drop-landing>.todo-item.nexa-list-stack-card{transform:none;pointer-events:auto}
+.todo-list.nexa-drop-landing>.nexa-drop-hidden{visibility:hidden!important}
+.nexa-drop-growing{z-index:91}
+.nexa-drop-flight{position:fixed!important;z-index:60000!important;margin:0!important;pointer-events:none!important;box-sizing:border-box;transform-origin:top left;overflow:hidden;will-change:transform,clip-path,opacity;transition:none!important;box-shadow:0 12px 30px #392f2320!important}
+.nexa-drop-flight .todo-item__inner{transform:none!important;transition:none!important}

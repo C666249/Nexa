@@ -1,5 +1,10 @@
 # Nexa Project State
 
+## Stable 1.0.51 (versionCode 57)
+
+- Todo release continuity: carry the picked card through cancellation, reorder and merge; synchronize neighbouring stable-ID FLIP, reveal actual merged checklist contents, and clean up on interruption. Preserve data transactions and drag hit rules.
+- Insert newly created single/checklist/AI tasks at the head of their date/status manual-order group without disturbing existing peer order.
+
 ## Stable 1.0.50 (versionCode 56)
 
 - Restore the exact Lab.8 persistent bottom navigation spring indicator (omega 14.2, damping ratio .94), with continuous velocity on rapid retarget and reduced-motion handling. Only navIndicator changed in app behavior; retain Stable 55 fixes.

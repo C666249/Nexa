@@ -4523,6 +4523,14 @@ function sortTodoGroup(items, dateKey) {
   });
 }
 
+// New records join the head of the existing manual order, including hidden peers.
+function prependNewTodoOrder(todo) {
+  const dateKey=getDateKey(todo.createdAt),group=todo.status==='completed'?'completed':'active';
+  const map=todoOrderMap();
+  const peers=sortTodoGroup(todos.filter(t=>Number(t.id)!==Number(todo.id)&&getDateKey(t.createdAt)===dateKey&&(t.status==='completed'?'completed':'active')===group),dateKey);
+  map[dateKey+':'+group]=[Number(todo.id),...peers.map(t=>Number(t.id))];
+  localStorage.setItem(TODO_ORDER_KEY,JSON.stringify(map));
+}
 function getDefaultTodos() {
   const n = Date.now();
   const today = new Date(); today.setHours(0,0,0,0);
@@ -6789,7 +6797,7 @@ function commitEdit() {
 }
 
 // ===== Checklist todo helpers · V1.30.9 =====
-function mergeStableTodoPair(sourceId,targetId) {
+function mergeStableTodoPair(sourceId,targetId,landing) {
   if(editingEl)commitEdit();
   const source=todos.find(t=>Number(t.id)===Number(sourceId)),target=todos.find(t=>Number(t.id)===Number(targetId));
   if(!source||!target||source===target)return false;
@@ -6820,8 +6828,9 @@ function mergeStableTodoPair(sourceId,targetId) {
     try{localStorage.setItem(STORAGE_KEY,JSON.stringify(before));localStorage.setItem(TODO_ORDER_KEY,JSON.stringify(orderBefore));}catch(e){}
     showToast('合并未保存，原任务已保留');return false;
   }
-  const flow=window.NexaMotion?.captureFlow?.(todoListEl);
-  todos=next;saveTodos();render();updateStats();window.NexaMotion?.animateReflow?.(flow,todoListEl);
+  const flow=landing?null:window.NexaMotion?.captureFlow?.(todoListEl);
+  todos=next;saveTodos();render();updateStats();if(!landing)window.NexaMotion?.animateReflow?.(flow,todoListEl);
+  if(landing){landing.id=Number(merged.id);landing.applied=true;landing.childIds=(source.checklist?.length?source.checklist.map(x=>x.id):[source.id]).map(Number);}
   showUndoToast({kind:'todo-merge',id:merged.id,label:existing?'已合并到清单':'已合并为新清单',restore:function(){
     const current=todos.find(t=>Number(t.id)===Number(merged.id));if(!current)return;
     const previous=todos,previousOrder=todoOrderMap();
@@ -6847,7 +6856,7 @@ function mergeStableTodoPair(sourceId,targetId) {
   }});
   return true;
 }
-document.addEventListener('nexa:todo-merge',e=>mergeStableTodoPair(e.detail?.sourceId,e.detail?.targetId));
+document.addEventListener('nexa:todo-merge',e=>mergeStableTodoPair(e.detail?.sourceId,e.detail?.targetId,e.detail?.landing));
 
 function checklistProgress(todo) {
   const items = Array.isArray(todo && todo.checklist) ? todo.checklist : [];
@@ -8082,10 +8091,11 @@ function applyStableTodoDrop(detail) {
   }
   try{localStorage.setItem(TODO_ORDER_KEY,JSON.stringify(map));if(sourceKey!==targetKey)localStorage.setItem(STORAGE_KEY,JSON.stringify(todos));}
   catch(error){todo.createdAt=oldCreatedAt;try{localStorage.setItem(TODO_ORDER_KEY,previousOrder);}catch(e){}showToast('移动未保存，请重试');return false;}
-  const before=NexaMotion.captureFlow?.(todoListEl);
+  const before=detail.landing?null:NexaMotion.captureFlow?.(todoListEl);
   if(sourceKey!==targetKey){nexaSurfaceState().todo=true;window.NexaShell?.dataChanged?.();updateCategories();updateCounts();renderCategoryBar();syncToAndroid();}
   render();updateStats();
-  if(detail.todayShortcut)window.scrollTo({top:0,behavior:'instant'});else NexaMotion.animateReflow?.(before,todoListEl);
+  if(detail.todayShortcut)window.scrollTo({top:0,behavior:'instant'});else if(!detail.landing)NexaMotion.animateReflow?.(before,todoListEl);
+  if(detail.landing)detail.landing.applied=true;
   return true;
 }
 document.addEventListener('nexa:todo-reorder',e=>applyStableTodoDrop(e.detail||{}));
@@ -8190,6 +8200,7 @@ function submitTodoCreate() {
     syncChecklistStatus(todo);
   }
   todos.unshift(todo);
+  prependNewTodoOrder(todo);
   saveTodos();
   if (todo.reminderAt && typeof AndroidBridge !== 'undefined' && AndroidBridge.scheduleTodoReminder) {
     try { AndroidBridge.scheduleTodoReminder(String(todo.id), todo.text || '', todo.status || 'todo', String(todo.reminderAt)); } catch(e) {}
@@ -9842,6 +9853,7 @@ function addTodoWithCategory(text, category) {
     category: category || '全部'
   };
   todos.unshift(todo);
+  prependNewTodoOrder(todo);
   saveTodos();
   render();
   var newEl = todoListEl.querySelector('[data-id="' + todo.id + '"]');
