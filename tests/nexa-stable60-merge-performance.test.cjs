@@ -19,7 +19,7 @@ test('offscreen neighbours skip reflow; near screen entries retain motion',()=>{
  a.equal(m.todoMergeNearViewport({top:-500,height:60},0,800),false);
  a.equal(m.todoMergeNearViewport({top:850,height:60},0,800),true);
  a.match(s,/if\(merge&&!todoMergeNearViewport\(old/);
- a.match(s,/for\(const \{el,dx,dy\} of shifts\)play/);
+ a.match(s,/for\(const \{el,dx,dy\} of shifts\)\{if\(liquid\)play\(el,todoLiquidLayoutFrames/);
 });
 test('manual order ranking stays equivalent with legacy order, duplicate and unranked IDs',()=>{
  const code=h.slice(h.indexOf('function sortTodoGroup('),h.indexOf('// New records join the head'));
