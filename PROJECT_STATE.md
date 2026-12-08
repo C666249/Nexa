@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.57 (versionCode 63)
+
+- Whole checklist: shrink to exact zero-size point while fading after contact; no spread. Pre-sampled common growth clock coordinates the moving contact anchor, receiving surface and neighbour FLIP; newly imported rows float up after measured space is available. Single item: independent receiving/source shell and content with a continuously interpolated outer radius and the existing exact landing handoff. Retain fixed-layout compositor flight, scoped reflow and all data behavior.
+
 ## Stable 1.0.56 (versionCode 62)
 
 - Whole-checklist merge only: remove horizontal spread and material wash entirely. Preserve intact source until contact, then monotonically contract and sink slightly while gradually fading away; target grows from contact, with new real rows floating upward in bounded sequence. Keep single-item shared-element flight and Stable 60 performance architecture unchanged.

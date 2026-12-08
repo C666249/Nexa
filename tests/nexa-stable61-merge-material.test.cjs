@@ -15,7 +15,7 @@ test('single-item receiving material reaches opacity one before source starts fa
 test('whole-list source stays opaque to contact then softly sinks and fades, without spreading or per-frame layout',()=>{
  const p=m.todoLiquidMergeFrames({left:0,top:0,width:300,height:60},{left:20,top:100,width:280,height:64});
  a.equal(p.frames[1].offset,p.contact);a.equal(p.frames[1].opacity,1);
- a.ok(p.frames[2].opacity<1&&p.frames[2].opacity>0);
+ a.ok(p.frames.some(frame=>frame.opacity<1&&frame.opacity>0));
  a.equal(p.frames.at(-2).opacity,0);a.equal(p.frames.at(-1).opacity,0);
  let previous=[1,1,1];
  for(const frame of p.frames){
@@ -26,7 +26,7 @@ test('whole-list source stays opaque to contact then softly sinks and fades, wit
  }
  a.ok(p.frames.every(f=>!('width' in f)&&!('height' in f)&&!('filter' in f)));
  a.equal(p.growStart,p.contact);a.ok(p.growEnd>p.contact);
- a.ok(p.duration>=740&&p.duration<=920);
+ a.ok(p.duration>=720&&p.duration<=900);
 });
 test('new real rows float upward in order, with bounded total stagger for long lists',()=>{
  for(const n of [1,2,8,200]){

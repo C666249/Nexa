@@ -493,34 +493,63 @@
   const content=[{opacity:0,offset:0},{opacity:0,offset:arrival*.40},{opacity:1,offset:arrival*.91},{opacity:1,offset:1}];
   return {shell,source,content};
  }
- function todoLiquidMergeFrames(from,to){
+ // Adapt FMV continuous-motion smoothStep/minimumJerk: sample once, then
+ // compositor playback. All tracks use a common normalized clock.
+ const mergeSmooth=u=>{u=clamp(u,0,1);return u*u*(3-2*u);};
+ const mergeJerk=u=>{u=clamp(u,0,1);return u*u*u*(10+u*(-15+6*u));};
+ function todoLiquidGrowth(flight,p){return mergeSmooth((p-flight.growStart)/(flight.growEnd-flight.growStart));}
+ function todoLiquidMergeFrames(from,to,offset={x:0,y:0}){
   const cx=to.left+to.width/2,cy=to.top+to.height*.80;
-  const distance=Math.hypot(cx-from.left-from.width/2,cy-from.top-from.height/2);
-  const duration=Math.round(clamp(740+distance*.24,740,920));
-  const contact=.34,growStart=.34,growEnd=.94;
-  // No spread, ripple, or wave: once the card touches the receiver its
-  // original outline softly contracts and sinks while its opacity decays.
-  const sink=Math.min(18,Math.max(8,from.height*.22));
-  const at=(sx,sy,depth,offset,opacity,easing)=>{
-   const x=cx-from.left-from.width*sx/2,y=cy-from.top-from.height*sy/2+depth;
-   return {offset,transform:'translate3d('+x+'px,'+y+'px,0) scale('+sx+','+sy+')',opacity,easing};
+  const ox=Number(offset.x)||0,oy=Number(offset.y)||0;
+  const distance=Math.hypot(cx+ox-from.left-from.width/2,cy+oy-from.top-from.height/2);
+  const duration=Math.round(clamp(720+distance*.26,720,900));
+  const contact=.28,growStart=contact,growEnd=.91,collapseEnd=.96;
+  const flight={duration,contact,growStart,growEnd,collapseEnd};
+  const sink=Math.min(14,Math.max(7,from.height*.16));
+  const at=p=>{
+   const approach=1-(1-clamp(p/contact,0,1))**3;
+   const e=clamp((p-contact)/(collapseEnd-contact),0,1);
+   const contraction=mergeJerk(e),g=todoLiquidGrowth(flight,p);
+   const scale=Math.max(0,1-contraction);
+   // Whole card converges to one point; no lateral spread, no ripples.
+   const centerX=from.left+from.width/2+(cx+ox-from.left-from.width/2)*approach-ox*g;
+   const centerY=from.top+from.height/2+(cy+oy-from.top-from.height/2)*approach-oy*g+sink*contraction;
+   const x=centerX-from.left-from.width*scale/2,y=centerY-from.top-from.height*scale/2;
+   const opacity=1-mergeSmooth((e-.14)/.86);
+   return {offset:p,transform:'translate3d('+x+'px,'+y+'px,0) scale('+scale+','+scale+')',opacity};
   };
-  return {duration,contact,growStart,growEnd,frames:[
-   {offset:0,transform:'translate3d(0,0,0) scale(1,1)',opacity:1,easing:'cubic-bezier(.24,.60,.32,1)'},
-   at(1,1,0,contact,1,'cubic-bezier(.32,.12,.36,1)'),
-   at(.98,.96,sink*.25,.53,.84,'cubic-bezier(.25,.45,.35,1)'),
-   at(.94,.86,sink*.75,.76,.34,'cubic-bezier(.18,.72,.24,1)'),
-   at(.90,.75,sink,.96,0,'linear'),
-   at(.90,.75,sink,1,0,'linear')
-  ]};
+  const offsets=[0,contact,...Array.from({length:20},(_,i)=>contact+(collapseEnd-contact)*(i+1)/20),1];
+  // Initial approach uses a decelerating curve, with subsequent samples
+  // matching the same spatial growth clock for the moving target anchor.
+  const frames=offsets.map(at);frames[0].easing='cubic-bezier(.16,.75,.24,1)';
+  return {...flight,frames};
  }
- function todoLiquidCascade(count,index,duration){
-  const step=count>1?Math.min(44,180/(count-1)):0;
-  const start=(duration*.43+index*step)/duration;
-  const end=Math.min(.98,start+240/duration);
-  return [{offset:0,opacity:0,transform:'translate3d(0,13px,0)'},
-   {offset:start,opacity:0,transform:'translate3d(0,13px,0)',easing:'cubic-bezier(.18,.86,.25,1)'},
+ function todoLiquidLayoutFrames(flight,dx,dy,cut=0,clip=false){
+  const offsets=[0,flight.growStart,...Array.from({length:20},(_,i)=>flight.growStart+(flight.growEnd-flight.growStart)*(i+1)/20),1];
+  return offsets.map(offset=>{
+   const remaining=1-todoLiquidGrowth(flight,offset);
+   const frame={offset,transform:'translate3d('+dx*remaining+'px,'+dy*remaining+'px,0)'};
+   if(clip)frame.clipPath='inset(0 0 '+cut*remaining+'px 0 round 16px)';
+   return frame;
+  });
+ }
+ function todoLiquidSpaceStart(flight,required){
+  const q=clamp(required,0,1);let lo=flight.growStart,hi=flight.growEnd;
+  for(let i=0;i<14;i++){const mid=(lo+hi)/2;if(todoLiquidGrowth(flight,mid)<q)lo=mid;else hi=mid;}
+  return hi;
+ }
+ function todoLiquidCascade(count,index,duration,spaceStart=0){
+  const step=count>1?Math.min(42,150/(count-1)):0;
+  const start=Math.min(.94,Math.max(.36+index*step/duration,spaceStart));
+  const end=Math.min(.99,start+240/duration);
+  return [{offset:0,opacity:0,transform:'translate3d(0,12px,0)'},
+   {offset:start,opacity:0,transform:'translate3d(0,12px,0)',easing:'cubic-bezier(.18,.86,.25,1)'},
    {offset:end,opacity:1,transform:'translate3d(0,0,0)'},{offset:1,opacity:1,transform:'translate3d(0,0,0)'}];
+ }
+ // Shell outline is its own paint track, separate from the fixed-layout flight.
+ function todoMergeOutlineFrames(from,to,arrival,radius){
+  const rx=Math.max(0,radius)*to.width/Math.max(1,from.width),ry=Math.max(0,radius)*to.height/Math.max(1,from.height);
+  return [{offset:0,borderRadius:rx+'px / '+ry+'px',easing:'cubic-bezier(.19,.78,.22,1)'},{offset:arrival,borderRadius:'0px'},{offset:1,borderRadius:'0px'}];
  }
  function todoMergeNearViewport(rect,top,bottom,margin=120){
   return !!rect&&rect.top+rect.height>=top-margin&&rect.top<=bottom+margin;
@@ -546,7 +575,8 @@
   const headerRect=destination.querySelector('.todo-item__main')?.getBoundingClientRect()||to;
   const aim=todoMergeBounds(imported.map(item=>item.rect),headerRect);
   const mergeFlight=merge&&!liquid?todoMergeLandingFrames(from,aim):null;
-  const liquidFlight=liquid?todoLiquidMergeFrames(from,headerRect):null;
+  const targetOffset={x:(oldTarget?.left??to.left)-to.left,y:(oldTarget?.top??to.top)-to.top};
+  const liquidFlight=liquid?todoLiquidMergeFrames(from,headerRect,targetOffset):null;
   const plan=todoLandingPlan(from,merge?aim:to,merge),duration=liquidFlight?.duration??mergeFlight?.duration??plan.duration;
   const curve='cubic-bezier(.18,.72,.22,1)';
   const play=(el,frames,ms=duration,easing=curve)=>{
@@ -565,7 +595,7 @@
    if(merge&&!todoMergeNearViewport(old,viewTop,viewBottom)&&!todoMergeNearViewport(r,viewTop,viewBottom))continue;
    shifts.push({el,dx,dy});
   }
-  for(const {el,dx,dy} of shifts)play(el,[{transform:'translate3d('+dx+'px,'+dy+'px,0)'},{transform:'translate3d(0,0,0)'}],duration,'cubic-bezier(.18,.80,.24,1)');
+  for(const {el,dx,dy} of shifts){if(liquid)play(el,todoLiquidLayoutFrames(liquidFlight,dx,dy),duration,'linear');else play(el,[{transform:'translate3d('+dx+'px,'+dy+'px,0)'},{transform:'translate3d(0,0,0)'}],duration,'cubic-bezier(.18,.80,.24,1)');}
   proxy.classList.remove('nexa-reorder-clone');
   proxy.classList.add('nexa-drop-flight');
   proxy.style.left=from.left+'px';proxy.style.top=from.top+'px';proxy.style.transform='none';
@@ -582,31 +612,42 @@
     {transform:'translate3d('+plan.dx+'px,'+plan.dy+'px,0) scale(1)',clipPath:'inset(0 0 0 0 round 16px)',opacity:1}
    ]);
   }else if(liquid){
-   // A whole checklist is a different object after merge. It sinks into the
-   // receiving container, gently erodes after contact, then real rows grow in order.
+   // Source contraction, moving anchor, receiving growth, and surrounding
+   // FLIP all share the measured geometry and one clock.
    proxy.classList.add('nexa-liquid-merge-flight');
    proxy.style.width=from.width+'px';proxy.style.height=from.height+'px';
-   const dx=(oldTarget?.left??to.left)-to.left,dy=(oldTarget?.top??to.top)-to.top;
-   const cut=Math.max(0,to.height-(oldTarget?.height??headerRect.height));
-   const clipGrowth=to.height<=Math.max(1,viewBottom-viewTop)*1.6;
+   const dx=targetOffset.x,dy=targetOffset.y;
+   const oldHeight=oldTarget?.height??headerRect.height;
+   const cut=Math.max(0,to.height-oldHeight);
+   // Clip only the receiving surface, never the full list. Long targets still
+   // grow if the changing bottom is near the viewport; otherwise no visible
+   // edge needs animation. Avoid forcing a full-height compositor layer.
+   const clipGrowth=cut>0&&(to.height<=Math.max(1,viewBottom-viewTop)*1.6||
+    todoMergeNearViewport({top:to.top+dy+oldHeight,height:1},viewTop,viewBottom));
    destination.classList.add('nexa-drop-growing');cleanupNodes.push(destination);
-   const first={transform:'translate3d('+dx+'px,'+dy+'px,0)'},last={transform:'translate3d(0,0,0)'};
-   if(clipGrowth){first.clipPath='inset(0 0 '+cut+'px 0 round 16px)';last.clipPath='inset(0 0 0 0 round 16px)';}
-   play(destination,[{...first,offset:0},{...first,offset:liquidFlight.growStart,easing:'cubic-bezier(.18,.82,.22,1)'},{...last,offset:liquidFlight.growEnd},{...last,offset:1}],duration,'linear');
+   play(destination,todoLiquidLayoutFrames(liquidFlight,dx,dy,cut,clipGrowth),duration,'linear');
    play(proxy,liquidFlight.frames,duration,'linear');
    const visible=imported.filter(({rect})=>todoMergeNearViewport(rect,viewTop,viewBottom));
-   visible.forEach(({el},index)=>play(el,todoLiquidCascade(visible.length,index,duration),duration,'linear'));
+   visible.forEach(({el,rect},index)=>{
+    // The receiving surface must release the row's initial space before it
+    // floats upward. Use actual row position, not merely its array index.
+    const required=cut>0?clamp((rect.top-to.top+Math.min(rect.height*.28,12)-oldHeight)/cut,0,1):0;
+    const spaceStart=todoLiquidSpaceStart(liquidFlight,required);
+    play(el,todoLiquidCascade(visible.length,index,duration,spaceStart),duration,'linear');
+   });
   }else{
    // The target grows while a single opaque carrier approaches its final imported rows.
    // Only the inner content changes near arrival; the carrier itself never fades out.
-   const sourceBackground=getComputedStyle(proxy).backgroundColor;
+   const sourceStyle=getComputedStyle(proxy),sourceBackground=sourceStyle.backgroundColor;
+   const sourceRadius=parseFloat(sourceStyle.borderTopLeftRadius)||14;
+   const sourceBorder=sourceStyle.borderTopWidth+' '+sourceStyle.borderTopStyle+' '+sourceStyle.borderTopColor;
    const targetBackground=getComputedStyle(destination.querySelector('.todo-item__inner')||destination).backgroundColor;
    proxy.classList.add('nexa-merge-flight');
    // The carrier and both faces have fixed dimensions for the entire flight.
    proxy.style.width=mergeFlight.width+'px';proxy.style.height=mergeFlight.height+'px';
    const sourceFace=document.createElement('div');
    sourceFace.className='nexa-merge-source-face';
-   sourceFace.style.backgroundColor=sourceBackground;
+   sourceFace.style.backgroundColor='transparent';
    Object.assign(sourceFace.style,{width:from.width+'px',height:from.height+'px',right:'auto',bottom:'auto',transformOrigin:'top left',transform:'scale('+mergeFlight.sourceScaleX+','+mergeFlight.sourceScaleY+')'});
    sourceFace.append(...proxy.childNodes);
    // Fixed-size receiving shell appears progressively under the source shell,
@@ -637,6 +678,11 @@
     el.classList.add('nexa-drop-hidden');hidden.push(el);
    }
    // If no real imported row is measurable, preserve the source face to the header endpoint.
+   const originShell=document.createElement('div');
+   originShell.className='nexa-merge-origin-shell';
+   originShell.style.backgroundColor=sourceBackground;
+   originShell.style.border=sourceBorder;
+   proxy.append(originShell);
    if(imported.length)proxy.append(receivingShell);
    proxy.append(sourceFace);
    if(imported.length)proxy.append(finalFace);
@@ -652,6 +698,7 @@
    if(clipGrowth){targetStart.clipPath='inset(0 0 '+cut+'px 0 round 16px)';targetEnd.clipPath='inset(0 0 0 0 round 16px)';}
    play(destination,[targetStart,{...targetEnd,offset:arrival},{...targetEnd,offset:1}],duration,'linear');
    play(proxy,mergeFlight.frames,duration,'linear');
+   play(proxy,todoMergeOutlineFrames(from,aim,arrival,sourceRadius),duration,'linear');
    if(imported.length){
     // Material first, content follows. The receiving shell is fully opaque
     // before source content fades; no mid-flight transparent gap or late shell swap.
@@ -1119,5 +1166,5 @@
 
  function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installStickySearch();installLowerThirdReveal();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
  if(hasDOM()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else setTimeout(install,0);}
- return {ease,reduced,captureFlow,todoLandingDuration,todoLandingPlan,todoMergeBounds,todoMergeLandingFrames,todoMergeNearViewport,todoMergeMaterialFrames,todoLiquidMergeFrames,todoLiquidCascade,animateTodoCompletion,completionFlightDuration,findTodoMergeTarget,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,mergeTodoPairData,restoreTodoPairData,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
+ return {ease,reduced,captureFlow,todoLandingDuration,todoLandingPlan,todoMergeBounds,todoMergeLandingFrames,todoMergeNearViewport,todoMergeMaterialFrames,todoLiquidMergeFrames,todoLiquidCascade,todoLiquidGrowth,todoLiquidLayoutFrames,todoLiquidSpaceStart,todoMergeOutlineFrames,animateTodoCompletion,completionFlightDuration,findTodoMergeTarget,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,mergeTodoPairData,restoreTodoPairData,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
 });

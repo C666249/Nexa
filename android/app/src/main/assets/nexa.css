@@ -861,7 +861,12 @@ body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:va
 .nexa-merge-final-face{will-change:opacity}
 
 /* Stable 61 — material tracks are isolated from the existing flight geometry. */
-.nexa-drop-flight.nexa-merge-flight{border-radius:0!important}
+.nexa-drop-flight.nexa-merge-flight{border-radius:0}
 .nexa-merge-receiving-shell{position:absolute;inset:0;pointer-events:none;opacity:0;will-change:opacity}
 .nexa-merge-source-face{will-change:opacity,transform}
 .nexa-drop-flight.nexa-liquid-merge-flight{transform-origin:top left;will-change:transform,opacity;contain:layout paint style;box-shadow:0 8px 22px #392f231a!important}
+
+/* Stable 63: independent shell/ink tracks for single-item merge. */
+.nexa-merge-origin-shell{position:absolute;inset:0;box-sizing:border-box;pointer-events:none;border-radius:inherit}
+.nexa-merge-flight .nexa-merge-source-face{border:0;border-radius:0;overflow:visible}
+.nexa-merge-flight .nexa-merge-source-face .todo-item__inner{background:transparent!important;box-shadow:none!important;border:0!important}
