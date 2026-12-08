@@ -4379,7 +4379,8 @@ function nexaFavoriteSwipeResolve(row, rawX) {
   const distance = Math.max(0, rawX);
   const thresholds = nexaSwipeThresholds(row);
   const armed = distance >= thresholds.secondary;
-  return {rawX:Math.max(0,rawX),distance,thresholds,action:armed?'favorite':null,level:armed?'secondary':'preview',armed:armed};
+  const nextFavorite=!window.NexaWorkspace?.isFavorite?.('todo',Number(row?.getAttribute('data-id')));
+  return {rawX:Math.max(0,rawX),distance,thresholds,action:armed?'favorite':null,level:armed?'secondary':'preview',armed:armed,nextFavorite};
 }
 function nexaFavoriteVisualX(row, rawX) {
   const thresholds = nexaSwipeThresholds(row), w = thresholds.width;
@@ -4407,6 +4408,7 @@ function nexaFavoriteSwipePaint(row, front, underlay, rawX, animate) {
   underlay.setAttribute('aria-hidden', state.distance ? 'false' : 'true');
   underlay.dataset.side = state.distance ? 'right' : '';
   underlay.dataset.action = 'favorite';
+  underlay.dataset.favoriteNext = state.nextFavorite ? 'add' : 'remove';
   underlay.dataset.level = state.distance ? state.level : '';
   underlay.classList.toggle('nexa-swipe-armed', state.armed);
   const progress = Math.min(1, state.distance / Math.max(1, state.thresholds.secondary));
@@ -4414,7 +4416,7 @@ function nexaFavoriteSwipePaint(row, front, underlay, rawX, animate) {
   const icon = underlay.querySelector('.nexa-gesture-hint__icon');
   const label = underlay.querySelector('.nexa-gesture-hint__label');
   if (icon) icon.innerHTML = nexaSwipeActionIcon('favorite');
-  if (label) label.textContent = state.armed ? '松手收藏' : '右滑收藏';
+  if (label) label.textContent = state.nextFavorite ? (state.armed ? '松手收藏' : '右滑收藏') : (state.armed ? '松手取消收藏' : '右滑取消收藏');
   return Object.assign({}, state, {visualX,side:state.distance?'right':null});
 }
 function nexaSwipeReset(row, front, underlay, animate) {
@@ -8449,8 +8451,15 @@ function settleTodoSwipeGesture(){
   if(!armed){closeTodoSwipeRow(row,true);return;}
   if(action==='favorite'){
     const id=Number(row.getAttribute('data-id'));
+    const nextFavorite=swipeState.nextFavorite;
+    const stored=window.NexaWorkspace?.setFavorite?.('todo',id,nextFavorite);
+    if(stored!==true){closeTodoSwipeRow(row,true);return;}
+    if(!nextFavorite){
+      closeTodoSwipeRow(row,true);
+      showToast('已取消收藏');
+      return;
+    }
     const fromX=nexaSwipeTransferForDelete(row,todoSwipeFront(row),todoSwipeUnderlay(row));
-    const stored=window.NexaWorkspace?.setFavorite?.('todo',id,true);
     const finish=function(){
       row.classList.remove('nexa-swipe-committing');
       row.style.removeProperty('transform');row.style.removeProperty('opacity');row.style.removeProperty('filter');

@@ -35,7 +35,7 @@ test('Space exposes a standalone favorites library with search and All/Todo/Note
 test('Todo right swipe paints and commits a favorite action while left swipe stays reminder/delete',()=>{
  assert.match(html,/nexaFavoriteSwipePaint/);
  assert.match(html,/g\.direction==='right'/);
- assert.match(html,/setFavorite\?\.\('todo',id,true\)/);
+ assert.match(html,/setFavorite\?\.\('todo',id,nextFavorite\)/);
  assert.match(html,/右滑收藏/);
  assert.match(html,/action==='reminder'/);
  assert.match(html,/deleteTodoById/);

@@ -17,14 +17,14 @@
     ai:'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z'
   };
   const icon=name=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[name]+'"/></svg>';
-  const labels={home:'首页',todo:'Todo',notes:'Note',timeline:'Timeline',space:'Space'};
+  const labels={home:'Home',todo:'Todo',notes:'Note',daily:'Daily',space:'Space'};
   let active='home', navigating=false,pendingNavigation=null;
   const scrolls={};
   const homeMarkup=new WeakMap();
   let calendarCursor=new Date();
   const shell=document.createElement('main');
   shell.id='nexaPages'; shell.className='nexa-pages';
-  shell.innerHTML='<section id="nexaHome" class="nexa-page" aria-label="首页"></section><section id="nexaTimeline" class="nexa-page" aria-label="Timeline"></section><section id="nexaSpace" class="nexa-page" aria-label="Space"></section>';
+  shell.innerHTML='<section id="nexaHome" class="nexa-page" aria-label="Home"></section><section id="nexaTimeline" class="nexa-page" aria-label="Timeline"></section><section id="nexaSpace" class="nexa-page" aria-label="Space"></section>';
   document.body.appendChild(shell);
   const nav=document.createElement('nav'); nav.className='nexa-nav'; nav.id='nexaNav'; nav.setAttribute('aria-label','主导航');
   nav.innerHTML=Object.entries(labels).map(([key,label])=>'<button type="button" data-nexa-route="'+key+'" aria-label="'+label+'">'+icon(key)+'<span>'+label+'</span></button>').join('');
@@ -38,7 +38,7 @@
     active=NexaCore.route(page); document.body.dataset.nexaPage=active;
     let selectedButton=null;
     nav.querySelectorAll('button').forEach(button=>{
-      const selected=button.dataset.nexaRoute===active||(active==='daily'&&button.dataset.nexaRoute==='space');
+      const selected=button.dataset.nexaRoute===active||(active==='timeline'&&button.dataset.nexaRoute==='space');
       button.setAttribute('aria-current',selected?'page':'false');
       if(selected)selectedButton=button;
     });
@@ -95,7 +95,7 @@
     }
   }
   function syncMode(mode){if(!navigating)pageState(mode==='notes'?'notes':'todo');}
-  function back(){const timelineLayer=window.NexaTimeline?.back?.()||'none';if(timelineLayer!=='none')return 'timeline-'+timelineLayer;if(window.NexaMindspace?.isOpen?.()){const layer=NexaMindspace.back?.()||'none';if(layer!=='none')return 'mindspace-'+layer;NexaMindspace.close();return 'mindspace';}const next=NexaCore.back(active);if(next===null)return 'none';navigate(next);return 'nexa-home';}
+  function back(){const timelineLayer=window.NexaTimeline?.back?.()||'none';if(timelineLayer!=='none')return 'timeline-'+timelineLayer;if(window.NexaMindspace?.isOpen?.()){const layer=NexaMindspace.back?.()||'none';if(layer!=='none')return 'mindspace-'+layer;NexaMindspace.close();return 'mindspace';}if(active==='timeline'){navigate('space');return 'nexa-space';}const next=NexaCore.back(active);if(next===null)return 'none';navigate(next);return 'nexa-home';}
   function renderHome(){
     const now=new Date(),stats=NexaCore.dashboard(todos,notes,dailyTasks,now);
     const date=now.toLocaleDateString('zh-CN',{month:'long',day:'numeric'})+'　'+now.toLocaleDateString('zh-CN',{weekday:'long'});

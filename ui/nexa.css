@@ -850,3 +850,8 @@ body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:va
 .nexa-drop-flight.nexa-merge-flight{display:block;position:fixed!important;border:0;background:transparent;box-shadow:none!important;opacity:1!important;isolation:isolate}
 .nexa-merge-source-face{position:absolute;inset:0;overflow:hidden;border:1px solid #eee7de;border-radius:14px;box-sizing:border-box}
 .nexa-merge-final-face{position:absolute;left:0;top:0;overflow:hidden;box-sizing:border-box;pointer-events:none;opacity:0}
+
+/* Space-hosted Timeline entry uses the existing hub card design; un-favorite previews use an outline star. */
+.nexa-space-hub-card[data-nexa-route="timeline"]{background:linear-gradient(130deg,#FFFDF8 58%,#F0E8F3)}
+.nexa-space-hub-card[data-nexa-route="timeline"] .nexa-space-hub-icon{color:#8E7EA1;background:#EEE8F1}
+.nexa-gesture-underlay[data-action="favorite"][data-favorite-next="remove"] .nexa-gesture-hint__icon svg{fill:none;stroke:currentColor}

@@ -1,5 +1,10 @@
 # Nexa Project State
 
+## Stable 1.0.53 (versionCode 59)
+
+- Restore Home/Todo/Note/Daily/Space bottom navigation; Timeline is an independent Space hub card with Space selected and back navigation to Space. Keep Timeline/Mindspace data and spring indicator unchanged.
+- Right-swipe Todo favorite is now a true toggle using persisted state; previews and feedback reflect the next action. Note right navigation and left-swipe actions remain unchanged.
+
 ## Stable 1.0.52 (versionCode 58)
 
 - FMV merge-only motion refinement: preserve opaque carrier to the actual union bounds of imported checklist children, monotonic deceleration, no overshoot, a 64ms stationary endpoint, and atomic handoff to real child nodes. Source/target content changes only within the moving carrier near arrival. Other drag and application behavior unchanged.
