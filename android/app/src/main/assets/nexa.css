@@ -844,3 +844,9 @@ body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:va
 .nexa-drop-growing{z-index:91}
 .nexa-drop-flight{position:fixed!important;z-index:60000!important;margin:0!important;pointer-events:none!important;box-sizing:border-box;transform-origin:top left;overflow:hidden;will-change:transform,clip-path,opacity;transition:none!important;box-shadow:0 12px 30px #392f2320!important}
 .nexa-drop-flight .todo-item__inner{transform:none!important;transition:none!important}
+
+/* FMV merge-specific visual ownership: no early target reveal, no proxy fade. */
+.todo-list.nexa-drop-landing .todo-subitem.nexa-drop-hidden{visibility:hidden!important}
+.nexa-drop-flight.nexa-merge-flight{display:block;position:fixed!important;border:0;background:transparent;box-shadow:none!important;opacity:1!important;isolation:isolate}
+.nexa-merge-source-face{position:absolute;inset:0;overflow:hidden;border:1px solid #eee7de;border-radius:14px;box-sizing:border-box}
+.nexa-merge-final-face{position:absolute;left:0;top:0;overflow:hidden;box-sizing:border-box;pointer-events:none;opacity:0}

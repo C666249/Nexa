@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.52 (versionCode 58)
+
+- FMV merge-only motion refinement: preserve opaque carrier to the actual union bounds of imported checklist children, monotonic deceleration, no overshoot, a 64ms stationary endpoint, and atomic handoff to real child nodes. Source/target content changes only within the moving carrier near arrival. Other drag and application behavior unchanged.
+
 ## Stable 1.0.51 (versionCode 57)
 
 - Todo release continuity: carry the picked card through cancellation, reorder and merge; synchronize neighbouring stable-ID FLIP, reveal actual merged checklist contents, and clean up on interruption. Preserve data transactions and drag hit rules.
