@@ -235,8 +235,49 @@
  function drawRings(scope){const rings=[...(scope?.querySelectorAll?.('.nexa-ring .value[data-nexa-progress]')||[])];if(!rings.length)return;const play=ringEntry!==homeEntry;ringEntry=homeEntry;rings.forEach(circle=>{const target=clamp(Number(circle.dataset.nexaProgress)||0,0,100);circle.setAttribute('stroke-dasharray',target+' 100');if(!play||reduced())return;if(typeof circle.animate==='function')circle.animate([{strokeDasharray:'0 100',opacity:.25},{strokeDasharray:target+' 100',opacity:1}],{duration:720,easing:ease.emphasized,fill:'none'});});}
 
  function navIndicator(nav,active){
-  if(!nav||!active)return;let indicator=nav.querySelector('.nexa-nav-indicator');if(!indicator){indicator=document.createElement('span');indicator.className='nexa-nav-indicator';indicator.setAttribute('aria-hidden','true');nav.prepend(indicator);}
-  const nr=nav.getBoundingClientRect(),ar=active.getBoundingClientRect();const x=ar.left-nr.left,y=ar.top-nr.top,w=ar.width,h=ar.height;indicator.style.setProperty('--nexa-nav-x',x+'px');indicator.style.setProperty('--nexa-nav-y',y+'px');indicator.style.setProperty('--nexa-nav-w',w+'px');indicator.style.setProperty('--nexa-nav-h',h+'px');
+  if(!nav||!active)return;
+  let indicator=nav.querySelector('.nexa-nav-indicator');
+  if(!indicator){
+   indicator=document.createElement('span');indicator.className='nexa-nav-indicator';indicator.setAttribute('aria-hidden','true');nav.prepend(indicator);
+  }
+  const nr=nav.getBoundingClientRect(),ar=active.getBoundingClientRect();
+  const target={x:ar.left-nr.left,y:ar.top-nr.top,w:ar.width,h:ar.height};
+  indicator.style.setProperty('--nexa-nav-y',target.y+'px');
+  indicator.style.setProperty('--nexa-nav-w',target.w+'px');
+  indicator.style.setProperty('--nexa-nav-h',target.h+'px');
+  if(reduced()){
+   if(indicator.__nexaNavRaf)cancelAnimationFrame(indicator.__nexaNavRaf);
+   indicator.__nexaNavRaf=0;indicator.__nexaNavX=target.x;indicator.__nexaNavV=0;
+   indicator.style.setProperty('--nexa-nav-x',target.x+'px');return;
+  }
+  // Lunaxy-style persistent selection carrier. Retarget the same physical object and preserve
+  // its current velocity instead of cancelling/restarting a CSS tween on every tab tap.
+  if(!Number.isFinite(indicator.__nexaNavX)){
+   indicator.__nexaNavX=target.x;indicator.__nexaNavV=0;indicator.__nexaNavTarget=target.x;
+   indicator.style.setProperty('--nexa-nav-x',target.x+'px');return;
+  }
+  indicator.__nexaNavTarget=target.x;
+  if(indicator.__nexaNavRaf)return;
+  let last=0;
+  const tick=now=>{
+   indicator.__nexaNavRaf=0;
+   if(!indicator.isConnected)return;
+   if(!last)last=now-16;
+   const dt=clamp((now-last)/1000,.006,.032);last=now;
+   let x=Number(indicator.__nexaNavX)||0,v=Number(indicator.__nexaNavV)||0;
+   const targetX=Number(indicator.__nexaNavTarget)||0;
+   // Near-critical spring: calm and monotonic-looking, but velocity survives rapid retargets.
+   const omega=14.2,zeta=.94;
+   const a=-omega*omega*(x-targetX)-2*zeta*omega*v;
+   v=clamp(v+a*dt,-5200,5200);x+=v*dt;
+   indicator.__nexaNavX=x;indicator.__nexaNavV=v;
+   indicator.style.setProperty('--nexa-nav-x',x+'px');
+   if(Math.abs(x-targetX)<.28&&Math.abs(v)<7){
+    indicator.__nexaNavX=targetX;indicator.__nexaNavV=0;indicator.style.setProperty('--nexa-nav-x',targetX+'px');return;
+   }
+   indicator.__nexaNavRaf=requestAnimationFrame(tick);
+  };
+  indicator.__nexaNavRaf=requestAnimationFrame(tick);
  }
  function routeAxis(from,to){const order=['home','todo','notes','timeline','daily','space'],a=order.indexOf(from),b=order.indexOf(to);if(from==='home'&&to!=='home')return 'child';if(to==='home'&&from!=='home')return 'parent';if(a>=0&&b>=0)return b>a?'forward':'back';return 'forward';}
  function markRouteMotion(body,from,to){

@@ -1,5 +1,10 @@
 # Nexa Project State
 
+## Stable 1.0.50 (versionCode 56)
+
+- Restore the exact Lab.8 persistent bottom navigation spring indicator (omega 14.2, damping ratio .94), with continuous velocity on rapid retarget and reduced-motion handling. Only navIndicator changed in app behavior; retain Stable 55 fixes.
+- Add executable frame-by-frame navigation regression test and Android asset parity verification.
+
 ## Stable 1.0.49 (versionCode 55)
 
 - Restore reliable center-dwell merging across full card bodies, including expanded checklists; preserve merge data guards and gap sorting.
