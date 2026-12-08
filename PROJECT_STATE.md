@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.48 (versionCode 54)
+
+- Restore Lab.8 Todo checklist child text inline editing; only the child's checkbox toggles completion. Blank or cancelled child text edits never delete the parent. Preserve all unrelated UI, animation, signing and data formats.
+
 ## Stable 1.0.47 (versionCode 53)
 
 - Remove the extra in-topic delete button and its dedicated styling at the user's request. Existing topic swipe deletion, confirmation, data protection, Note transition timing and all other behavior remain unchanged.

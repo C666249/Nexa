@@ -794,6 +794,7 @@ body {
 .todo-subitem.done .todo-subcheck::after { content:'✓'; color:#fff; font-size:11px; font-weight:800; }
 .todo-subitem__text { flex:1; min-width:0; font-size:13px; color:#4f473f; line-height:1.35; word-break:break-word; }
 .todo-subitem.done .todo-subitem__text { color:#a49b91; text-decoration:line-through; text-decoration-thickness:1.2px; }
+.todo-subitem__text.editing { outline:none; cursor:text; user-select:text; -webkit-user-select:text; background:rgba(246,195,65,.12); border-radius:4px; text-decoration:none!important; color:#4f473f!important; }
 .todo-subitem__delete {
   width:25px; height:25px; border:0; border-radius:8px; background:transparent;
   color:#c2b8ad; font-size:15px; line-height:1; opacity:.55;
@@ -6754,6 +6755,19 @@ function commitEdit() {
   if (!itemEl) return;
   const id = parseInt(itemEl.getAttribute('data-id'));
   const todo = todos.find(t => t.id === id);
+  const subRow = textEl.closest('.todo-subitem');
+  if (subRow) {
+    const entry = todo && (todo.checklist || []).find(item => Number(item.id) === Number(subRow.getAttribute('data-sub-id')));
+    if (!entry) return;
+    if (newText && newText !== entry.text) {
+      const previousText = entry.text;
+      entry.text = newText;
+      try { persistTodosWithoutRender(); }
+      catch (error) { entry.text = previousText; showToast('子项编辑未保存，请重试'); }
+    }
+    textEl.textContent = entry.text;
+    return;
+  }
   if (todo && newText && newText !== todo.text) {
     const wasNew = !todo.text;  // FAB-created empty todo → needs full render
     todo.text = newText;
@@ -8265,6 +8279,7 @@ todoCreateItems?.addEventListener('focus', syncTodoImeLayout);
 
 // ===== List event delegation =====
 todoListEl.addEventListener('click', (e) => {
+  if (editingEl && editingEl.closest('.todo-subitem') && !editingEl.contains(e.target)) commitEdit();
   const checklistToggle = e.target.closest('.todo-checklist-toggle');
   if (checklistToggle) {
     e.stopPropagation();
@@ -8280,7 +8295,13 @@ todoListEl.addEventListener('click', (e) => {
     const todoId = parseInt(itemEl.getAttribute('data-id'));
     const subId = Number(subItem.getAttribute('data-sub-id'));
     if (e.target.closest('.todo-subitem__delete')) deleteChecklistItem(todoId, subId);
-    else toggleChecklistItem(todoId, subId);
+    else if (e.target.closest('.todo-subcheck')) toggleChecklistItem(todoId, subId);
+    else {
+      const textEl = e.target.closest('.todo-subitem__text');
+      const todo = todos.find(t => t.id === todoId);
+      const entry = todo && (todo.checklist || []).find(item => Number(item.id) === subId);
+      if (textEl && entry) startEdit(textEl, entry, e);
+    }
     return;
   }
   const checklistAdd = e.target.closest('.todo-checklist-add');
@@ -8335,10 +8356,24 @@ document.addEventListener('click', (e) => {
 // Keyboard support for editing
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && editingEl) {
+    if (editingEl.closest('.todo-subitem') && (e.isComposing || e.keyCode === 229)) return;
     e.preventDefault();
     commitEdit();
   }
   if (e.key === 'Escape' && editingEl) {
+    const subRow = editingEl.closest('.todo-subitem');
+    if (subRow) {
+      const parentId = Number(subRow.closest('.todo-item')?.getAttribute('data-id'));
+      const subId = Number(subRow.getAttribute('data-sub-id'));
+      const entry = todos.find(t => Number(t.id) === parentId)?.checklist?.find(item => Number(item.id) === subId);
+      const textEl = editingEl;
+      editingEl = null;
+      textEl.contentEditable = 'false';
+      textEl.classList.remove('editing');
+      if (entry) textEl.textContent = entry.text;
+      window.getSelection().removeAllRanges();
+      return;
+    }
     editingEl.contentEditable = 'false';
     editingEl.classList.remove('editing');
     const oldText = editingEl.textContent;
