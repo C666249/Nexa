@@ -11,10 +11,10 @@ test('multiple imported children land as one full measured region',()=>{
 test('merge carrier reaches exact bounds while fully opaque and remains stationary before handoff',()=>{
  const from={left:12,top:400,width:300,height:64},to={left:24,top:110,width:276,height:42};
  const p=m.todoMergeLandingFrames(from,to);
- a.equal(p.frames[0].transform,'translate3d(0,0,0)');
- a.equal(p.frames[0].width,'300px');a.equal(p.frames[0].height,'64px');
- a.equal(p.frames[1].transform,'translate3d(12px,-290px,0)');
- a.equal(p.frames[1].width,'276px');a.equal(p.frames[1].height,'42px');
+ a.equal(p.frames[0].transform,'translate3d(0,0,0) scale('+(300/276)+','+(64/42)+')');
+ a.equal(p.width,276);a.equal(p.height,42);
+ a.equal(p.frames[1].transform,'translate3d(12px,-290px,0) scale(1,1)');
+ a.ok(p.frames.every(f=>!('width' in f)&&!('height' in f)&&!('borderRadius' in f)));
  a.ok(p.frames.every(f=>f.opacity===1));
  a.equal(p.frames[2].transform,p.frames[1].transform);
  a.ok(Math.abs((1-p.arrival)*p.duration-64)<.01);

@@ -1,0 +1,3 @@
+# Stable 60 / 1.0.54
+
+Source review found likely merge jank causes: animated width/height/border-radius on carrier, full Todo DOM recreation, all-neighbour WAAPI reflows, duplicate serialization, and repeated linear manual-order lookup during sorting. Replace carrier geometry with fixed layout + transform; keep opaque exact endpoint and 64ms hold. Batch geometry, animate near-viewport neighbours only, retain unrelated DOM nodes, skip duplicate already-committed write, precompute ranks. For very tall destination cards omit animated full-height clip but retain imported-row carrier and atomic handoff. Keep native synchronization and merge/undo semantics. This is a source-based performance fix, not measured FPS; real device profile/acceptance pending.

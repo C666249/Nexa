@@ -4510,11 +4510,18 @@ function todoOrderMap() {
 }
 function sortTodoGroup(items, dateKey) {
   var map = todoOrderMap();
+  // Convert each manual order to a rank map once, rather than copying and
+  // searching the entire order array for every sort comparison.
+  const ranks = {};
+  for(const status of ['active','completed']){
+    const order=Array.isArray(map[dateKey+':'+status])?map[dateKey+':'+status]:(Array.isArray(map[dateKey])?map[dateKey]:[]);
+    const rank=new Map();
+    order.forEach((value,index)=>{const id=Number(value);if(!Number.isNaN(id)&&!rank.has(id))rank.set(id,index);});
+    ranks[status]=rank;
+  }
   function rankFor(todo) {
     var status = todo.status === 'completed' ? 'completed' : 'active';
-    var order = Array.isArray(map[dateKey + ':' + status]) ? map[dateKey + ':' + status] : (Array.isArray(map[dateKey]) ? map[dateKey] : []);
-    var index = order.map(Number).indexOf(Number(todo.id));
-    return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+    return ranks[status].get(Number(todo.id))??Number.MAX_SAFE_INTEGER;
   }
   return items.sort(function(a,b){
     var ad=a.status==='completed'?1:0, bd=b.status==='completed'?1:0;
@@ -4568,9 +4575,9 @@ function getDefaultTodos() {
 function nexaSurfaceState() {
   return nexaSurfaceState.value || (nexaSurfaceState.value = {todo:true,notes:true,daily:true,day:''});
 }
-function saveTodos() {
+function saveTodos(alreadyStored) {
   nexaSurfaceState().todo = true;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+  if(alreadyStored!==true)localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
   if (window.NexaShell) window.NexaShell.dataChanged();
   updateCategories();
   updateCounts();
@@ -6831,7 +6838,10 @@ function mergeStableTodoPair(sourceId,targetId,landing) {
     showToast('合并未保存，原任务已保留');return false;
   }
   const flow=landing?null:window.NexaMotion?.captureFlow?.(todoListEl);
-  todos=next;saveTodos();render();updateStats();if(!landing)window.NexaMotion?.animateReflow?.(flow,todoListEl);
+  // Merge has already durably stored its new records above. Keep unrelated DOM
+  // nodes (including large expanded checklists) instead of rebuilding their markup.
+  const retained=landing?new Map([...todoListEl.querySelectorAll('.todo-item[data-id]')].filter(el=>Number(el.dataset.id)!==Number(source.id)&&Number(el.dataset.id)!==Number(target.id)).map(el=>[String(el.dataset.id),el])):null;
+  todos=next;saveTodos(true);render(retained);updateStats();if(!landing)window.NexaMotion?.animateReflow?.(flow,todoListEl);
   if(landing){landing.id=Number(merged.id);landing.applied=true;landing.childIds=(source.checklist?.length?source.checklist.map(x=>x.id):[source.id]).map(Number);}
   showUndoToast({kind:'todo-merge',id:merged.id,label:existing?'已合并到清单':'已合并为新清单',restore:function(){
     const current=todos.find(t=>Number(t.id)===Number(merged.id));if(!current)return;

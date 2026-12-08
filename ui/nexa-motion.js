@@ -476,12 +476,17 @@
   const distance=Math.hypot(to.left-from.left,to.top-from.top);
   const duration=Math.round(clamp(570+distance*.27,570,780));
   const hold=Math.min(.12,64/duration),arrival=1-hold;
-  const end={transform:'translate3d('+(to.left-from.left)+'px,'+(to.top-from.top)+'px,0)',width:to.width+'px',height:to.height+'px',borderRadius:'0px',opacity:1};
-  return {duration,arrival,frames:[
-   {offset:0,transform:'translate3d(0,0,0)',width:from.width+'px',height:from.height+'px',borderRadius:'14px',opacity:1,easing:'cubic-bezier(.19,.78,.22,1)'},
+  // Fixed final layout: interpolate compositor geometry, never width/height per frame.
+  const sx=from.width/Math.max(1,to.width),sy=from.height/Math.max(1,to.height);
+  const end={transform:'translate3d('+(to.left-from.left)+'px,'+(to.top-from.top)+'px,0) scale(1,1)',opacity:1};
+  return {duration,arrival,width:to.width,height:to.height,sourceScaleX:1/sx,sourceScaleY:1/sy,frames:[
+   {offset:0,transform:'translate3d(0,0,0) scale('+sx+','+sy+')',opacity:1,easing:'cubic-bezier(.19,.78,.22,1)'},
    {...end,offset:arrival},
    {...end,offset:1}
   ]};
+ }
+ function todoMergeNearViewport(rect,top,bottom,margin=120){
+  return !!rect&&rect.top+rect.height>=top-margin&&rect.top<=bottom+margin;
  }
  function landTodoDrag(proxy,destination,container,before,options,done){
   const animations=[],hidden=[],cleanupNodes=[];
@@ -498,7 +503,8 @@
   if(!from.width||!to.width||!to.height){finish();return null;}
   const merge=options.merge===true;
   const oldTarget=options.oldTarget;
-  const targetChildren=merge?[...destination.querySelectorAll('.todo-subitem[data-sub-id]')].filter(el=>options.childIds.includes(Number(el.dataset.subId))):[];
+  const importedIds=new Set(merge?options.childIds:[]);
+  const targetChildren=merge?[...destination.querySelectorAll('.todo-subitem[data-sub-id]')].filter(el=>importedIds.has(Number(el.dataset.subId))):[];
   const imported=targetChildren.map(el=>({el,rect:el.getBoundingClientRect()})).filter(item=>item.rect.width>0&&item.rect.height>0);
   const aim=todoMergeBounds(imported.map(item=>item.rect),destination.querySelector('.todo-item__main')?.getBoundingClientRect()||to);
   const mergeFlight=merge?todoMergeLandingFrames(from,aim):null;
@@ -508,14 +514,19 @@
    if(typeof el.animate!=='function')return;
    const a=el.animate(frames,{duration:ms,easing,fill:'both'});animations.push(a);return a;
   };
-  // Neighbour positions are measured before the data transaction and after actual layout.
+  // Read geometry in a single batch before starting animations. Merge only animates
+  // neighbours that are visible/near-visible at either endpoint, not the full database.
+  const viewTop=root.visualViewport?.offsetTop||0,viewBottom=viewTop+(root.visualViewport?.height||root.innerHeight||0);
+  const shifts=[];
   for(const el of flowRows(container)){
    if(el===destination)continue;
    const old=before?.get(motionKey(el));if(!old)continue;
    const r=el.getBoundingClientRect(),dx=old.left-r.left,dy=old.top-r.top;
    if(Math.abs(dx)<.5&&Math.abs(dy)<.5)continue;
-   play(el,[{transform:'translate3d('+dx+'px,'+dy+'px,0)'},{transform:'translate3d(0,0,0)'}],duration,'cubic-bezier(.18,.80,.24,1)');
+   if(merge&&!todoMergeNearViewport(old,viewTop,viewBottom)&&!todoMergeNearViewport(r,viewTop,viewBottom))continue;
+   shifts.push({el,dx,dy});
   }
+  for(const {el,dx,dy} of shifts)play(el,[{transform:'translate3d('+dx+'px,'+dy+'px,0)'},{transform:'translate3d(0,0,0)'}],duration,'cubic-bezier(.18,.80,.24,1)');
   proxy.classList.remove('nexa-reorder-clone');
   proxy.classList.add('nexa-drop-flight');
   proxy.style.left=from.left+'px';proxy.style.top=from.top+'px';proxy.style.transform='none';
@@ -537,10 +548,12 @@
    const sourceBackground=getComputedStyle(proxy).backgroundColor;
    const targetBackground=getComputedStyle(destination.querySelector('.todo-item__inner')||destination).backgroundColor;
    proxy.classList.add('nexa-merge-flight');
-   proxy.style.width=from.width+'px';proxy.style.height=from.height+'px';
+   // The carrier and both faces have fixed dimensions for the entire flight.
+   proxy.style.width=mergeFlight.width+'px';proxy.style.height=mergeFlight.height+'px';
    const sourceFace=document.createElement('div');
    sourceFace.className='nexa-merge-source-face';
    sourceFace.style.backgroundColor=sourceBackground;
+   Object.assign(sourceFace.style,{width:from.width+'px',height:from.height+'px',right:'auto',bottom:'auto',transformOrigin:'top left',transform:'scale('+mergeFlight.sourceScaleX+','+mergeFlight.sourceScaleY+')'});
    sourceFace.append(...proxy.childNodes);
    const finalFace=document.createElement('div');
    finalFace.className='nexa-merge-final-face';
@@ -562,18 +575,20 @@
    const cut=Math.max(0,to.height-(oldTarget?.height??aim.height));
    destination.classList.add('nexa-drop-growing');cleanupNodes.push(destination);
    const arrival=mergeFlight.arrival;
-   play(destination,[
-    {offset:0,transform:'translate3d('+dx+'px,'+dy+'px,0)',clipPath:'inset(0 0 '+cut+'px 0 round 16px)',easing:'cubic-bezier(.19,.78,.22,1)'},
-    {offset:arrival,transform:'translate3d(0,0,0)',clipPath:'inset(0 0 0 0 round 16px)'},
-    {offset:1,transform:'translate3d(0,0,0)',clipPath:'inset(0 0 0 0 round 16px)'}
-   ],duration,'linear');
+   // Keep a single target reveal on normal-size cards; very tall checklists
+   // skip the expensive full-height animated clip, but retain flight and row ownership.
+   const clipGrowth=to.height<=Math.max(1,viewBottom-viewTop)*1.6;
+   const targetStart={offset:0,transform:'translate3d('+dx+'px,'+dy+'px,0)',easing:'cubic-bezier(.19,.78,.22,1)'};
+   const targetEnd={transform:'translate3d(0,0,0)'};
+   if(clipGrowth){targetStart.clipPath='inset(0 0 '+cut+'px 0 round 16px)';targetEnd.clipPath='inset(0 0 0 0 round 16px)';}
+   play(destination,[targetStart,{...targetEnd,offset:arrival},{...targetEnd,offset:1}],duration,'linear');
    play(proxy,mergeFlight.frames,duration,'linear');
    if(imported.length){
     // The source's appearance morphs into the exact child rows very near the endpoint.
     // Both layers occupy the same carrier, and real child rows stay hidden until finish().
     const morphStart=arrival*.86;
     play(finalFace,[{opacity:0,offset:0},{opacity:0,offset:morphStart},{opacity:1,offset:arrival},{opacity:1,offset:1}],duration,'linear');
-    play(sourceFace,[{opacity:1,offset:0},{opacity:1,offset:morphStart},{opacity:0,offset:arrival},{opacity:0,offset:1}],duration,'linear');
+    // Keep the opaque source under the incoming face; no second fade or transparent gap.
    }
 
   }
@@ -1032,5 +1047,5 @@
 
  function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installStickySearch();installLowerThirdReveal();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
  if(hasDOM()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else setTimeout(install,0);}
- return {ease,reduced,captureFlow,todoLandingDuration,todoLandingPlan,todoMergeBounds,todoMergeLandingFrames,animateTodoCompletion,completionFlightDuration,findTodoMergeTarget,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,mergeTodoPairData,restoreTodoPairData,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
+ return {ease,reduced,captureFlow,todoLandingDuration,todoLandingPlan,todoMergeBounds,todoMergeLandingFrames,todoMergeNearViewport,animateTodoCompletion,completionFlightDuration,findTodoMergeTarget,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,mergeTodoPairData,restoreTodoPairData,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
 });

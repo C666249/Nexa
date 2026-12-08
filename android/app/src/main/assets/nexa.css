@@ -855,3 +855,7 @@ body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:va
 .nexa-space-hub-card[data-nexa-route="timeline"]{background:linear-gradient(130deg,#FFFDF8 58%,#F0E8F3)}
 .nexa-space-hub-card[data-nexa-route="timeline"] .nexa-space-hub-icon{color:#8E7EA1;background:#EEE8F1}
 .nexa-gesture-underlay[data-action="favorite"][data-favorite-next="remove"] .nexa-gesture-hint__icon svg{fill:none;stroke:currentColor}
+
+/* Stable 60: fixed merge-face geometry; carrier moves on the compositing path. */
+.nexa-drop-flight.nexa-merge-flight{will-change:transform;contain:layout paint style}
+.nexa-merge-final-face{will-change:opacity}

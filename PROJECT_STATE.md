@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.54 (versionCode 60)
+
+- Merge performance: fixed-size visual carrier with transform-only flight, retained unrelated Todo nodes, batched geometry reads, visible-neighbour reflow, no redundant Todo storage write, linear-time manual-order rank preparation. Preserve full-opacity exact bounds and 64ms stationary handoff; very tall targets omit expensive full-height clip animation. Native synchronization and data transaction unchanged.
+
 ## Stable 1.0.53 (versionCode 59)
 
 - Restore Home/Todo/Note/Daily/Space bottom navigation; Timeline is an independent Space hub card with Space selected and back navigation to Space. Keep Timeline/Mindspace data and spring indicator unchanged.
