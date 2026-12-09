@@ -250,7 +250,7 @@
    while(remaining-->0&&token===generation&&!closed){
     setBusy(true,'模型正在分析…');const v=await request(cfg,token);if(token!==generation||closed)return;
     history.push({role:'assistant',content:JSON.stringify(v)});
-    if(own(v,'reply')){const reply=humanReply(v.reply);if(lastWriteReceipt){if(reply&&!/^(操作完成|已完成)[。！!]*$/.test(reply)){const extra=document.createElement('div');extra.className='nexa-agent-receipt-extra';extra.textContent=reply;lastWriteReceipt.after(extra);}}else if(reply)bubble('ai',reply);lastWriteReceipt=null;setBusy(false);return;}
+    if(own(v,'reply')){const reply=humanReply(v.reply);if(turn?.stats.size&&!lastWriteReceipt&&/^(?:已|共|今天|今日|近|最近|当前|本周|截至)/.test(reply)&&reply.length<95){trace('统计结果已展示');setBusy(false);return;}if(lastWriteReceipt){if(reply&&!/^(操作完成|已完成)[。！!]*$/.test(reply)){const extra=document.createElement('div');extra.className='nexa-agent-receipt-extra';extra.textContent=reply;lastWriteReceipt.after(extra);}}else if(reply)bubble('ai',reply);lastWriteReceipt=null;setBusy(false);return;}
     if(own(v,'output')){renderOutput(v.output);lastWriteReceipt=null;setBusy(false);return;}
     if(own(v,'clarify')){clarify(v.clarify,cfg,token,remaining);return;}
     if(v.tool==='open_target'){try{resolveOpen(v.args,cfg,token,remaining);return;}catch(e){recordResult(v.tool,{ok:false,message:e.message});continue;}}

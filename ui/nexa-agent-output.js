@@ -53,7 +53,7 @@ function chartSvg(b){
  else {const total=b.data.reduce((a,p)=>a+p.value,0),r=76,circ=2*Math.PI*r;let acc=0;b.data.forEach((p,i)=>{const len=p.value/total*circ;if(len>0)s.append(svgEl('circle',{cx:105,cy:105,r,fill:'none',stroke:colors[i%colors.length],'stroke-width':29,'stroke-dasharray':len+' '+(circ-len),'stroke-dashoffset':-acc,transform:'rotate(-90 105 105)'}));acc+=len;});label(s,105,110,String(Math.round(total*100)/100),{'text-anchor':'middle','font-size':18});b.data.slice(0,10).forEach((p,i)=>{s.append(svgEl('rect',{x:210,y:14+i*23,width:10,height:10,rx:3,fill:colors[i%colors.length]}));label(s,225,23+i*23,clipLabel(p.label,10)+' '+Math.round(p.value/total*100)+'%',{'font-size':11});});if(n>10)label(s,210,248,'其余请查看数据表',{ 'font-size':10});}
  s.setAttribute('aria-label',b.title);return s;
 }
-function mapLines(text){const out=[];let line='',units=0;for(const ch of Array.from(text)){const u=/[\x00-\x7f]/.test(ch)?.55:1;if(units+u>14&&line){out.push(line);line='';units=0;}line+=ch;units+=u;}if(line)out.push(line);return out;}
+function mapLines(text){const out=[];let line='',units=0;for(const ch of Array.from(text)){const u=/[\x00-\x7f]/.test(ch)?.55:1;if(units+u>12&&line){out.push(line);line='';units=0;}line+=ch;units+=u;}if(line)out.push(line);return out;}
 function mapLayout(root,collapsed=new Set()){
  const nodes=[],links=[];let cursor=20,depthMax=0;
  function walk(n,depth,key,parent,branch){
@@ -98,8 +98,16 @@ function treeFromReply(text){
  for(let i=first;i<lines.length;i++){const raw=lines[i];if(!raw.trim()||raw.trim().startsWith(fence))break;const m=raw.match(/^([ │|\t]*)(?:├─+|└─+)\s*(.+)$/);if(!m)return null;const depth=Math.floor(m[1].replace(/\t/g,'    ').length/4)+1;if(depth>5||depth>stack.length||!m[2].trim()||m[2].length>100||++n>47)return null;const child={label:m[2].trim(),children:[]};stack[depth-1].children.push(child);stack.length=depth;stack.push(child);}
  if(!n)return null;try{return validateBlock({type:'mindmap',title:rootLabel,root});}catch(_){return null;}
 }
-function statsIntent(text){const t=String(text).trim().replace(/[。！？?!]$/,'');if(t.length>65||/并且|同时|导出|生成|报告|文档|文件|删除|创建|修改|比较|对比|为什么|原因/.test(t))return null;if(!/^(?:请|帮我|给我|我想|查看|看看|查一下|统计|显示|告诉我|最近|今天|近|过去|这周|本周|本月|我的|我今天|我最近)/.test(t))return null;if(!/笔记/.test(t)||!/(打开|访问|使用|点击|次数|频率)/.test(t))return null;if(/昨天|上周|上月|今年|去年|明天|前天|指定|某篇/.test(t))return null;const period=/(30天|三十天|本月|一个月)/.test(t)?'month':/(7天|七天|一周|这周|本周|最近几天)/.test(t)?'week':'today';return {period};}
-function visualKey(b){if(b.type==='chart')return 'chart:'+JSON.stringify(b.data.map(x=>[x.label,x.value]));if(b.type==='table')return 'table:'+JSON.stringify([b.columns,b.rows]);return b.type+':'+JSON.stringify(b.root||b.content||b.text);}
+function statsIntent(text){
+ const t=String(text).trim().replace(/[。！？?!]$/,'');
+ if(t.length>65||/并且|同时|导出|生成|报告|文档|文件|删除|创建|修改|比较|对比|为什么|原因|昨天|上周|上月|今年|去年|明天|前天|指定|某篇/.test(t))return null;
+ // Only unambiguous aggregate commands: no arbitrary text is executed locally.
+ if(!/^(?:请|帮我|给我|我想|查看|看看|查一下|统计|显示|告诉我|最近|今天|近|过去|这周|本周|本月|我的|我今天|我最近)/.test(t)||!/笔记/.test(t)||!/(次数|频率|排行|排名|最多|最常|使用统计|访问统计|统计笔记使用)/.test(t))return null;
+ if(/打开|查看/.test(t)&&/名为|标题|叫做|叫作/.test(t))return null;
+ const period=/(30天|三十天|本月|一个月)/.test(t)?'month':/(7天|七天|一周|这周|本周|最近几天)/.test(t)?'week':'today';
+ return {period};
+}
+function visualKey(b){if(b.type==='chart')return 'chart:'+JSON.stringify(b.data.map(x=>[x.label,x.value]).sort((a,z)=>String(a[0]).localeCompare(String(z[0]))||a[1]-z[1]));if(b.type==='table')return 'table:'+JSON.stringify([b.columns,b.rows]);return b.type+':'+JSON.stringify(b.root||b.content||b.text);}
 function renderVisual(raw,{onImage,onTable}={}){
  const b=validateBlock(raw);if(!['chart','mindmap','table'].includes(b.type))fail('不是可视化块');
  const root=el('section',null,'fmv-agent-output fmv-output-'+b.type),head=el('strong',b.title),viewport=el('div',null,'fmv-output-viewport'),controls=el('div',null,'fmv-output-actions');root.append(head,viewport,controls);
