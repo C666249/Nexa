@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.82 (versionCode 88)
+
+- Agent: preserve bounded text-only conversation evidence across session restore and provider configuration; persist real tool results and choice labels; restore known records without replay, keep current image payload transient, include bounded attachment text excerpts, distinguish page context from follow-up references. Editorial warm-neutral layout, narrower user bubbles, unboxed assistant text, restrained purple selection accents, neutral suggestions and composer; keep FMV motion, native rich output, existing gestures and signed release workflow unchanged. Source regression added; CI and physical device acceptance required.
+
 ## Stable 1.0.81 (versionCode 87)
 
 - Focus Guide V2 on Nexa-specific interactions rather than obvious navigation or create/search controls. Three optional basics: ordinary Todo tri-state, left swipe reminder/deep delete with isolated real resolver practice, and two-finger Agent wake. Contextual and on-demand lessons: right-swipe favorite, drag/merge, Note move/delete/title level, distinct reminder types, Agent context/history/sheet/multimodal/results. Fresh skip skips basics only, existing explicit tips preference preserved. No business changes; device guide practice still to verify.
