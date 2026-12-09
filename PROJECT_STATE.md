@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.59 (versionCode 65)
+
+- Agent: global top overlay, nav hidden until reverse collapse, single grip, 480ms bottom-edge growth/340ms closure with content release; native keyboard inset retained. Custom model choices, soft-gradient input, long press copy/edit any sent message as new message; assistant replies copyable. Shared sheet grip adoption removes duplicates from Todo create, Note attachment import, file and image actions; solid Daily history/detail/calendar, Note topic/recycle headers. Existing Agent tools and merge data unchanged; visual/IME/clipboard device checks pending.
+
 ## Stable 1.0.58 (versionCode 64)
 
 - Rebuild AI as a model-first Agent: Home concave-diamond entry, keyboard-aware bottom sheet, Agnes/DeepSeek key settings, bounded iterative JSON tool protocol, local search results with real clickable IDs, reviewed writes for Todo and Note/Topic. Legacy regex executor remains compatibility code but is not the active send path. No arbitrary model code execution or whole database upload. Provider end-to-end and device acceptance pending.

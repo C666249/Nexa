@@ -1,0 +1,3 @@
+# Stable 65 / 1.0.59
+
+FMV continuous-motion and default-ui contracts: actual root causes AI z-index 310 versus nav 400; generic grip plus Agent pseudo-element; duplicate grips in Todo create, Note import, file and image actions. Portal overlay, one own drag handler, fixed-size clipped growth/reverse closure, delayed content, native IME retained, custom selector and gradient input; long press 420ms/10px movement cancel, local copy success feedback, edit as new request. Reuse existing grips, add image dismissal, solid Daily history/detail/calendar, Note topic and recycle headers. No changes to Agent core/host, signing, storage or merge. Real device validation pending.

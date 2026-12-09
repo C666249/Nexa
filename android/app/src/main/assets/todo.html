@@ -8889,7 +8889,7 @@ function openAiChat() {
 }
 
 function closeAiChat() {
-  window.NexaAgent?.onClose();
+  if(window.NexaAgent){window.NexaAgent.onClose();return;}
   aiCancelEditMessage(true);
   aiCloseAllUserMessageActions();
   var modal = document.getElementById('aiChatModal');
@@ -12862,6 +12862,7 @@ document.addEventListener('selectionchange', function() {
 // Android system back: always consume the deepest visible layer first.
 // Native MainActivity asks this function before it considers leaving the app.
 function handleBackPress() {
+  if(typeof window!=='undefined'&&window.NexaAgent&&aiChatIsOpen()){window.NexaAgent.back();return 'ai-chat';}
   if(typeof window!=='undefined'&&window.NexaMotion?.cancelTodoDrag?.())return 'todo-drag';
   var el;
 

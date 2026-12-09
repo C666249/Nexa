@@ -48,6 +48,6 @@ test('home entry, tool-result links and keyboard-aware bottom sheet are wired; A
  assert.match(html,/<script src="nexa-agent-core\.js"><\/script>\s*<script src="nexa-agent-host\.js"><\/script>\s*<script src="nexa-agent\.js"><\/script>/);
  assert.match(ui,/runtime\.prepare\(v\.tool,v\.args\)/);
  assert.match(ui,/确认执行/);assert.match(ui,/runtime\.execute\(plan\)/);
- assert.match(ui,/b\.dataset\['nexa'\+kind\]/);assert.match(css,/nexaAgentRise 480ms/);
+ assert.match(ui,/b\.dataset\['nexa'\+kind\]/);assert.match(css,/clip-path 480ms cubic-bezier\(\.16,\.78,\.20,1\)/);
  for(const p of ['nexa-agent-core.js','nexa-agent-host.js','nexa-agent.js','nexa-shell.js','nexa-workspace.js','nexa.css','todo.html'])assert.equal(read('ui/'+p),read('android/app/src/main/assets/'+p),p);
 });
