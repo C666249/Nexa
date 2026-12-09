@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.71 (versionCode 77)
+
+- App-wide Agent wake gestures within Nexa only: two parallel fingers down, or 260ms right inset-edge hold with haptic, left drag into temporary concave-diamond target, breathing/periodic haptic while inside, release to commit. Direction lock and control/selection exclusions; cancellation and bounded feedback, no permanent touch overlay. Reuse existing Agent and native haptic bridge. Fix prior drawer test selecting the wrong CSS rule, retain its assertions. No signing, package or Note data changes; device acceptance pending.
+
 ## Stable 1.0.70 (versionCode 76)
 
 - Agent history drawer removes nested animated rectangular clipping, preserves its rounded edge and translates one persistent surface. Shade fills the sheet with explicit square geometry, shares 340ms timing; history rows remain present through close and interrupted reopen. Based on user recording; no reader/Note/data/signing changes. Device visual acceptance pending.

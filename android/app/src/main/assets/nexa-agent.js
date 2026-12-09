@@ -501,7 +501,7 @@
  sheet.addEventListener('touchcancel',()=>{sideGesture=null;},{passive:true});
  sheet.addEventListener('click',e=>{if(performance.now()<blockSideClick){e.preventDefault();e.stopImmediatePropagation();}},true);
  function initHistory(){sessions=loadSessions();const saved=sessions[0];currentSessionId=newSession().id;if(saved)switchSession(saved.id);}
- function onOpen(){if(!closed)return;closed=false;++lifecycle;clearTimeout(hideTimer);previousFocus=document.activeElement;
+ function onOpen(){if(!closed)return;resetAppWake();closed=false;++lifecycle;clearTimeout(hideTimer);previousFocus=document.activeElement;
   modal.classList.add('active');modal.setAttribute('aria-hidden','false');document.body.classList.add('nexa-agent-visible');
   sheet.style.setProperty('--agent-drag','0px');void sheet.offsetWidth;modal.classList.add('agent-open');sheet.focus({preventScroll:true});window.NexaAgentRich?.start();}
  function onClose(afterClose){
@@ -526,4 +526,112 @@
  function providerTap(){if(providerBlocked){providerBlocked=false;return;}switchProvider();}
  window.NexaAgent={send,settings,providerTap,onOpen,onClose,back,richMenu(id){const box=messages.querySelector('[data-rich-id="'+Number(id)+'"]');if(box)messageActions(box);}};
  initHistory();
+
+ // FMV app-wide invocation: no permanent overlay or Android cross-app permission.
+ // Keep the gesture's recognition state separate from the temporary confirmation surface.
+ function wakeEdgeCandidate(x,y,width,top,bottom){
+  const inset=width-x;return inset>=16&&inset<=40&&y>=top+56&&y<=bottom-56;
+ }
+ function wakePairIntent(a,b){
+  const dy=Math.min(a.dy,b.dy),drift=Math.max(Math.abs(a.dx),Math.abs(b.dx));
+  return dy>=64&&dy>drift*1.5&&Math.abs(a.dy-b.dy)<=40&&Math.abs(a.dx-b.dx)<=36;
+ }
+ function wakeTargetContains(x,y,cx,cy,radius){return Math.hypot(x-cx,y-cy)<=radius;}
+ function installAppWake(){
+  const layer=document.createElement('div');layer.className='nexa-agent-wake';layer.setAttribute('aria-hidden','true');
+  const target=document.createElement('div');target.className='nexa-agent-wake-target';
+  const glyph=document.createElementNS('http://www.w3.org/2000/svg','svg');glyph.setAttribute('viewBox','0 0 24 24');glyph.setAttribute('aria-hidden','true');
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M12 2 Q14 10 22 12 Q14 14 12 22 Q10 14 2 12 Q10 10 12 2Z');glyph.append(path);target.append(glyph);
+  const hint=document.createElement('div');hint.className='nexa-agent-wake-hint';hint.textContent='拖入菱形，松手唤醒';
+  const finger=document.createElement('div');finger.className='nexa-agent-wake-finger';layer.append(target,finger,hint);document.body.append(layer);
+  let first=null,edge=null,pair=null,hold=0,pulse=0,expiry=0,blockedUntil=0,owned=false,syntheticCancel=false;
+  const visibleBounds=()=>{const v=window.visualViewport;return {width:window.innerWidth,top:v?.offsetTop||0,bottom:v?v.offsetTop+v.height:window.innerHeight};};
+  const touchBy=(list,id)=>Array.from(list||[]).find(t=>t.identifier===id);
+  const point=t=>({id:t.identifier,x:t.clientX,y:t.clientY});
+  const haptic=kind=>{try{if(typeof AndroidBridge!=='undefined'&&AndroidBridge.performHaptic)AndroidBridge.performHaptic(kind);else navigator.vibrate?.(kind==='armed'?24:12);}catch(_){}};
+  function stopPulse(){clearInterval(pulse);pulse=0;try{navigator.vibrate?.(0);}catch(_){}}
+  function hide(){layer.classList.remove('visible','ready');stopPulse();}
+  function reset(){clearTimeout(hold);clearTimeout(expiry);hold=expiry=0;first=edge=pair=null;owned=false;hide();}
+  function allowed(){
+   if(!closed||document.hidden||modal.classList.contains('active'))return false;
+   const s=window.getSelection();if(s&&s.rangeCount&&!s.isCollapsed)return false;
+   // Do not steal gestures from a blocking business/system-style modal or full-screen media.
+   if(document.querySelector('#confirmOverlay.active,#onboardingWelcome.active,#onboardingOverlay.active,#noteImagePreview.active,#noteFileActionsOverlay.active'))return false;
+   return true;
+  }
+  const control=e=>e.target?.closest?.('button,input,textarea,select,a,[role="button"],.nexa-sheet-grab,.note-format-bar,.note-image-figure,.note-file-card,.nexa-nav');
+  function eat(e){if(e.cancelable)e.preventDefault();e.stopImmediatePropagation();}
+  function cancelLocal(targetEl){
+   // Release existing Todo hold/drag ownership and existing touch swipe state only after we claim.
+   window.NexaMotion?.cancelTodoDrag?.();
+   if(!targetEl?.isConnected)return;
+   syntheticCancel=true;try{targetEl.dispatchEvent(new TouchEvent('touchcancel',{bubbles:true,cancelable:false,touches:[],targetTouches:[],changedTouches:[]}));}catch(_){}finally{syntheticCancel=false;}
+  }
+  function armEdge(){
+   if(!edge||!allowed())return reset();
+   const b=visibleBounds();if(b.bottom-b.top<140)return reset();
+   const e=edge;e.armed=true;owned=true;cancelLocal(e.el);
+   e.cx=Math.max(56,Math.min(b.width-78,b.width*.66));e.cy=Math.max(b.top+74,Math.min(b.bottom-74,e.y));e.radius=39;
+   layer.style.setProperty('--wake-x',e.cx+'px');layer.style.setProperty('--wake-y',e.cy+'px');
+   layer.style.setProperty('--wake-fx',e.x+'px');layer.style.setProperty('--wake-fy',e.y+'px');
+   layer.classList.add('visible');haptic('armed');
+   // Bound a stuck gesture; no vibration or animation can survive cancellation/backgrounding.
+   expiry=setTimeout(()=>{if(edge){edge.expired=true;edge.inside=false;hide();}},10000);
+  }
+  function edgeMove(t){
+   if(!edge||edge.expired)return;
+   const e=edge,dx=e.x-t.clientX,dy=t.clientY-e.y;
+   layer.style.setProperty('--wake-fx',t.clientX+'px');layer.style.setProperty('--wake-fy',t.clientY+'px');
+   if(!e.direction&&Math.max(Math.abs(dx),Math.abs(dy))>12)e.direction=dx>0&&dx>Math.abs(dy)*1.5?'left':'rejected';
+   const inside=e.direction==='left'&&dx>=48&&wakeTargetContains(t.clientX,t.clientY,e.cx,e.cy,e.radius+(e.inside?8:0));
+   if(inside===!!e.inside)return;e.inside=inside;layer.classList.toggle('ready',inside);
+   if(inside){haptic('confirm');stopPulse();pulse=setInterval(()=>{if(edge===e&&e.inside&&!document.hidden)haptic('tick');else stopPulse();},220);}else stopPulse();
+  }
+  function invoke(){reset();blockedUntil=performance.now()+400;haptic('confirm');if(allowed())openAiChat();}
+  function start(e){
+   if(syntheticCancel||!e.isTrusted)return;
+   if(owned){eat(e);if(e.touches.length>2||edge?.armed&&e.touches.length!==1){if(edge){edge.expired=true;edge.inside=false;}if(pair)pair.rejected=true;hide();}return;}
+   if(!allowed()){reset();return;}
+   if(e.touches.length===1){
+    reset();const t=e.touches[0],b=visibleBounds();first={...point(t),t:performance.now(),el:e.target,moved:false,control:!!control(e)};
+    // Use an inset edge lane to avoid Android's outermost back-swipe area.
+    if(!first.control&&wakeEdgeCandidate(t.clientX,t.clientY,b.width,b.top,b.bottom)){edge={...first,armed:false};hold=setTimeout(armEdge,260);}
+   }else if(e.touches.length===2&&first&&!first.moved&&!first.control&&!control(e)&&performance.now()-first.t<=220){
+    clearTimeout(hold);edge=null;
+    const a=touchBy(e.touches,first.id),b=Array.from(e.touches).find(t=>t.identifier!==first.id);
+    if(!a||!b||Math.hypot(a.clientX-first.x,a.clientY-first.y)>12){reset();return;}
+    const separation=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(separation<32){reset();return;}
+    pair={a:point(a),b:point(b),ready:false,rejected:false,axis:null};owned=true;cancelLocal(first.el);eat(e);
+   }else reset();
+  }
+  function move(e){
+   if(syntheticCancel||!e.isTrusted)return;
+   if(pair&&owned){eat(e);if(pair.rejected||e.touches.length!==2)return;const a=touchBy(e.touches,pair.a.id),b=touchBy(e.touches,pair.b.id);if(!a||!b)return;
+    const da={dx:a.clientX-pair.a.x,dy:a.clientY-pair.a.y},db={dx:b.clientX-pair.b.x,dy:b.clientY-pair.b.y};
+    if(!pair.axis&&Math.max(Math.abs(da.dx),Math.abs(da.dy),Math.abs(db.dx),Math.abs(db.dy))>16)pair.axis=da.dy>0&&db.dy>0&&da.dy>Math.abs(da.dx)*1.5&&db.dy>Math.abs(db.dx)*1.5?'down':'reject';
+    if(pair.axis==='reject'){pair.rejected=true;return;}pair.ready=pair.axis==='down'&&wakePairIntent(da,db);return;
+   }
+   if(edge?.armed&&owned){eat(e);const t=touchBy(e.touches,edge.id);if(t)edgeMove(t);return;}
+   if(first&&e.touches.length===1){const t=touchBy(e.touches,first.id);if(t&&Math.hypot(t.clientX-first.x,t.clientY-first.y)>8){first.moved=true;clearTimeout(hold);edge=null;}}
+  }
+  function end(e){
+   if(syntheticCancel||!e.isTrusted)return;
+   if(!owned){reset();return;}
+   eat(e);
+   if(edge?.armed){const t=touchBy(e.changedTouches,edge.id);if(t)edgeMove(t);const ready=!!edge.inside&&!edge.expired&&e.touches.length===0; if(ready){invoke();return;}if(e.touches.length===0){reset();blockedUntil=performance.now()+350;}return;}
+   if(pair){if(e.touches.length===1){pair.releaseReady=pair.ready&&!pair.rejected;return;}if(e.touches.length===0){if((pair.releaseReady??pair.ready)&&!pair.rejected){invoke();return;}reset();blockedUntil=performance.now()+350;}}
+  }
+  function cancel(e){if(syntheticCancel||!e.isTrusted)return;const wasOwned=owned;reset();if(wasOwned)blockedUntil=performance.now()+350;}
+  window.addEventListener('touchstart',start,{capture:true,passive:false});
+  window.addEventListener('touchmove',move,{capture:true,passive:false});
+  window.addEventListener('touchend',end,{capture:true,passive:false});
+  window.addEventListener('touchcancel',cancel,{capture:true,passive:true});
+  window.addEventListener('contextmenu',e=>{if(owned)eat(e);},true);
+  window.addEventListener('click',e=>{if(owned||performance.now()<blockedUntil)eat(e);},true);
+  window.addEventListener('blur',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
+  window.addEventListener('resize',()=>{if(owned)reset();});
+  return reset;
+ }
+ const resetAppWake=installAppWake();
+
 })();
