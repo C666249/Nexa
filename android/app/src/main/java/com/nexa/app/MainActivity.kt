@@ -103,6 +103,45 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
     private var pageReady = false
+    @Volatile private var agentWakeEnabled = false
+    private val agentWake = AgentTwoFingerWake()
+    private var agentWakeConsumed = false
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        val action = event.actionMasked
+        if (action == android.view.MotionEvent.ACTION_DOWN) {
+            agentWake.reset()
+            agentWakeConsumed = false
+        }
+        if (agentWakeConsumed) {
+            if (action == android.view.MotionEvent.ACTION_CANCEL ||
+                (action == android.view.MotionEvent.ACTION_POINTER_DOWN && event.pointerCount > 2)) agentWake.invalidate()
+            if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                val invoke = action == android.view.MotionEvent.ACTION_UP && agentWake.canCommit && agentWakeEnabled
+                agentWake.reset()
+                agentWakeConsumed = false
+                if (invoke && pageReady && !isDestroyed) {
+                    webView.evaluateJavascript("window.__nexaWakeFromNative && window.__nexaWakeFromNative()") { result ->
+                        if (result == "true" && !isDestroyed) webView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    }
+                }
+            }
+            return true
+        }
+        if (!pageReady || !agentWakeEnabled || !::webView.isInitialized ||
+            ViewCompat.getRootWindowInsets(webView)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+            agentWake.reset()
+            return super.dispatchTouchEvent(event)
+        }
+        if (agentWake.observe(event, resources.displayMetrics.density)) {
+            val cancel = android.view.MotionEvent.obtain(event)
+            cancel.action = android.view.MotionEvent.ACTION_CANCEL
+            try { super.dispatchTouchEvent(cancel) } finally { cancel.recycle() }
+            agentWakeConsumed = true
+            return true
+        }
+        return super.dispatchTouchEvent(event)
+    }
     private var backDispatchInFlight = false
     private var pendingFocusTodoId: Long = -1L
     private var pendingFocusDailyTaskId: Long = -1L
@@ -245,6 +284,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        agentWake.reset()
+        agentWakeConsumed = false
         if (externalImportLaunched) externalImportWentBackground = true
         super.onPause()
     }
@@ -919,6 +960,8 @@ private fun setLauncherIcon(keyRaw: String): String {
 }
 
     inner class AndroidBridge {
+        @JavascriptInterface fun setAgentWakeEnabled(enabled:Boolean) { agentWakeEnabled = enabled }
+
         @JavascriptInterface fun createAgentFile(requestId:String,payload:String) {
             if(!requestId.matches(Regex("artifact_[0-9]{1,20}_[0-9]{1,12}")))return
             fun deliver(result:JSONObject){runOnUiThread { if(!isDestroyed&&pageReady)webView.evaluateJavascript("window.__nexaAgentFileResult && window.__nexaAgentFileResult("+JSONObject.quote(requestId)+","+result.toString()+");",null) }}

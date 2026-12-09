@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.72 (versionCode 78)
+
+- Remove edge hold/confirmation UI entirely. Native Activity observes two-finger downward gesture before WebView arbitration, claims only after threshold, cancels original stream once, opens existing Agent on final release. Web fallback without native bridge. Direction/pinch rejection; disabled for IME/selection/blocking overlays/Agent active. History shade is non-focusable div with tap-highlight/outline reset, real close button retained. Home entry bare purple-white gradient concave diamond, same 44px touch target and 25px SVG as search. No signing or Note storage changes. Device acceptance pending.
+
 ## Stable 1.0.71 (versionCode 77)
 
 - App-wide Agent wake gestures within Nexa only: two parallel fingers down, or 260ms right inset-edge hold with haptic, left drag into temporary concave-diamond target, breathing/periodic haptic while inside, release to commit. Direction lock and control/selection exclusions; cancellation and bounded feedback, no permanent touch overlay. Reuse existing Agent and native haptic bridge. Fix prior drawer test selecting the wrong CSS rule, retain its assertions. No signing, package or Note data changes; device acceptance pending.
