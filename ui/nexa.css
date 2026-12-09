@@ -1335,7 +1335,7 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-write-failure>p{font-size:12px;line-height:1.55;white-space:pre-wrap;color:#42464a}
 
 /* Stable 94 — FMV Pro single-owner composer, compact inlaid controls, inline candidate editing. */
-.ai-chat-modal.nexa-agent .ai-chat__input-row{padding-left:8px;padding-right:8px;gap:0;display:flex;align-items:center}
+.ai-chat-modal.nexa-agent .ai-chat__input-row{padding-left:14px;padding-right:14px;gap:0;display:flex;align-items:center}
 .ai-chat-modal.nexa-agent .nexa-agent-composer{box-sizing:border-box;display:flex;align-items:center;gap:4px;flex:1;min-width:0;min-height:48px;padding:4px 5px;border-radius:999px;background:linear-gradient(120deg,#fff,#f8f9fa);box-shadow:0 2px 12px #242a3410,0 1px 2px #242a340c}
 .ai-chat-modal.nexa-agent .nexa-agent-composer .ai-chat__input,.ai-chat-modal.nexa-agent .nexa-agent-composer .ai-chat__input:focus{background:transparent;box-shadow:none;border:0;border-radius:0;min-width:0;min-height:38px;padding:7px 4px;box-sizing:border-box}
 .ai-chat-modal.nexa-agent .nexa-agent-composer .nexa-agent-plus,.ai-chat-modal.nexa-agent .nexa-agent-composer .ai-chat__send{width:36px;height:36px;min-width:36px;min-height:36px;flex:0 0 36px;margin:0;padding:0}

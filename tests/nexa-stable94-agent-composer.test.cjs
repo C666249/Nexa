@@ -15,5 +15,6 @@ test('one control and local editor wiring',()=>{
  assert.doesNotThrow(()=>new Function(a));assert.doesNotMatch(a,/const stopBtn=/);assert.match(a,/composer.append\(plus,input,sendBtn\)/);
  assert.match(a,/controls.append\(cancel,editButton,confirm\)/);assert.match(a,/selectedImportCandidates\(currentProposal,answers.flatMap/);
  assert.match(c,/nexa-agent-composer\{[^}]*border-radius:999px/);
+ assert.match(c,/\.ai-chat__input-row\{padding-left:14px;padding-right:14px;gap:0;display:flex;align-items:center\}/);
  for(const p of ['nexa-agent.js','nexa-agent-core.js','nexa.css','todo.html'])assert.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
 });

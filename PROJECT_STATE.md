@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.89 (versionCode 95)
+
+- Composer outer horizontal inset changes from 8px to 14px per side by user request. Preserve 36px inlaid buttons, capsule shape, contour morph, keyboard handling, edit and tool behavior, package identity and fixed signing.
+
 ## Stable 1.0.88 (versionCode 94)
 
 - Unified near-full-width capsule composer with inlaid equal 36px controls; attachment plus prevents focus and only opens menu. One persistent sky-blue send/stop surface with single SVG contour interpolating arrow → compact rounded droplet → square; reverse from current presentation progress, reduced motion instant. Draft during generation switches to send; actual send cancels unfinished turn, completed writes retained. Inline candidate edit (cancel/edit/confirm), validated locally, preserves selection and target identity, executes edited selected parameters only. FMV Pro workspace / continuous motion / gel principles adapted, not a fluid physics simulation. Device/IME/model acceptance pending; fixed signing unchanged.
