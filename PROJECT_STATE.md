@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.73 (versionCode 79)
+
+- FMV Pro Agent Workspace review: local history title/body search (case/width normalization, multiple terms, matching snippet, no provider); up to 100 sessions subject to existing 1.8M-character storage budget, stable initial titles; truthful measured tool traces and semantic trace restoration; explicit stop, preserve prior successful operations; suppress repeated same-turn writes and clear read cache after successful write; inert-layer focus filtering. Existing search results, artifacts, Agent sheet, gestures, Note editor, data and signing stay on Stable base. Device acceptance pending.
+
 ## Stable 1.0.72 (versionCode 78)
 
 - Remove edge hold/confirmation UI entirely. Native Activity observes two-finger downward gesture before WebView arbitration, claims only after threshold, cancels original stream once, opens existing Agent on final release. Web fallback without native bridge. Direction/pinch rejection; disabled for IME/selection/blocking overlays/Agent active. History shade is non-focusable div with tap-highlight/outline reset, real close button retained. Home entry bare purple-white gradient concave diamond, same 44px touch target and 25px SVG as search. No signing or Note storage changes. Device acceptance pending.
