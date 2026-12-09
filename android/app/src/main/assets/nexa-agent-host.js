@@ -19,6 +19,9 @@
  function isPartial(t){const p=checklistProgress(t);return p.done>0&&p.done<p.total;}
  function read(name,a){
   let rows=[];
+  if(name==='note_activity'){const stats=NexaAgentActivity.summarize(localStorage,a.period,notes);rows=stats.entries.filter(e=>e.available).map(e=>noteRow(requireNote(e.id)));return {ok:true,stats,rows,total:rows.length,next_offset:null};}
+  if(name==='todo_stats'){const counts=new Map();for(const t of todos){const label=a.group==='status'?(statusLabels[t.status]||'其他'):(t.category||'全部');counts.set(label,(counts.get(label)||0)+1);}const data=[...counts].map(([label,value])=>({label,value})).sort((a,b)=>b.value-a.value).slice(0,30);return {ok:true,stats:{group:a.group,total:todos.length,data},rows:[],total:todos.length,next_offset:null};}
+  if(name==='read_note'){const n=requireNote(a.id),body=noteSearchPlainText(n.content);return {ok:true,title:titleOf(n),content:body.slice(0,12000),truncated:body.length>12000,rows:[noteRow(n)],total:1,next_offset:null};}
   if(name==='search_todos'){
    const todayKey=getDateKey(Date.now());
    rows=todos.filter(t=>(a.status==='all'||(a.status==='pending'?t.status!=='completed':t.status===a.status))&&(!a.category||t.category===a.category)&&(!a.today||getDateKey(t.createdAt)===todayKey)&&(matches(t.text,a.query)||(t.checklist||[]).some(c=>matches(c.text,a.query)))).map(todoRow);

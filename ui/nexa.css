@@ -1000,3 +1000,8 @@ body.nexa-agent-visible .nexa-nav{visibility:hidden!important;pointer-events:non
 .nexa-rich-body ul,.nexa-rich-body ol{margin:4px 0 7px;padding-left:1.35em}.nexa-rich-body li{margin:3px 0}.nexa-rich-body strong{color:inherit;font-weight:700}.nexa-rich-body pre{white-space:pre;overflow-x:auto;border-radius:8px}.nexa-rich-body a{color:#77628e;text-decoration:underline}.nexa-rich-body hr{border:0;height:1px;background:#dcd3df;margin:10px 0}
 .nexa-rich-body.native-rich-ready{visibility:hidden}.ai-chat__msg--ai .ai-chat__bubble:has(.nexa-rich-body){width:92%;box-sizing:border-box}
 @media(prefers-reduced-motion:reduce){.nexa-agent-choice,.nexa-agent-choice-mark svg,.nexa-agent-choice-option{animation:none!important;transition:none!important}}
+
+/* Agent local output controls. */
+.nexa-agent-controls button[aria-pressed=true]{background:#89729f;color:#fff}
+.nexa-agent-file>strong{overflow-wrap:anywhere}.nexa-agent-file>p{font-size:11px;color:#817b83}
+.nexa-agent-tool-panel .fmv-agent-output{padding:10px 0;margin-top:8px}

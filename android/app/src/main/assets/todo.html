@@ -3171,6 +3171,7 @@ button.icon:active,
 @media (prefers-reduced-motion:reduce){.todo-item.nexa-target-highlight::after,.daily-item.nexa-target-highlight::after{animation:none!important;opacity:0!important}}
 </style>
 <link rel="stylesheet" href="nexa.css">
+<link rel="stylesheet" href="nexa-agent-output.css">
 <link rel="stylesheet" href="nexa-gestures.css">
 </head>
 <body data-nexa-page="home">
@@ -5924,6 +5925,7 @@ function applyNoteSearchHighlight(query){
 
 function openNoteEditor(id, options) {
   options=options||{}; var note=getNoteById(id); if(!note)return;
+  if(!options.restoreExternalMarker&&!options.enterEdit){try{window.NexaAgentActivity?.record(localStorage,Number(id));}catch(_){}}
   if(!noteOpenOrigin) noteOpenOrigin=captureNoteSurfaceContext();
   if(currentNoteId!==id) clearSuspendedNoteWorkspace();
   currentNoteId=Number(id);
@@ -13183,8 +13185,11 @@ loadNotes();
 <script src="nexa-highlight.js"></script>
 <script src="nexa-agent-rich.js"></script>
 <script src="nexa-agent-client.js"></script>
+<script src="nexa-agent-output.js"></script>
+<script src="nexa-agent-activity.js"></script>
 <script src="nexa-agent-core.js"></script>
 <script src="nexa-agent-host.js"></script>
 <script src="nexa-agent.js"></script>
+<script>try{window.NexaAgentActivity?.init(localStorage);}catch(_){}</script>
 </body>
 </html>

@@ -1,0 +1,3 @@
+# Stable 69 / 1.0.63
+
+Unified typed Agent output (Markdown, charts bar/line/pie, tables, expandable mindmaps, file cards), native basic DOCX/PDF/HTML/MD/JSON/TXT/CSV and PNG from generated diagrams. Local file generation uses private directory and UUID allowlist, user-initiated SAF/open/share; simple template, not full Office authoring. Note opens aggregated locally from upgrade onward, 90-day retained counts, period coverage exposed; actual Todo distribution. No model arbitrary code execution or audio/video. Existing tools/signature intact. Static tests only until CI; device file and gesture acceptance pending.

@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.63 (versionCode 69)
+
+- Agent output blocks: Markdown, interactive charts, tables, expandable tree maps, actual local artifact cards. PNG snapshot and CSV export from visualizations; DOCX/PDF/HTML/MD/JSON/TXT generated natively with bounded content, app-owned file IDs and SAF save/open/share. Local 90-day note-open aggregates and real Todo counts; no historical reconstruction. Selected-note read tool requires retrieved ID. Preserve existing model/choice/confirmation/Compose rich text, data and signer. New exports use simple report templates, no arbitrary code. Native build and device acceptance pending.
+
 ## Stable 1.0.62 (versionCode 68)
 
 - Follow-up to 67: Compose message islands measure full document height rather than viewport-capped WRAP_CONTENT; only visible clipped message regions intercept touch. Missing target navigation releases busy state. Distinct versionCode to avoid a concurrent release collision. Android compile/device acceptance pending.

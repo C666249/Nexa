@@ -16,7 +16,7 @@
  input.placeholder='告诉我你想查找或处理什么…';sendBtn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>';$('aiChatClose').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';$('aiChatClose').setAttribute('aria-label','关闭助手');providerBtn.title='点击切换模型 · 长按设置';providerBtn.setAttribute('aria-label','点击切换模型，长按配置');
  const suggest=$('aiChatSuggestions');suggest.replaceChildren();
  const button=(text,fn,primary=false)=>{const b=document.createElement('button');b.type='button';b.textContent=text;if(primary)b.className='primary';b.onclick=fn;return b;};
- ['列出未完成待办','搜索我的笔记','列出所有主题','帮我创建待办'].forEach(t=>{const b=button(t,()=>{input.value=t;input.focus();});b.className='ai-chat__chip';suggest.append(b);});
+ ['列出未完成待办','搜索我的笔记','列出所有主题','帮我创建待办','统计笔记使用','生成思维导图'].forEach(t=>{const b=button(t,()=>{input.value=t;input.focus();});b.className='ai-chat__chip';suggest.append(b);});
  messages.replaceChildren();
  let history=[],generation=0,busy=false,aborter=null,pending=null,closed=true,statusNode=null;
  const cfgPanel=document.createElement('div');cfgPanel.className='nexa-agent-settings';cfgPanel.hidden=true;
@@ -111,7 +111,56 @@
   const candidates=result.rows,form={title:'你想打开哪一项？',questions:[{id:'target',label:'选择目标',multiple:false,options:candidates.map((r,i)=>({id:String(i),label:r.title,detail:({todo:'Todo',note:'Note',topic:'主题'})[r.kind]+' · '+r.detail}))}]};
   setBusy(true);choiceForm(form,answers=>{const row=candidates[Number(answers[0].selected[0])];if(row&&token===generation&&!closed)openRecord(row);},()=>{if(!closed)setBusy(false);});
  }
+ // Local file generation is distinct from user-initiated opening, sharing and saving.
+ let fileSeq=0;const fileCallbacks=new Map();
+ window.__nexaAgentFileResult=(id,result)=>{const cb=fileCallbacks.get(id);if(cb){fileCallbacks.delete(id);cb(result);}};
+ function fileCard(title,format,content){
+  const p=panel(title+'.'+format,'正在生成实际文件…');p.classList.add('nexa-agent-file');
+  const line=p.querySelector('p'),actions=document.createElement('div');actions.className='nexa-agent-controls';p.append(actions);
+  if(typeof window.AndroidBridge?.createAgentFile!=='function'){line.textContent='此宿主未接入原生文件导出';return;}
+  const id='artifact_'+Date.now()+'_'+(++fileSeq);
+  const timer=setTimeout(()=>{if(fileCallbacks.delete(id))line.textContent='文件生成响应超时，请重试。';},60000);
+  fileCallbacks.set(id,r=>{clearTimeout(timer);if(!r?.ok){line.textContent=r?.error||'生成失败';return;}
+   p.querySelector('strong').textContent=r.name;line.textContent='已生成 · '+Math.max(1,Math.round(r.size/1024))+' KB · '+r.format.toUpperCase();
+   const act=mode=>{try{const status=AndroidBridge.agentFileAction(r.id,mode);if(status!=='ok')feedback('操作未完成：'+status);}catch(e){feedback('文件操作失败');}};
+   actions.append(button('打开',()=>act('open')),button('保存',()=>act('save'),true),button('分享',()=>act('share')));if(!closed)scroll();
+  });
+  try{AndroidBridge.createAgentFile(id,JSON.stringify({title,format,content}));}catch(e){clearTimeout(timer);fileCallbacks.delete(id);line.textContent='无法启动文件生成';}
+  scroll();
+ }
+ const outputHooks={
+  onImage:async(svg,title)=>{try{fileCard(title,'png',await NexaAgentOutput.svgPng(svg));}catch(e){feedback(e.message||'图像生成失败');}},
+  onTable:b=>fileCard(b.title,'csv',NexaAgentOutput.csvFor(b))
+ };
+ function visual(b){
+  const block=NexaAgentOutput.renderVisual(b,outputHooks);
+  const note=document.createElement('small');note.className='fmv-output-note';note.textContent='模型整理的内容 · 以原始资料为准';block.append(note);
+  messages.append(block);scroll();return block;
+ }
+ function showStats(name,a,result){
+  const p=panel(name==='note_activity'?'笔记使用统计':'待办统计',''),controls=document.createElement('div'),slot=document.createElement('div');controls.className='nexa-agent-controls';p.append(controls,slot);
+  const choices=name==='note_activity'?[['today','今天'],['week','近7天'],['month','近30天']]:[['status','按状态'],['category','按分类']];
+  let chosen=name==='note_activity'?a.period:a.group;
+  const label=x=>String(x||'未命名').trim().slice(0,80)||'未命名';
+  function paint(r){
+   slot.replaceChildren();const s=r.stats,summary=document.createElement('p');summary.textContent=name==='note_activity'?'已记录 '+s.total+' 次打开 · '+s.unique+' 篇 · 自 '+s.started+' 起记录'+(s.partial?'（本周期历史不完整）':''):'共 '+s.total+' 条顶层待办';slot.append(summary);
+   if(name==='note_activity'){
+    if(!s.total){slot.append(document.createTextNode('暂无已记录的访问。升级前的次数无法恢复。'));return;}
+    slot.append(NexaAgentOutput.renderVisual({type:'chart',kind:'bar',title:'笔记打开次数（最多显示30篇）',unit:'次',data:s.entries.map(x=>({label:label(x.title),value:x.count}))},outputHooks));
+    if(s.daily.length>1)slot.append(NexaAgentOutput.renderVisual({type:'chart',kind:'line',title:'每日已记录访问趋势',unit:'次',data:s.daily},outputHooks));
+    addRecords(slot,r.rows);
+   }else if(s.data.length)slot.append(NexaAgentOutput.renderVisual({type:'chart',kind:'bar',title:'待办分布',unit:'项',data:s.data.map(x=>({label:label(x.label),value:x.value}))},outputHooks));
+   else slot.append(document.createTextNode('暂无待办'));
+  }
+  for(const [value,title] of choices){const b=button(title,()=>{if(busy)return;try{const next=name==='note_activity'?{period:value}:{group:value};const r=runtime.read(name,next);chosen=value;controls.querySelectorAll('button').forEach(e=>e.setAttribute('aria-pressed',String(e.dataset.period===chosen)));paint(r);recordResult(name,r);scroll();}catch(e){feedback(e.message);}});b.dataset.period=value;b.setAttribute('aria-pressed',String(value===chosen));controls.append(b);}
+  paint(result);scroll();
+ }
+ function renderOutput(blocks){
+  for(const b of blocks){if(b.type==='markdown')bubble('ai',b.text);else if(b.type==='artifact')fileCard(b.title,b.format,b.content);else visual(b);}
+ }
  function showRead(name,a,result){
+  if(name==='note_activity'||name==='todo_stats'){showStats(name,a,result);return;}
+  if(name==='read_note'){const p=panel('已读取笔记',result.title+(result.truncated?' · 正文超过读取上限，当前仅前段':''));addRecords(p,result.rows);return;}
   const label={search_todos:'Todo 检索结果',search_notes:'Note 检索结果',list_topics:'主题列表'}[name];
   const p=panel(label,'共 '+result.total+' 项 · 当前显示 '+result.rows.length+' 项');addRecords(p,result.rows);
   if(result.next_offset!==null){
@@ -131,7 +180,7 @@
  async function request(cfg,token){
   if(token!==generation||closed)throw Error('已取消');
   const controller=new AbortController();aborter=controller;
-  try{const out=await NexaAgentClient.request(cfg,{signal:controller.signal,messages:[{role:'system',content:systemPrompt(new Date().toLocaleString('zh-CN'))},...history.slice(-32)],onRoute:(url,backup)=>{if(backup&&statusNode)statusNode.textContent='正在连接备用线路…';}});return parseReply(out.text);}
+  try{const out=await NexaAgentClient.request(cfg,{signal:controller.signal,maxTokens:4000,messages:[{role:'system',content:systemPrompt(new Date().toLocaleString('zh-CN'))},...history.slice(-32)],onRoute:(url,backup)=>{if(backup&&statusNode)statusNode.textContent='正在连接备用线路…';}});return parseReply(out.text);}
   finally{if(aborter===controller)aborter=null;}
  }
  let lastWriteReceipt=null;
@@ -163,6 +212,7 @@
     setBusy(true,'模型正在理解与规划…');const v=await request(cfg,token);if(token!==generation||closed)return;
     history.push({role:'assistant',content:JSON.stringify(v)});
     if(own(v,'reply')){const reply=humanReply(v.reply);if(lastWriteReceipt){if(reply&&!/^(操作完成|已完成)[。！!]*$/.test(reply)){const extra=document.createElement('div');extra.className='nexa-agent-receipt-extra';extra.textContent=reply;lastWriteReceipt.after(extra);}}else if(reply)bubble('ai',reply);lastWriteReceipt=null;setBusy(false);return;}
+    if(own(v,'output')){renderOutput(v.output);lastWriteReceipt=null;setBusy(false);return;}
     if(own(v,'clarify')){clarify(v.clarify,cfg,token,remaining);return;}
     if(v.tool==='open_target'){try{resolveOpen(v.args,cfg,token,remaining);return;}catch(e){recordResult(v.tool,{ok:false,message:e.message});continue;}}
     if(readOnly(v.tool)){try{const r=runtime.read(v.tool,v.args);showRead(v.tool,v.args,r);recordResult(v.tool,r);}catch(e){recordResult(v.tool,{ok:false,message:e.message});}}

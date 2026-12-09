@@ -57,6 +57,18 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var agentRich: AgentRichOverlay
+    private val agentArtifacts by lazy { AgentArtifactStore(this) }
+    private val agentFileJobs=java.util.concurrent.atomic.AtomicInteger(0)
+    private var pendingAgentExport: File? = null
+    private val agentSavePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val file=pendingAgentExport;pendingAgentExport=null
+        val uri=result.data?.data
+        if(result.resultCode!=android.app.Activity.RESULT_OK||file==null||uri==null)return@registerForActivityResult
+        Thread {
+            val message=try{contentResolver.openOutputStream(uri,"w")?.use{out->file.inputStream().use{it.copyTo(out)}}?:error("无法写入");"文件已保存"}catch(_:Exception){"保存失败，请重试"}
+            runOnUiThread{if(!isDestroyed)Toast.makeText(this,message,Toast.LENGTH_SHORT).show()}
+        }.start()
+    }
     private val backupStore by lazy { NexaBackupStore(this) }
     private var backupWebSnapshot = ""
     @Volatile private var backupBusy = false
@@ -902,6 +914,38 @@ private fun setLauncherIcon(keyRaw: String): String {
 }
 
     inner class AndroidBridge {
+        @JavascriptInterface fun createAgentFile(requestId:String,payload:String) {
+            if(!requestId.matches(Regex("artifact_[0-9]{1,20}_[0-9]{1,12}")))return
+            fun deliver(result:JSONObject){runOnUiThread { if(!isDestroyed&&pageReady)webView.evaluateJavascript("window.__nexaAgentFileResult && window.__nexaAgentFileResult("+JSONObject.quote(requestId)+","+result.toString()+");",null) }}
+            if(payload.length>3_000_000){deliver(JSONObject().put("ok",false).put("error","内容超限"));return}
+            if(agentFileJobs.incrementAndGet()>6){agentFileJobs.decrementAndGet();deliver(JSONObject().put("ok",false).put("error","正在生成的文件过多"));return}
+            Thread {
+                try{deliver(agentArtifacts.create(payload))}catch(e:Exception){deliver(JSONObject().put("ok",false).put("error",e.message?.take(180)?:"文件生成失败"))}
+                finally{agentFileJobs.decrementAndGet()}
+            }.start()
+        }
+        @JavascriptInterface fun agentFileAction(id:String,mode:String):String {
+            val file=try{agentArtifacts.lookup(id)}catch(_:Exception){null}?:return "文件不存在"
+            if(mode !in listOf("open","save","share"))return "不支持的操作"
+            runOnUiThread {
+                try {
+                    val mime=agentArtifacts.mime(file)
+                    if(mode=="save"){
+                        if(pendingAgentExport!=null){Toast.makeText(this@MainActivity,"已有保存操作",Toast.LENGTH_SHORT).show();return@runOnUiThread}
+                        pendingAgentExport=file
+                        try{agentSavePicker.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type=mime;putExtra(Intent.EXTRA_TITLE,file.name)})}catch(e:Exception){pendingAgentExport=null;throw e}
+                    }else{
+                        val uri=getShareableFileUri(file)
+                        val intent=Intent(if(mode=="open")Intent.ACTION_VIEW else Intent.ACTION_SEND).apply{
+                            if(mode=="open")setDataAndType(uri,mime) else {type=mime;putExtra(Intent.EXTRA_STREAM,uri)}
+                            clipData=ClipData.newRawUri(file.name,uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(intent,if(mode=="open")"打开文件" else "分享文件"))
+                    }
+                }catch(_:Exception){Toast.makeText(this@MainActivity,"没有可用的应用或操作失败",Toast.LENGTH_SHORT).show()}
+            }
+            return "ok"
+        }
         @JavascriptInterface fun renderAgentRich(payload: String) {
             if (payload.length > 180000) return
             runOnUiThread { if (::agentRich.isInitialized && !isDestroyed) agentRich.update(payload) }

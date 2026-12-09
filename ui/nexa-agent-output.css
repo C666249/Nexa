@@ -1,0 +1,13 @@
+/* FMV typed rich output: clipped/scrollable, no page-wide re-layout. */
+.fmv-agent-output{min-width:0;width:100%;box-sizing:border-box;background:#fffdfb;border-radius:16px;padding:12px;color:#514659;animation:fmvOutputGrow 320ms cubic-bezier(.18,.78,.24,1) both}
+@keyframes fmvOutputGrow{from{opacity:0;clip-path:inset(0 0 100% 0 round 16px);transform:translateY(6px)}to{opacity:1;clip-path:inset(0 round 16px);transform:none}}
+.fmv-agent-output>strong{font-size:13px;display:block;margin-bottom:9px}
+.fmv-output-viewport{overflow:auto;max-height:440px;overscroll-behavior:contain;touch-action:pan-x pan-y;scrollbar-width:thin}
+.fmv-output-viewport svg{display:block;max-width:none}.fmv-output-viewport svg[width="420"]{width:100%;height:auto}
+.fmv-output-viewport table{border-collapse:collapse;font-size:12px;text-align:left;width:100%;min-width:200px}
+.fmv-output-viewport th,.fmv-output-viewport td{padding:8px;border-bottom:1px solid #eee7ef;overflow-wrap:anywhere;min-width:50px;max-width:220px}
+.fmv-output-viewport th{background:#f1ebf3;color:#655374}
+.fmv-output-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+.fmv-output-actions button{border:0;background:#eee8f2;color:#655374;padding:8px 11px;border-radius:12px;font:inherit;font-size:11px;min-height:35px}
+.fmv-output-note{display:block;font-size:10px;color:#817b83;line-height:1.5;margin-top:7px}
+@media(prefers-reduced-motion:reduce){.fmv-agent-output{animation:none!important}}
