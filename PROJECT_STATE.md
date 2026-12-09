@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.79 (versionCode 85)
+
+- Keep the existing bottom navigation painted while Agent opens, drags and closes. Remove only the Agent-specific visibility:hidden rule; retain pointer-event suppression while the modal is active and its full-screen backdrop is above the nav. Keep normal Note editor navigation visibility, legacy category bar hidden, original navigation position and selected state, and existing 360ms lifecycle. No page rebuild, no data or signing changes. Source regression assertions updated to enforce visible-underlay behavior. Physical device visual acceptance pending.
+
 ## Stable 1.0.78 (versionCode 84)
 
 - Suppress the obsolete fixed category bar permanently (keep DOM and legacy category APIs; no deletion of category data). Existing five-tab navigation unaffected. Stat cards store structured name/args/result/mode in semantic history, restore through same renderer with no tool replay. Explicit refresh updates current local read-only data and saves the new view. Legacy flattened stat text identified conservatively; refresh recalculates today/status and retains original text in details (cannot reconstruct historical snapshot). No provider requests or writes. Existing gestures, attachment motion, Note editor and signing unchanged. Device acceptance pending.

@@ -909,7 +909,8 @@ body.note-editor-open.nexa-note-returning #fab{display:flex!important;opacity:va
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .ai-chat-modal__content,.nexa-agent-tool-panel,.nexa-agent-status:before{animation:none!important}}
 
 /* Stable 65: one top-level surface; one growth/drag owner. */
-body.nexa-agent-visible .nexa-nav{visibility:hidden!important;pointer-events:none!important}
+/* Agent overlays the existing page and navigation; never hide or remount the underlying chrome. */
+body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent{position:fixed!important;inset:0!important;z-index:70000!important;isolation:isolate;--agent-surface:#fbf9f6;--agent-ink:#494052}
 .ai-chat-modal.nexa-agent .ai-chat-modal__backdrop{background:#30283b52;opacity:0;transition:opacity 330ms ease;touch-action:none}
 .ai-chat-modal.nexa-agent.agent-open .ai-chat-modal__backdrop{opacity:1}
