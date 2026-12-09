@@ -1066,3 +1066,14 @@ body.nexa-agent-visible .nexa-nav{visibility:hidden!important;pointer-events:non
 .nexa-rich-body th,.nexa-rich-body td{padding:6px 9px;border:1px solid #e5dfe9;text-align:left;min-width:68px}
 .nexa-rich-body th{background:#f1ebf4;font-weight:650}
 @media(prefers-reduced-motion:reduce){.nexa-agent-message-menu.visible button{animation:none;opacity:1;transform:none}}
+
+/* Stable 73: bounded five-record carousel, vertical scrolling remains with chat. */
+.nexa-agent-page-viewport{overflow:hidden;touch-action:pan-y;min-width:0}
+.nexa-agent-page-items{display:grid;grid-auto-rows:minmax(0,auto);gap:5px;min-width:0}
+.nexa-agent-page-items .nexa-agent-record{margin:0;min-height:51px}
+.nexa-agent-page-items .nexa-agent-record>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.nexa-agent-page-summary{margin:8px 0;color:#89838b;font-size:12px}
+.nexa-agent-page-nav{display:flex;align-items:center;justify-content:center;gap:16px;margin:10px 0 0;color:#8b7e92;font-size:12px;font-variant-numeric:tabular-nums}
+.nexa-agent-page-nav[hidden]{display:none!important}
+.nexa-agent-page-nav button{border:0;border-radius:999px;background:#f0eaf3;color:#655374;width:35px;height:32px;font-size:19px}
+.nexa-agent-page-nav button:disabled{opacity:.35}

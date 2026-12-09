@@ -210,19 +210,47 @@
   if(b.type==='chart'&&turn){for(const r of turn.reads.values()){const s=r.stats;if(!s)continue;const data=[s.data,s.daily,s.entries?.map(x=>({label:x.title,value:x.count}))].filter(Boolean);if(data.some(d=>NexaAgentOutput.visualKey({type:'chart',data:d})===key))return;}}
   turn?.visuals.add(key);visual(b);
  }
+ // Local presentation paging is independent from the model's bounded 40-record tool batches.
+ function addPagedRecords(p,name,a,result){
+  const PAGE_SIZE=5,base=Number(a.offset)||0,total=Math.max(0,result.total-base),pages=Math.max(1,Math.ceil(total/PAGE_SIZE));
+  const cache=new Map();let nextOffset=result.next_offset,page=0,gesture=null,suppressClickUntil=0;
+  function store(r,offset){r.rows.forEach((row,i)=>cache.set(offset+i,row));nextOffset=r.next_offset;}
+  store(result,base);
+  const summary=document.createElement('p');summary.className='nexa-agent-page-summary';summary.setAttribute('aria-live','polite');
+  const viewport=document.createElement('div');viewport.className='nexa-agent-page-viewport';
+  const items=document.createElement('div');items.className='nexa-agent-page-items';viewport.append(items);
+  const nav=document.createElement('div');nav.className='nexa-agent-page-nav';
+  const prev=button('‹',()=>go(page-1));prev.setAttribute('aria-label','上一页');
+  const count=document.createElement('span');count.setAttribute('aria-live','polite');
+  const next=button('›',()=>go(page+1));next.setAttribute('aria-label','下一页');nav.append(prev,count,next);
+  p.append(summary,viewport,nav);nav.hidden=pages<=1;
+  function go(target){
+   if(target<0||target>=pages)return;
+   const from=base+target*PAGE_SIZE,to=Math.min(base+total,from+PAGE_SIZE);
+   try{while(nextOffset!==null&&nextOffset<to){const offset=nextOffset,r=runtime.read(name,{...a,offset});if(!r.ok||!Array.isArray(r.rows))throw Error('检索结果已变化');store(r,offset);if(nextOffset!==null&&nextOffset<=offset)throw Error('分页未推进');}
+    const rows=[];for(let i=from;i<to;i++)if(cache.has(i))rows.push(cache.get(i));
+    if(to>from&&!rows.length)throw Error('结果已变化，请重新检索');
+    const direction=target===page?0:target>page?1:-1;page=target;items.replaceChildren();addRecords(items,rows);
+    summary.textContent='共 '+result.total+' 项 · 当前显示 '+(rows.length?(from+1)+'–'+(from+rows.length):'0')+' 项';
+    count.textContent=(page+1)+' / '+pages;prev.disabled=page===0;next.disabled=page===pages-1;
+    if(direction&&!reduceMotion()&&items.animate)items.animate([{opacity:.45,transform:'translateX('+(direction*18)+'px)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.18,.78,.24,1)'});
+   }catch(e){feedback(e.message||'无法翻页');}
+  }
+  viewport.addEventListener('touchstart',e=>{if(e.touches.length!==1){gesture=null;return;}const t=e.touches[0];gesture={x:t.clientX,y:t.clientY};},{passive:true});
+  viewport.addEventListener('touchmove',e=>{if(!gesture||e.touches.length!==1){gesture=null;return;}const t=e.touches[0],dx=t.clientX-gesture.x,dy=t.clientY-gesture.y;if(!gesture.axis&&Math.max(Math.abs(dx),Math.abs(dy))>10)gesture.axis=Math.abs(dx)>Math.abs(dy)*1.3?'x':'y';if(gesture.axis==='x'&&e.cancelable)e.preventDefault();},{passive:false});
+  viewport.addEventListener('touchcancel',()=>{gesture=null;},{passive:true});
+  viewport.addEventListener('touchend',e=>{if(!gesture||!e.changedTouches.length){gesture=null;return;}const t=e.changedTouches[0],dx=t.clientX-gesture.x,dy=t.clientY-gesture.y;if(gesture.axis==='x'&&Math.abs(dx)>38&&Math.abs(dx)>Math.abs(dy)*1.3){suppressClickUntil=performance.now()+350;go(page+(dx<0?1:-1));}gesture=null;},{passive:true});
+  viewport.addEventListener('click',e=>{if(performance.now()<suppressClickUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
+  go(0);
+ }
  function showRead(name,a,result){
   if(name==='note_activity'||name==='todo_stats'){showStats(name,a,result);return;}
   if(name==='read_note'){trace('已读取笔记：'+result.title+(result.truncated?'（仅前段）':''));return;}
   const label={search_todos:'Todo 检索结果',search_notes:'Note 检索结果',list_topics:'主题列表'}[name];
   const intermediate=/思维导图|脑图|总结|整理|报告|导出|生成|分析/.test(turn?.text||'');
-  const p=intermediate?document.createElement('details'):panel(label,'共 '+result.total+' 项 · 当前显示 '+result.rows.length+' 项');
+  const p=intermediate?document.createElement('details'):panel(label,'');
   if(intermediate){p.className='nexa-agent-search-result';const h=document.createElement('summary');h.textContent=label+' · '+result.total+' 项';p.append(h);messages.append(p);}
-  addRecords(p,result.rows);
-  if(result.next_offset!==null){
-   const controls=document.createElement('div');controls.className='nexa-agent-controls';
-   const b=button('查看更多',()=>{if(busy)return;try{b.disabled=true;const next={...a,offset:result.next_offset};const r=runtime.read(name,next);showRead(name,next,r);recordResult(name,r);}catch(e){bubble('ai',e.message);b.disabled=false;}});
-   controls.append(b);p.append(controls);
-  }
+  addPagedRecords(p,name,a,result);
   scroll();
  }
  function statusText(text){if(statusNode)statusNode.querySelector('span:last-child').textContent=text;}

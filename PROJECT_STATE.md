@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.67 (versionCode 73)
+
+- Agent search result panels use five records per in-place page with horizontal swipe and arrow fallback; retain bounded model retrieval and lazily load remaining local records. Note editor adds a one-time, bounded keyboard-opening selection reveal nearest the press point; no selection mutation, typing-driven scroll or handle-drag correction. Existing signer, package and data retained. Device acceptance pending.
+
 ## Stable 1.0.66 (versionCode 72)
 
 - Agent retains input focus on send, locks message layout to non-shrinking rows and respects manual scrolling. Separate staggered copy/edit capsules for user messages only. Selectable sanitized WebView rich prose replaces the asynchronous Compose overlay by default; GFM table tags supported. Note caret reveal ignores expanded selections and long press/drag gestures. Existing package, signing workflow and storage unchanged. Device acceptance pending.
