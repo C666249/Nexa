@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.64 (versionCode 70)
+
+- Agent: compact actual execution trace, per-turn read/output deduplication, one schema-repair attempt, successful result preservation, fresh local note-statistics route, ranked counts with single rank/trend view, note-open accounting after actual editor entry, Unicode-tree fallback and branch-coloured full-label SVG map with continuous geometry/ink, distinct file cards and unboxed prose. Existing write confirmations and export bridges retained. Device testing pending.
+
 ## Stable 1.0.63 (versionCode 69)
 
 - Agent output blocks: Markdown, interactive charts, tables, expandable tree maps, actual local artifact cards. PNG snapshot and CSV export from visualizations; DOCX/PDF/HTML/MD/JSON/TXT generated natively with bounded content, app-owned file IDs and SAF save/open/share. Local 90-day note-open aggregates and real Todo counts; no historical reconstruction. Selected-note read tool requires retrieved ID. Preserve existing model/choice/confirmation/Compose rich text, data and signer. New exports use simple report templates, no arbitrary code. Native build and device acceptance pending.

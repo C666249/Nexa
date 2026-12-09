@@ -5925,7 +5925,7 @@ function applyNoteSearchHighlight(query){
 
 function openNoteEditor(id, options) {
   options=options||{}; var note=getNoteById(id); if(!note)return;
-  if(!options.restoreExternalMarker&&!options.enterEdit){try{window.NexaAgentActivity?.record(localStorage,Number(id));}catch(_){}}
+  var countAgentOpen=!options.restoreExternalMarker&&!options.enterEdit&&!(Number(currentNoteId)===Number(id)&&document.body.classList.contains('note-editor-open'));
   if(!noteOpenOrigin) noteOpenOrigin=captureNoteSurfaceContext();
   if(currentNoteId!==id) clearSuspendedNoteWorkspace();
   currentNoteId=Number(id);
@@ -5939,6 +5939,7 @@ function openNoteEditor(id, options) {
   if(searchInput)searchInput.value='';
   renderNoteEditorBreadcrumb();
   setNoteEditorMode('read',{hideKeyboard:false});
+  if(countAgentOpen){try{window.NexaAgentActivity?.record(localStorage,Number(id));}catch(_){}}
   setTimeout(function(){
     if(options.searchHighlight)applyNoteSearchHighlight(options.searchHighlight);
     if(options.enterEdit) enterNoteEditMode({focusTitle:!!options.focusTitle,selectTitle:!!options.selectTitle});

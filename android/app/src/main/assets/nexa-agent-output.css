@@ -11,3 +11,9 @@
 .fmv-output-actions button{border:0;background:#eee8f2;color:#655374;padding:8px 11px;border-radius:12px;font:inherit;font-size:11px;min-height:35px}
 .fmv-output-note{display:block;font-size:10px;color:#817b83;line-height:1.5;margin-top:7px}
 @media(prefers-reduced-motion:reduce){.fmv-agent-output{animation:none!important}}
+
+/* Branch geometry and full-text map. */
+.fmv-output-mindmap .fmv-output-viewport{max-height:460px;background:#fffdfb;border-radius:12px}
+.fmv-map-svg [role=button]{cursor:pointer;outline:none}.fmv-map-svg [role=button]:focus-visible>rect{stroke-width:2}
+.fmv-output-mindmap .fmv-output-actions button{min-width:32px}
+.fmv-agent-output>strong{font-size:12px;font-weight:600;color:#655b6b}

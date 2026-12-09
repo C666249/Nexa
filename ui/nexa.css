@@ -1005,3 +1005,34 @@ body.nexa-agent-visible .nexa-nav{visibility:hidden!important;pointer-events:non
 .nexa-agent-controls button[aria-pressed=true]{background:#89729f;color:#fff}
 .nexa-agent-file>strong{overflow-wrap:anywhere}.nexa-agent-file>p{font-size:11px;color:#817b83}
 .nexa-agent-tool-panel .fmv-agent-output{padding:10px 0;margin-top:8px}
+
+/* Stable 70: differentiate execution telemetry, prose, decisions and artifacts. */
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .ai-chat__bubble{background:transparent;box-shadow:none;padding:5px 4px;max-width:100%}
+.ai-chat__msg--ai .ai-chat__bubble:has(.nexa-rich-body){width:100%}
+.nexa-agent-trace,.nexa-agent-search-result{font-size:11px;line-height:1.55;color:#89838b;padding:2px 5px;min-width:0}
+.nexa-agent-trace summary,.nexa-agent-search-result summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}
+.nexa-agent-trace summary::before,.nexa-agent-search-result summary::before{content:'›';font-size:15px;color:#9a909d;transition:transform 160ms ease}
+.nexa-agent-trace[open] summary::before,.nexa-agent-search-result[open] summary::before{transform:rotate(90deg)}
+.nexa-agent-trace-body{padding:5px 0 3px 14px;border-left:1px solid #e5dfe6;margin-left:4px;font-size:10.5px;display:grid;gap:4px}
+.nexa-agent-status{font-size:11px;color:#8e8790;padding:2px 5px}
+.nexa-agent-search-result .nexa-agent-record{font-size:12px;margin:4px 0;min-height:38px}
+.nexa-agent-stat{padding:13px!important;display:block;background:#fffdfb!important}
+.nexa-agent-stat>strong{font-size:13px;color:#514659}
+.nexa-agent-stat-tabs{display:flex;gap:4px;margin:8px 0;background:#f2edf2;padding:3px;border-radius:12px}
+.nexa-agent-stat-tabs button{flex:1;padding:7px 5px;border:0;border-radius:9px;background:transparent;color:#75677e;font-size:11px;min-height:31px}
+.nexa-agent-stat-tabs button[aria-pressed=true]{background:#fffdfb;color:#685278;box-shadow:0 1px 5px #57446116}
+.nexa-agent-stat-tabs[hidden]{display:none!important}
+.nexa-agent-stat-summary{padding:7px 2px 5px;color:#665b70;font-size:11px}.nexa-agent-stat-summary>strong{font-size:30px;font-weight:650;line-height:1.1;color:#514659;font-variant-numeric:tabular-nums}.nexa-agent-stat-summary small{display:block;font-size:10px;color:#928892;margin-top:5px}
+.nexa-agent-empty{font-size:12px;color:#857c86;line-height:1.6;margin:8px 0}
+.nexa-agent-stat-refresh{border:0;background:transparent;color:#85758e;font-size:11px;padding:7px 2px;margin-top:4px}
+.nexa-agent-rank{display:grid;gap:7px;margin:8px 0}
+.nexa-agent-rank-row{border:0;background:transparent;text-align:left;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 9px;align-items:center;padding:4px 0;color:#514659;font-size:12px;min-height:35px}
+.nexa-agent-rank-row>span{white-space:normal;overflow-wrap:anywhere}.nexa-agent-rank-row>b{font-weight:600;font-size:11px;font-variant-numeric:tabular-nums}
+.nexa-agent-rank-track{grid-column:1/-1;background:#eee8ef;height:5px;border-radius:6px;overflow:hidden}.nexa-agent-rank-track i{display:block;height:100%;border-radius:6px;background:#a18caf;transform-origin:left;animation:nexaRankGrow 400ms cubic-bezier(.18,.78,.24,1) both}
+@keyframes nexaRankGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.nexa-agent-file{display:grid;grid-template-columns:42px minmax(0,1fr);gap:4px 11px;padding:12px!important;background:#fffdfb!important;border:1px solid #eee7ee!important;box-shadow:0 3px 12px #49395508!important}
+.nexa-agent-file-icon{grid-row:1/3;display:grid;place-items:center;align-self:center;width:40px;height:48px;border-radius:8px;background:#ebe4f0;color:#77618b;font-size:10px;font-weight:700;position:relative}
+.nexa-agent-file-icon::after{content:'';position:absolute;top:0;right:0;width:10px;height:10px;background:#fffdfb;clip-path:polygon(0 0,100% 100%,100% 0)}
+.nexa-agent-file-icon[data-format=docx]{background:#e5edf7;color:#5077ad}.nexa-agent-file-icon[data-format=pdf]{background:#f4e5e5;color:#a75f5f}.nexa-agent-file-icon[data-format=png]{background:#e2eee8;color:#5f8b78}
+.nexa-agent-file>strong{font-size:13px;margin:0;align-self:end}.nexa-agent-file>p{margin:0;align-self:start;font-size:10px}.nexa-agent-file>.nexa-agent-controls{grid-column:1/-1;margin-top:5px}.nexa-agent-file .nexa-agent-controls button{min-height:32px;padding:6px 12px;font-size:11px}
+@media(prefers-reduced-motion:reduce){.nexa-agent-rank-track i{animation:none!important}.nexa-agent-trace summary::before,.nexa-agent-search-result summary::before{transition:none!important}}
