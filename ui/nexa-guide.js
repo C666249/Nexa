@@ -7,10 +7,10 @@
  function decode(raw){try{const v=JSON.parse(raw||'null');if(v&&typeof v==='object')return {intro:['done','skipped','existing'].includes(v.intro)?v.intro:'',tips:v.tips!==false,seen:v.seen&&typeof v.seen==='object'?v.seen:{}};}catch(_){}return defaults();}
  function existingUser(storage){
   try{if(storage.getItem(OLD))return true;
-   for(const k of ['todo_glass_data','todo_glass_note_docs_v2','todo_glass_notes','todo_glass_daily_tasks_v1']){
+   for(const k of ['todo_glass_data','todo_glass_note_docs_v2','todo_glass_note_topics_v2','todo_glass_notes','todo_glass_daily_tasks_v1']){
     const raw=storage.getItem(k);if(!raw)continue;const x=JSON.parse(raw);
     if(Array.isArray(x)&&x.length||x&&typeof x==='object'&&['todos','notes','docs','tasks','items'].some(p=>Array.isArray(x[p])&&x[p].length))return true;
-   }return !!storage.getItem('nexa_agent_conversations_v1');
+   }const chat=storage.getItem('nexa_agent_conversations_v1');if(chat&&Array.isArray(JSON.parse(chat))&&JSON.parse(chat).length)return true;return false;
   }catch(_){return true;}
  }
  let state=defaults();try{state=decode(localStorage.getItem(KEY));if(!state.intro&&existingUser(localStorage)){state.intro='existing';if(localStorage.getItem(OLD)==='skipped')state.tips=false;}}catch(_){}
@@ -63,7 +63,7 @@
   if(type==='nav'){
    const row=document.createElement('div');row.className='nexa-guide-nav';['Home','Todo','Note','Daily','Space'].forEach((label,i)=>{const item=document.createElement('button');item.type='button';item.innerHTML=svg(paths[i])+'<span>'+label+'</span>';item.setAttribute('aria-pressed',String(i===0));item.onclick=()=>{row.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===item)));hint.textContent=['今日概况','需要完成的任务','长期记录与主题','每天重复的事项','分类、工具和设置'][i];};row.append(item);});const hint=document.createElement('p');hint.textContent='今日概况 · 点任一标签体验';box.append(row,hint);
   }else if(type==='create'){
-   const row=document.createElement('button');row.type='button';row.className='nexa-guide-task';let done=false;row.innerHTML=svg('M4 4H20V20H4Z')+'<span>示例待办 · 点我体验</span>';row.onclick=()=>{done=!done;row.innerHTML=svg(done?'M4 4H20V20H4Z M7 12l3 3 7-7':'M4 4H20V20H4Z')+'<span>'+(done?'已完成 · 仅为演示':'示例待办 · 点我体验')+'</span>';};box.append(row);
+   const row=document.createElement('button');row.type='button';row.className='nexa-guide-task';let status=0;const paint=()=>{row.innerHTML=svg(['M4 4H20V20H4Z','M4 4H20V20H4Z M8 12H16','M4 4H20V20H4Z M7 12l3 3 7-7'][status])+'<span>'+['未完成 · 点我体验','进行中 · 再点一次','已完成 · 仅为演示'][status]+'</span>';};row.onclick=()=>{status=(status+1)%3;paint();};paint();box.append(row);
   }else{
    const stage=document.createElement('div');stage.className='nexa-guide-gesture';stage.innerHTML='<div class="nexa-guide-gesture-demo">'+svg('M8 4V19 M5 16 8 19 11 16 M16 4V19 M13 16 16 19 19 16')+'</div><span>双指向下滑 · 松手确认</span>';const hint=document.createElement('p');hint.textContent='可以在上方演示区试试，也可直接完成教程。';box.append(stage,hint);
    const points=new Map();let matched=false;
@@ -76,13 +76,13 @@
  }
  function renderIntro(){const s=intro[index];$('onboardingStep').textContent=(index+1)+' / '+intro.length;$('onboardingTitle').textContent=s.title;$('onboardingText').textContent=s.text;$('onboardingDots').innerHTML=intro.map((_,i)=>'<i class="'+(i===index?'active':'')+'"></i>').join('');$('nexaGuideBack').hidden=index===0;$('onboardingNext').disabled=false;$('onboardingNext').textContent=index===intro.length-1?'开始使用':'下一步';demo(s.demo);}
  function start(showWelcome=false){closeTip(false);closeHelp();clearDemo();index=0;manual=true;welcome.classList.toggle('active',showWelcome);overlay.classList.toggle('active',!showWelcome);overlay.classList.add('no-focus');if(!showWelcome)renderIntro();}
- function finish(skipped){clearDemo();welcome.classList.remove('active');overlay.classList.remove('active');if(!state.intro||state.intro==='existing')state.intro=skipped?'skipped':'done';if(skipped)state.tips=false;manual=false;save();}
+ function finish(skipped){clearDemo();welcome.classList.remove('active');overlay.classList.remove('active');if(!state.intro||state.intro==='existing')state.intro=skipped?'skipped':'done';if(skipped&&state.intro==='skipped')state.tips=false;manual=false;save();}
  function startIfNew(){if(!state.intro&&!blocked())start(true);else save();}
  function closeHelp(){helpBox.classList.remove('active');}
  function renderHelp(){const holder=$('nexaGuideModules');holder.replaceChildren();for(const section of sections){const d=document.createElement('details');d.className='nexa-guide-module';const sum=document.createElement('summary'),title=document.createElement('strong'),sub=document.createElement('small');title.textContent=section.title;sub.textContent=section.subtitle;sum.append(title,sub);d.append(sum);for(const [id,t,desc] of section.lessons){const article=document.createElement('div');article.className='nexa-guide-lesson';const b=document.createElement('b'),p=document.createElement('p');b.textContent=t;p.textContent=desc;article.append(b,p);d.append(article);}holder.append(d);}$('nexaGuideToggleTips').querySelector('b').textContent=state.tips?'关闭自动情境提示':'开启自动情境提示';}
  function help(){closeTip(false);renderHelp();helpBox.classList.add('active');}
  function closeTip(mark=true){clearTimeout(tipTimer);if(activeTip&&mark){state.seen[activeTip]=1;save();}activeTip=null;activeTarget=null;coach.classList.remove('active');}
- function reset(){closeTip(false);state.seen={};state.tips=true;attempted.clear();shown=0;lastTip=0;save();}
+ function reset(){closeTip(false);state.seen={};state.tips=true;attempted.clear();shown=0;lastTip=0;previousRoute='';previousEditor=false;previousAgent=false;previousDrawer=false;save();}
  function position(){if(!activeTarget)return;if(!visible(activeTarget)||blocked()){closeTip(false);return;}const r=activeTarget.getBoundingClientRect();card.classList.toggle('top',r.top+r.height/2>(window.visualViewport?.height||innerHeight)*.55);}
  function show(id,target){
   const lesson=lessons.get(id),el=typeof target==='string'?document.querySelector(target):target;
@@ -99,7 +99,7 @@
   if(agent&&!previousAgent)queue('agent-main','#aiChatModal .ai-chat__header');
   else if(drawer&&!previousDrawer)queue('agent-history','.nexa-agent-history');
   else if(!agent&&editor&&!previousEditor)queue('note-read','#noteEditor .note-editor__header');
-  else if(!agent&&!editor&&route!==previousRoute){
+  else if(!agent&&!editor&&(route!==previousRoute||previousEditor||previousAgent)){
    const map={todo:['todo-list','#fab'],notes:['note-list','#noteToolbarRow'],daily:['daily-main','#dailyDrawer'],space:['space-tools','#nexaSpace']};if(map[route])queue(...map[route]);
   }
   previousRoute=route;previousEditor=editor;previousAgent=agent;previousDrawer=drawer;
