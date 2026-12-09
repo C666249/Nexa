@@ -5206,7 +5206,7 @@ function deleteNoteFromList(id, options) {
         finalize:function(){deleteNativeNoteImagesFromContent(snapshot.content||'');deleteNativeNoteFilesFromContent(snapshot.content||'');}
       });
     };
-    if(row&&window.NexaMotion)NexaMotion.curveAway(row,finish,{direction:-1,fromX:Number(options.fromX)||0,capture:function(trace){motionTrace=trace;}});else finish();
+    if(row&&window.NexaMotion&&!options.skipMotion)NexaMotion.curveAway(row,finish,{direction:-1,fromX:Number(options.fromX)||0,capture:function(trace){motionTrace=trace;}});else finish();
   };
   if(options.immediate)performDelete();else showConfirm('确定删除这篇笔记？',performDelete);
 }
@@ -6870,6 +6870,7 @@ function deleteTodoById(id, silentOrOptions) {
       restore:function(){ restoreFromRecycle(deletedTodo.id, motionTrace); }
     });
   };
+  if(options.immediate){finish();return;}
   if (el && window.NexaMotion) {
     NexaMotion.curveAway(el, finish, {
       direction:-1,

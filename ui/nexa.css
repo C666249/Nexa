@@ -1328,3 +1328,8 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-import .nexa-agent-choice-option small{white-space:pre-wrap;overflow-wrap:anywhere;color:#5d6570;font-size:11px}
 .ai-chat-modal.nexa-agent .nexa-agent-import-summary{padding:10px 12px;border-radius:14px}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-agent-choice-mark svg path{transition:none!important}}
+
+/* Stable 93: distinguish actual failed/unknown writes from success. */
+.ai-chat-modal.nexa-agent .nexa-agent-write-failure{padding:10px 12px;border-radius:14px;border-color:#efd8d5;background:#fff}
+.ai-chat-modal.nexa-agent .nexa-agent-write-failure>strong{color:#a63c36;font-size:13px}
+.ai-chat-modal.nexa-agent .nexa-agent-write-failure>p{font-size:12px;line-height:1.55;white-space:pre-wrap;color:#42464a}

@@ -51,6 +51,8 @@
   if(name==='create_todo'){summary='创建待办：'+a.text+'\n分类：'+a.category+(a.items?'\n子项：\n'+a.items.map(x=>'• '+x).join('\n'):'');}
   else if(name==='create_note'){const t=requireTopic(a.topic_id);summary='创建笔记：'+a.title+'\n主题：'+pathOf(a.topic_id)+(a.content?'\n正文：\n'+a.content:'');guard=[t];}
   else if(name==='create_topic'){const t=requireTopic(a.parent_id);summary='创建主题：'+a.title+'\n上级：'+(t?pathOf(t.id):'根目录');guard=[t];}
+  else if(name==='delete_todo'){const t=requireTodo(a.id);rows=[todoRow(t)];guard=[t];summary='将「'+t.text+'」移入待办回收站。';}
+  else if(name==='delete_note'){const n=requireNote(a.id);rows=[noteRow(n)];guard=[n];summary='删除笔记「'+titleOf(n)+'」。沿用原有短时撤销机制，撤销窗口结束后将清理附件。';}
   else if(name==='merge_todos'){
    const source=requireTodo(a.source_id),target=requireTodo(a.target_id),p=window.NexaMotion?.mergeTodoPairData(source,target,nextTodoId());
    if(!p)fail('无法合并：请检查提醒或清单状态');
@@ -78,6 +80,15 @@
    notes.push(n);refreshNotes();rows=[noteRow(n)];message='已创建笔记';
   }else if(name==='create_topic'){
    const t=createTopic(a.title,a.parent_id);if(window.NexaShell?.page==='notes')renderNoteList();rows=[topicRow(t)];message='已创建主题';
+  }else if(name==='delete_todo'){
+   const t=requireTodo(a.id),row=todoRow(t);deleteTodoById(a.id,{immediate:true,silent:true});
+   const persisted=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]'),recycled=JSON.parse(localStorage.getItem(RECYCLE_KEY)||'[]');
+   if(todoById(a.id)||persisted.some(x=>Number(x.id)===a.id)||!recycled.some(x=>Number(x.id)===a.id))fail('未确认待办已移入回收站');
+   rows=[{...row,deleted:true,detail:'可在待办回收站恢复'}];message='已删除待办';
+  }else if(name==='delete_note'){
+   const n=requireNote(a.id),row=noteRow(n);deleteNoteFromList(a.id,{immediate:true,skipMotion:true});
+   const persisted=JSON.parse(localStorage.getItem(NOTE_DOCS_KEY)||'[]');if(getNoteById(a.id)||persisted.some(x=>Number(x.id)===a.id))fail('未确认笔记已删除');
+   rows=[{...row,deleted:true,detail:'已删除 · 原有短时撤销窗口'}];message='已删除笔记';
   }else if(name==='merge_todos'){
    const landing={};if(!mergeStableTodoPair(a.source_id,a.target_id,landing))fail('合并未完成，原有数据保留');
    const t=requireTodo(Number(landing.id));rows=[todoRow(t)];message='已合并待办';

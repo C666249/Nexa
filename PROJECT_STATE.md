@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.87 (versionCode 93)
+
+- Add single-target Agent delete_todo/delete_note with explicit confirmation, stale-target guard and real storage verification. Todo uses existing recycle bin, Note existing short undo window (not a durable recycle bin), and no dead navigation links on deletion receipts. Attachment import now explicitly extracts all meaningful visible facts, separates recommended/unselected candidates, reports per-item failure/unknown and aggregate true counts. Preserve 1.0.86 interaction and signing. Actual model/device acceptance pending.
+
 ## Stable 1.0.86 (versionCode 92)
 
 - Agent attachment import selection: validated inert proposals, independently selectable Todo/Note/existing Todo reminder groups, AI recommended defaults, exact locally rendered parameters and direct selected-only execution with per-operation receipts and partial failure counts. Direct attachment creates blocked before model loop execution; normal explicit text actions retained. Confirmation controls right aligned, cancel first; measured reversible FMV ink path (280/210ms), bounded cascade and reverse unselected collapse. Equal 44px composer sides, sky-blue send/stop and larger stop square, blue gradient attachment capsules. Scope Agent, original signing/update unchanged. Device and real model validation pending.

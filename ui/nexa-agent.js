@@ -181,9 +181,9 @@
    for(const item of selected){
     if(token!==generation||closed)break;
     try{const plan=runtime.prepare(item.tool,item.args);if(executeWrite(plan,null,token))done++;}
-    catch(e){panel('操作未完成',e.message||'目标已变更');recordResult(item.tool,{ok:false,message:e.message});}
+    catch(e){writeFailure(item.args.text||item.args.title||item.args.time,e.message||'目标已变更');recordResult(item.tool,{ok:false,message:e.message});}
    }
-   const summary=panel(done===selected.length?'已完成所选写入':'部分写入未完成','成功 '+done+' / '+selected.length+' 项 · 未选 '+(candidates.length-selected.length)+' 项未写入');
+   const summary=panel(done===selected.length?'已完成所选写入':'部分写入未完成','成功 '+done+' 项 · 未完成 '+(selected.length-done)+' 项 · 未选 '+(candidates.length-selected.length)+' 项未写入');
    summary.classList.add('nexa-agent-import-summary');lastWriteReceipt=null;setBusy(false);
   },()=>{recordResult('import_selection',{cancelled:true});if(!closed)setBusy(false);},{importMode:true});
  }
@@ -439,7 +439,7 @@
  function compactReceipt(panel,result,restored=false){
   panel.replaceChildren();panel.className='nexa-agent-receipt';panel.setAttribute('role','status');
   const rows=(result.rows||[]).filter(r=>['todo','note','topic'].includes(r.kind)&&Number.isSafeInteger(r.id)).slice(0,50);
-  const saved={ok:true,message:String(result.message||'操作完成').slice(0,1000),rows:rows.map(r=>({kind:r.kind,id:r.id,title:String(r.title||'未命名').slice(0,300),detail:String(r.detail||'').slice(0,300),items:Array.isArray(r.items)?r.items.slice(0,50).map(x=>String(x).slice(0,1000)):undefined}))};
+  const saved={ok:true,message:String(result.message||'操作完成').slice(0,1000),rows:rows.map(r=>({kind:r.kind,id:r.id,title:String(r.title||'未命名').slice(0,300),detail:String(r.detail||'').slice(0,300),deleted:r.deleted===true,items:Array.isArray(r.items)?r.items.slice(0,50).map(x=>String(x).slice(0,1000)):undefined}))};
   receiptMeta.set(panel,saved);
   const head=document.createElement('div');head.className='nexa-agent-receipt-head';
   const check=document.createElement('span');check.className='nexa-agent-receipt-check';check.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>';
@@ -450,21 +450,22 @@
    if(r.detail){const detail=document.createElement('small');detail.textContent=r.detail;body.append(detail);}
    if(r.items?.length){const list=document.createElement('ul');list.className='nexa-agent-receipt-items';for(const x of r.items){const item=document.createElement('li');item.textContent=x;list.append(item);}body.append(list);}
    panel.append(body);
-   const link=button('查看详情 ›',e=>{e?.stopPropagation();openRecord(r);});link.classList.add('nexa-agent-receipt-link');link.dataset['nexa'+({todo:'Todo',note:'Note',topic:'Topic'})[r.kind]]=String(r.id);panel.append(link);
+   if(!r.deleted){const link=button('查看详情 ›',e=>{e?.stopPropagation();openRecord(r);});link.classList.add('nexa-agent-receipt-link');link.dataset['nexa'+({todo:'Todo',note:'Note',topic:'Topic'})[r.kind]]=String(r.id);panel.append(link);}
   }else if(rows.length>1){const detail=document.createElement('div');detail.className='nexa-agent-receipt-detail';addRecords(detail,saved.rows);panel.append(detail);}
   if(!restored){lastWriteReceipt=panel;panel.classList.add('receipt-arriving');scroll();}
  }
+ function writeFailure(title,reason,unknown=false){const p=panel(unknown?'结果待核验':'操作未完成',String(title||'')+'\n'+String(reason||'未返回成功结果'));p.classList.add('nexa-agent-write-failure');return p;}
  function executeWrite(plan,p,token){
   if(token!==generation||closed)return false;
   const writeKey=plan.name+JSON.stringify(plan.args);if(turn?.writes.has(writeKey))return false;
   turn?.writes.add(writeKey);
-  const finish=beginTool(({create_todo:'创建待办',create_note:'创建笔记',create_topic:'创建主题',merge_todos:'合并待办',move_note:'移动笔记',set_todo_status:'更新待办状态',rename_todo:'重命名待办',set_todo_category:'调整分类',set_reminder:'设置提醒'})[plan.name]||'执行操作');
+  const finish=beginTool(({delete_todo:'删除待办',delete_note:'删除笔记',create_todo:'创建待办',create_note:'创建笔记',create_topic:'创建主题',merge_todos:'合并待办',move_note:'移动笔记',set_todo_status:'更新待办状态',rename_todo:'重命名待办',set_todo_category:'调整分类',set_reminder:'设置提醒'})[plan.name]||'执行操作');
   try{
    const r=runtime.execute(plan);finish(r.ok?'success':'failure');
    if(r.ok){if(!p)p=panel('','');compactReceipt(p,r);if(turn){turn.success++;turn.reads.clear();}}
-   else{if(p)p.remove();const p2=panel('操作未完成',r.message);addRecords(p2,r.rows);}
+   else{if(p)p.remove();const p2=writeFailure(plan.summary,r.message);addRecords(p2,r.rows);}
    recordResult(plan.name,r);return r.ok===true;
-  }catch(e){finish('unknown');if(p)p.remove();const error={ok:false,message:e.message||'执行结果待核验，请检查实际数据'};recordResult(plan.name,error);panel('未确认成功',error.message);return false;}
+  }catch(e){finish('unknown');if(p)p.remove();const error={ok:false,message:e.message||'执行结果待核验，请检查实际数据'};recordResult(plan.name,error);writeFailure(plan.summary,error.message,true);return false;}
  }
  function humanReply(text){return String(text).replace(/（\s*ID\s*[:：]?\s*\d+\s*）|\(\s*ID\s*[:：]?\s*\d+\s*\)|\bID\s*[:：]?\s*\d+/gi,'').replace(/\s+([。！？])/g,'$1').trim();}
  function confirmPlan(plan,cfg,token,remaining){
