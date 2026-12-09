@@ -9,7 +9,7 @@ test('Agnes network-only fallback stays in explicitly selected region',async()=>
 });
 test('compact receipts and separate IME animation channel are wired',()=>{
  const j=read('ui/nexa-agent.js'),h=read('ui/todo.html'),k=read('android/app/src/main/java/com/nexa/app/MainActivity.kt'),css=read('ui/nexa.css');
- a.match(j,/if\(r\.ok\)compactReceipt\(p,r\)/);a.match(j,/link\.dataset\['nexa'\+kind\]/);a.match(j,/测试连接/);a.match(j,/todo_ai_agnes_china_key/);
+ a.match(j,/if\(r\.ok\)\{if\(!p\)p=panel\('',''\);compactReceipt\(p,r\)/);a.match(j,/link\.dataset\['nexa'\+\(\{todo:'Todo',note:'Note',topic:'Topic'\}\)\[r\.kind\]\]=String\(r\.id\)/);a.match(j,/openRecord\(r\)/);a.match(j,/测试连接/);a.match(j,/todo_ai_agnes_china_key/);
  a.match(h,/window\.__onAiNativeImeAnimation/);a.match(h,/if \(!aiNativeAnimating\) applyAiImeSpace/);
  a.match(k,/WindowInsetsAnimationCompat\.Callback/);a.match(k,/agentFrame\("progress", agentImeBottom\)/);
  a.match(css,/\.ai-chat-modal\.nexa-agent::after/);a.match(css,/fmvAgentBreath 1.2s infinite/);
