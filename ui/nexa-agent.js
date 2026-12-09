@@ -142,7 +142,7 @@
  let staged=[],pickSeq=0,activePick=null,attachmentOpen=false,pageContext={},pdfSeq=0,pdfRequest=null;
  const sentFiles=new WeakMap(),attachmentDrafts=new Map();
  const inputRow=input.closest('.ai-chat__input-row'),plus=button('',()=>toggleAttachment(!attachmentOpen));
- plus.className='nexa-agent-plus';plus.setAttribute('aria-label','添加图片或文件');plus.setAttribute('aria-expanded','false');plus.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';inputRow.prepend(plus);
+ plus.className='nexa-agent-plus';plus.setAttribute('aria-label','添加图片或文件');plus.setAttribute('aria-expanded','false');plus.innerHTML='<span class="nexa-agent-plus-rotor" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>';inputRow.prepend(plus);
  const attachments=document.createElement('div');attachments.className='nexa-agent-attachments';attachments.hidden=true;inputRow.before(attachments);
  const attachMenu=document.createElement('div');attachMenu.className='nexa-agent-attach-menu';attachMenu.inert=true;attachMenu.setAttribute('aria-hidden','true');inputRow.append(attachMenu);
  function attachmentChoice(label,kind,d){const b=button('',()=>pickAttachment(kind));b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';const span=document.createElement('span');span.textContent=label;b.append(span);return b;}

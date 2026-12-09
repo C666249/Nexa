@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.76 (versionCode 82)
+
+- Narrow attachment-plus motion fix only: static SVG inside fixed 25px HTML rotor, compositor transform only, no button scale or SVG transform, single reversible 300ms FMV smoothStep curve (slow-fast-slow), touch-action manipulation, reduced-motion support. Removes redundant old SVG rotation selectors. Menu geometry, picker, Agent operations, data and signing unchanged. Source review identifies likely SVG/layer and front-loaded easing contributors; actual device frame timing not measured. Reference FMV-CONTINUOUS-MOTION-001 and packages/core/continuous-motion.mjs (FMV main 5d05260a). Device visual acceptance pending.
+
 ## Stable 1.0.75 (versionCode 81)
 
 - Attachment plus retains one SVG with explicit 0→45° / 45→0° reversible transition (260ms FMV cubic-out); persistent anchored menu uses transform/opacity, no display toggling or message-list reflow. Retains input focus when toggling, closes on outside touch, back and other layers; inert and delayed visibility on exit; reduced-motion support. Photos use separate Android PickMultipleVisualMedia(3), same ImageOnly contract as Note, with shared bounded Agent input pipeline; documents use OpenMultipleDocuments. No Note editor, data/signing or provider changes. Device motion and picker fallback acceptance pending.
