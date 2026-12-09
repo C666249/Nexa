@@ -173,7 +173,12 @@
     if(refreshFrame)return;
     refreshFrame=requestAnimationFrame(()=>{refreshFrame=0;if(active==='home')renderHome();});
   }
-  window.NexaShell={navigate,syncMode,back,renderHome,dataChanged,refreshDaily:renderCalendar,get page(){return active;}};
+  function openAgentRecord(kind,id){
+    if(kind==='note')navigate('notes',()=>openNoteFromSurface(id));
+    else if(kind==='topic')navigate('notes',()=>navigateBreadcrumbTopic(id));
+    else if(kind==='todo')navigate('todo',()=>{searchQuery='';searchInput.value='';document.querySelector('.tab[data-tab="all"]').click();selectCategory('全部');const row=document.querySelector('.todo-item[data-id="'+id+'"]');if(row){row.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});if(!matchMedia('(prefers-reduced-motion: reduce)').matches)row.animate([{opacity:.55,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],{duration:320,easing:'cubic-bezier(.18,.78,.24,1)'});}else showToast('未能定位待办，请检查当前筛选');});
+  }
+  window.NexaShell={navigate,openAgentRecord,syncMode,back,renderHome,dataChanged,refreshDaily:renderCalendar,get page(){return active;}};
   pageState('home');renderHome();if(window.NexaTimeline)NexaTimeline.render();
   // App resumes across midnight: read-only aggregate refresh; never changes persisted records.
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(active==='home')renderHome();if(active==='daily'){if(nexaSurfaceState().daily||nexaSurfaceState().day!==dailyDateKey())renderDailyDrawer();renderCalendar();}}});

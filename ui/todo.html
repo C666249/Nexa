@@ -9234,7 +9234,7 @@ function getAiConfig() {
 }
 
 function switchAiProvider() {
-  if(window.NexaAgent){window.NexaAgent.settings();return;}
+  if(window.NexaAgent){window.NexaAgent.providerTap();return;}
   var cur = getAiProvider();
   var next = cur === 'agnes' ? 'deepseek' : 'agnes';
   if (next === 'deepseek' && !getDeepseekKey()) {
@@ -13181,6 +13181,7 @@ loadNotes();
 <script src="nexa-shell.js"></script>
 <script src="nexa-workspace.js"></script>
 <script src="nexa-highlight.js"></script>
+<script src="nexa-agent-rich.js"></script>
 <script src="nexa-agent-client.js"></script>
 <script src="nexa-agent-core.js"></script>
 <script src="nexa-agent-host.js"></script>

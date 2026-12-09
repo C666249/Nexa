@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.61 (versionCode 67)
+
+- Agent structured output: CommonMark/GFM native Compose rich-text islands with sanitized WebView fallback; provider tap switches, long press settings. Read-only open_target resolves exact local titles or renders a selection form; generic bounded single/multiple-choice clarification feeds model loop. Existing write confirmations remain mandatory. Native rendering and UI interaction await device acceptance.
+
 ## Stable 1.0.60 (versionCode 66)
 
 - Agent compact muted success receipts with actual navigation, no raw IDs in final reply; retain confirmation for writes. Adopt Study Hub Agnes 3.0 Flash, explicit regional credentials, same-region backup route and connection probe. Native IME progress dedicated to Agent, solid keyboard dock and fallback easing; original Note/Todo inset bridge retained. FMV breathing indicator extracted. Device network and IME acceptance pending.

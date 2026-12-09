@@ -56,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var webView: WebView
+    private lateinit var agentRich: AgentRichOverlay
     private val backupStore by lazy { NexaBackupStore(this) }
     private var backupWebSnapshot = ""
     @Volatile private var backupBusy = false
@@ -185,7 +186,11 @@ class MainActivity : AppCompatActivity() {
             loadUrl("file:///android_asset/todo.html")
         }
 
-        setContentView(webView)
+        agentRich = AgentRichOverlay(this, webView)
+        val root = android.widget.FrameLayout(this)
+        root.addView(webView, android.widget.FrameLayout.LayoutParams(-1, -1))
+        root.addView(agentRich, android.widget.FrameLayout.LayoutParams(-1, -1))
+        setContentView(root)
         installImeInsetsBridge()
         registerNativeMutationReceiver()
 
@@ -897,6 +902,13 @@ private fun setLauncherIcon(keyRaw: String): String {
 }
 
     inner class AndroidBridge {
+        @JavascriptInterface fun renderAgentRich(payload: String) {
+            if (payload.length > 180000) return
+            runOnUiThread { if (::agentRich.isInitialized && !isDestroyed) agentRich.update(payload) }
+        }
+        @JavascriptInterface fun clearAgentRich() {
+            runOnUiThread { if (::agentRich.isInitialized) agentRich.clear() }
+        }
         @JavascriptInterface fun hasNexaStableUpdate(): Boolean = packageName == NexaStableUpdater.PACKAGE
 
         @JavascriptInterface fun checkNexaStableUpdate() = runOnUiThread {

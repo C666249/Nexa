@@ -983,3 +983,20 @@ body.nexa-agent-visible .nexa-nav{visibility:hidden!important;pointer-events:non
 .ai-chat-modal.nexa-agent.agent-open.agent-ime-tracking .ai-chat-modal__content{transition:clip-path 480ms cubic-bezier(.16,.78,.20,1),transform 480ms cubic-bezier(.16,.78,.20,1),opacity 200ms ease!important}
 .ai-chat-modal.nexa-agent.agent-open .ai-chat-modal__content.agent-dragging{transition:none!important}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent::after,.ai-chat-modal.nexa-agent.agent-open .ai-chat-modal__content{transition:none!important}}
+
+/* Stable 67: model-generated structured choices, no native/system dialogs. */
+.nexa-agent-choice{animation:nexaAgentConfigIn 320ms cubic-bezier(.18,.78,.24,1) both}
+.nexa-agent-choice-group{border:0;margin:12px 0;padding:0;min-width:0}
+.nexa-agent-choice-group legend{font-size:12px;color:#776b80;margin-bottom:6px}
+.nexa-agent-choice-option{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;margin:5px 0;min-height:44px;border:0;border-radius:13px;background:#f2edf3;color:#514659;text-align:left;font:inherit;transition:background 180ms ease}
+.nexa-agent-choice-option>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}.nexa-agent-choice-option small{display:block;font-size:11px;color:#817b83;margin-top:4px}
+.nexa-agent-choice-option[aria-pressed=true]{background:#e8dfee;color:#5d4677}
+.nexa-agent-choice-mark{flex:none;display:grid;place-items:center;width:19px;height:19px;border:1px solid #b6a8c0;border-radius:6px;transition:background 200ms ease,border-color 200ms ease}
+.nexa-agent-choice-mark svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 220ms ease}
+.nexa-agent-choice-option[aria-pressed=true] .nexa-agent-choice-mark{background:#89729f;border-color:#89729f}.nexa-agent-choice-option[aria-pressed=true] .nexa-agent-choice-mark svg{stroke-dashoffset:0}
+.nexa-agent-choice.choice-settled{opacity:.85}.agent-provider-holding{transform:scale(.96);transition:transform 180ms ease}
+.ai-chat__bubble .nexa-rich-body{white-space:normal;min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.55}
+.nexa-rich-body p{margin:0 0 7px}.nexa-rich-body p:last-child{margin-bottom:0}.nexa-rich-body h1,.nexa-rich-body h2,.nexa-rich-body h3,.nexa-rich-body h4,.nexa-rich-body h5,.nexa-rich-body h6{margin:9px 0 5px;line-height:1.35;color:inherit}.nexa-rich-body h1{font-size:20px}.nexa-rich-body h2{font-size:18px}.nexa-rich-body h3{font-size:16px}.nexa-rich-body h4,.nexa-rich-body h5,.nexa-rich-body h6{font-size:14px}
+.nexa-rich-body ul,.nexa-rich-body ol{margin:4px 0 7px;padding-left:1.35em}.nexa-rich-body li{margin:3px 0}.nexa-rich-body strong{color:inherit;font-weight:700}.nexa-rich-body pre{white-space:pre;overflow-x:auto;border-radius:8px}.nexa-rich-body a{color:#77628e;text-decoration:underline}.nexa-rich-body hr{border:0;height:1px;background:#dcd3df;margin:10px 0}
+.nexa-rich-body.native-rich-ready{visibility:hidden}.ai-chat__msg--ai .ai-chat__bubble:has(.nexa-rich-body){width:92%;box-sizing:border-box}
+@media(prefers-reduced-motion:reduce){.nexa-agent-choice,.nexa-agent-choice-mark svg,.nexa-agent-choice-option{animation:none!important;transition:none!important}}

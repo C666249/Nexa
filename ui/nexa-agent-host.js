@@ -28,6 +28,21 @@
   else fail('未知查询');
   return {ok:true,total:rows.length,rows:rows.slice(a.offset,a.offset+PAGE),next_offset:a.offset+PAGE<rows.length?a.offset+PAGE:null};
  }
+ function resolveRecord(kind,id){
+  if(kind==='todo')return todoRow(requireTodo(id));
+  if(kind==='note')return noteRow(requireNote(id));
+  if(kind==='topic')return topicRow(requireTopic(id));
+  fail('目标类型无效');
+ }
+ function resolveOpen(a){
+  const q=a.query.trim().toLocaleLowerCase(),rows=[];
+  if(a.kind==='all'||a.kind==='todo')rows.push(...todos.filter(t=>matches(t.text,q)).map(todoRow));
+  if(a.kind==='all'||a.kind==='note')rows.push(...notes.filter(n=>matches(n.title,q)).map(noteRow));
+  if(a.kind==='all'||a.kind==='topic')rows.push(...noteTopics.map(topicRow).filter(t=>matches(t.title,q)||matches(t.detail,q)));
+  const exact=rows.filter(r=>r.title.trim().toLocaleLowerCase()===q||(r.kind==='topic'&&r.detail.toLocaleLowerCase()===q));
+  const candidates=exact.length?exact:rows;
+  return {ok:true,exact:exact.length===1,total:candidates.length,rows:candidates.slice(0,40)};
+ }
  function prepare(name,a){
   let summary='',rows=[],guard=[];
   if(name==='create_todo'){summary='创建待办：'+a.text+'\n分类：'+a.category+(a.items?'\n子项：\n'+a.items.map(x=>'• '+x).join('\n'):'');}
@@ -83,5 +98,5 @@
   }else fail('未知写入');
   return {ok:true,message,rows};
  }
- window.NexaAgentHost={read,prepare,execute};
+ window.NexaAgentHost={read,prepare,execute,resolveOpen,resolveRecord};
 })();

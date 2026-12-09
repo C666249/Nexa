@@ -1,0 +1,3 @@
+# Stable 67 / 1.0.61
+
+Agent output is typed: Markdown reply, tool call, or bounded clarification form. open_target exact local match opens directly; ambiguous records require explicit selection. Read-only navigation revalidates retrieved IDs; mutations retain confirmation. Provider tap/hold adapted from Study Hub. Android native CommonMark + GFM ComposeView islands with browser-safe fallback, actual measured height and clipped scrolling, HTTP(S) links only. New compiler dependencies and native island layout/gesture coordination require CI and device validation; not a full native migration. No signing/storage changes.
