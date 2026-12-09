@@ -467,8 +467,11 @@
  const drawerClose=button('关闭',()=>closeDrawer()),newChat=button('新建对话',()=>switchSession(null),true),historyList=document.createElement('div');historyList.className='nexa-agent-history-list';
  drawerHead.append(drawerHeading,drawerClose);drawer.append(drawerHead,newChat,historyList);drawerLayer.append(drawerShade,drawer);sheet.append(drawerLayer);
  function paintHistory(){historyList.replaceChildren();for(const [i,s] of sessions.entries()){const b=button('',()=>switchSession(s.id));b.className='nexa-agent-history-item';b.style.setProperty('--history-delay',Math.min(i*35,175)+'ms');b.setAttribute('aria-current',String(s.id===currentSessionId));const title=document.createElement('span');title.textContent=s.title;const time=document.createElement('small');time.textContent=new Date(s.updated).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});b.append(title,time);historyList.append(b);}if(!sessions.length){const empty=document.createElement('p');empty.textContent='暂无历史对话';historyList.append(empty);}}
- function openDrawer(){if(closed||readerOpen||drawerOpen)return;closeMenu();saveSession();paintHistory();input.blur();drawerOpen=true;drawerLayer.inert=false;drawerLayer.setAttribute('aria-hidden','false');drawerLayer.classList.add('is-open');}
- function closeDrawer(){if(!drawerOpen)return;drawerOpen=false;drawerLayer.inert=true;drawerLayer.setAttribute('aria-hidden','true');drawerLayer.classList.remove('is-open');}
+ // Keep row surfaces alive throughout the reverse motion. The sheet alone owns the
+ // outer rounded clip; the drawer itself only translates, never animates a second clip.
+ let drawerRetireTimer=0;
+ function openDrawer(){if(closed||readerOpen||drawerOpen)return;clearTimeout(drawerRetireTimer);closeMenu();saveSession();if(!drawerLayer.classList.contains('is-present'))paintHistory();input.blur();drawerOpen=true;drawerLayer.inert=false;drawerLayer.setAttribute('aria-hidden','false');drawerLayer.classList.add('is-open','is-present');}
+ function closeDrawer(){if(!drawerOpen)return;drawerOpen=false;drawerLayer.inert=true;drawerLayer.setAttribute('aria-hidden','true');drawerLayer.classList.remove('is-open');clearTimeout(drawerRetireTimer);drawerRetireTimer=setTimeout(()=>{if(!drawerOpen)drawerLayer.classList.remove('is-present');},reduceMotion()?0:350);}
  function switchSession(id){
   if(busy||pending||fileCallbacks.size){feedback('本轮任务完成后再切换对话');return;}
   if(id&&id===currentSessionId){closeDrawer();return;}

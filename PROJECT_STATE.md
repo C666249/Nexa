@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.70 (versionCode 76)
+
+- Agent history drawer removes nested animated rectangular clipping, preserves its rounded edge and translates one persistent surface. Shade fills the sheet with explicit square geometry, shares 340ms timing; history rows remain present through close and interrupted reopen. Based on user recording; no reader/Note/data/signing changes. Device visual acceptance pending.
+
 ## Stable 1.0.69 (versionCode 75)
 
 - Agent internal safe document reader (Markdown/source preview for PDF/DOCX/HTML; plain text/JSON/CSV and PNG), save/share/external-open remain explicit. Local bounded conversation history, switch/new session, semantic archives and live DOM reuse; no replay of tool writes. Title and direction-locked right swipe open a growing history drawer; excludes vertical scrolling, selection and existing pagers. Double-tap grip toggles full height, continuous drag with bounded velocity settle; retain same sheet/message nodes, IME cap and explicit close button. FMV continuous-motion, mobile-porting and ledger intent-lock references. No Note editor or signer changes. Device acceptance pending.
