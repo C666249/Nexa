@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.58 (versionCode 64)
+
+- Rebuild AI as a model-first Agent: Home concave-diamond entry, keyboard-aware bottom sheet, Agnes/DeepSeek key settings, bounded iterative JSON tool protocol, local search results with real clickable IDs, reviewed writes for Todo and Note/Topic. Legacy regex executor remains compatibility code but is not the active send path. No arbitrary model code execution or whole database upload. Provider end-to-end and device acceptance pending.
+
 ## Stable 1.0.57 (versionCode 63)
 
 - Whole checklist: shrink to exact zero-size point while fading after contact; no spread. Pre-sampled common growth clock coordinates the moving contact anchor, receiving surface and neighbour FLIP; newly imported rows float up after measured space is available. Single item: independent receiving/source shell and content with a continuously interpolated outer radius and the existing exact landing handoff. Retain fixed-layout compositor flight, scoped reflow and all data behavior.

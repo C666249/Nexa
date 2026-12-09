@@ -8883,11 +8883,13 @@ function aiPrepareEditedMessage(id, newText) {
 function openAiChat() {
   document.getElementById('aiChatModal').classList.add('active');
   syncAiImeLayout();
+  if(window.NexaAgent){window.NexaAgent.onOpen();return;}
   setTimeout(() => showContextCoach('aiOpen', '#aiChatModal .ai-chat-modal__content', '可以直接说人话', '例如“明天下午三点提醒我交材料”或“把今天完成的清掉”。它适合用一句话快速创建、查询和整理待办。', '试试说：“明天上午 10 点提醒我开会”'), 180);
   // Don't auto-focus — keyboard only when user taps input
 }
 
 function closeAiChat() {
+  window.NexaAgent?.onClose();
   aiCancelEditMessage(true);
   aiCloseAllUserMessageActions();
   var modal = document.getElementById('aiChatModal');
@@ -8970,6 +8972,7 @@ function hideAiLoading() {
 }
 
 function sendAiInput() {
+  if(window.NexaAgent){window.NexaAgent.send();return;}
   const input = document.getElementById('aiChatInput');
   const text = input.value.trim();
   if (!text) return;
@@ -9001,7 +9004,7 @@ document.getElementById('aiChatClose').addEventListener('click', closeAiChat);
 
 document.getElementById('aiChatSend').addEventListener('click', sendAiInput);
 document.getElementById('aiChatInput').addEventListener('keydown', function(e) {
-  if (e.key === 'Enter') sendAiInput();
+  if (e.key === 'Enter' && !e.isComposing && e.keyCode!==229) {e.preventDefault();sendAiInput();}
 });
 
 
@@ -9222,6 +9225,7 @@ function getAiConfig() {
 }
 
 function switchAiProvider() {
+  if(window.NexaAgent){window.NexaAgent.settings();return;}
   var cur = getAiProvider();
   var next = cur === 'agnes' ? 'deepseek' : 'agnes';
   if (next === 'deepseek' && !getDeepseekKey()) {
@@ -13167,5 +13171,8 @@ loadNotes();
 <script src="nexa-shell.js"></script>
 <script src="nexa-workspace.js"></script>
 <script src="nexa-highlight.js"></script>
+<script src="nexa-agent-core.js"></script>
+<script src="nexa-agent-host.js"></script>
+<script src="nexa-agent.js"></script>
 </body>
 </html>

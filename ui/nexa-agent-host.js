@@ -1,0 +1,87 @@
+/* App-owned tool implementations: reuse the existing persistence and merge owners. */
+(function(){
+ 'use strict';
+ const {statusLabels,own}=NexaAgentCore;
+ const fail=s=>{throw Error(s);},PAGE=40;
+ const todoById=n=>todos.find(t=>Number(t.id)===n);
+ const titleOf=n=>n?String(n.title||'未命名'):'未分类';
+ const pathOf=n=>n==null?'未归档':getTopicPath(n).map(titleOf).join(' / ');
+ const todoRow=t=>({kind:'todo',id:Number(t.id),title:String(t.text).slice(0,300),detail:[statusLabels[t.status]||t.status,t.category||'全部',t.checklist?.length?'清单 '+t.checklist.length+' 项':''].filter(Boolean).join(' · ')});
+ const noteRow=n=>({kind:'note',id:Number(n.id),title:titleOf(n).slice(0,300),detail:pathOf(n.topicId).slice(0,300)});
+ const topicRow=t=>({kind:'topic',id:Number(t.id),title:titleOf(t).slice(0,300),detail:pathOf(t.id).slice(0,300)});
+ const matches=(v,q)=>String(v||'').toLocaleLowerCase().includes(q.toLocaleLowerCase());
+ function requireTodo(n){const t=todoById(n);if(!t)fail('待办已不存在');return t;}
+ function requireNote(n){const t=getNoteById(n);if(!t)fail('笔记已不存在');return t;}
+ function requireTopic(n){if(n===null)return null;const t=getTopicById(n);if(!t)fail('主题已不存在');return t;}
+ function refreshTodo(){saveTodos();if(window.NexaShell?.page==='todo'){render();updateStats();}}
+ function refreshNotes(){saveNotes();if(window.NexaShell?.page==='notes')renderNoteList();}
+ function nextTodoId(){let max=Date.now();for(const t of todos){max=Math.max(max,Number(t.id)||0);for(const c of t.checklist||[])max=Math.max(max,Number(c.id)||0);}return max+1;}
+ function isPartial(t){const p=checklistProgress(t);return p.done>0&&p.done<p.total;}
+ function read(name,a){
+  let rows=[];
+  if(name==='search_todos'){
+   const todayKey=getDateKey(Date.now());
+   rows=todos.filter(t=>(a.status==='all'||(a.status==='pending'?t.status!=='completed':t.status===a.status))&&(!a.category||t.category===a.category)&&(!a.today||getDateKey(t.createdAt)===todayKey)&&(matches(t.text,a.query)||(t.checklist||[]).some(c=>matches(c.text,a.query)))).map(todoRow);
+  }else if(name==='search_notes'){
+   rows=notes.filter(n=>(!own(a,'topic_id')||(a.topic_id===null?n.topicId==null:Number(n.topicId)===a.topic_id))&&(matches(n.title,a.query)||(a.query&&matches(n.content,a.query)))).map(noteRow);
+  }else if(name==='list_topics'){rows=noteTopics.map(topicRow).filter(t=>matches(t.detail,a.query));}
+  else fail('未知查询');
+  return {ok:true,total:rows.length,rows:rows.slice(a.offset,a.offset+PAGE),next_offset:a.offset+PAGE<rows.length?a.offset+PAGE:null};
+ }
+ function prepare(name,a){
+  let summary='',rows=[],guard=[];
+  if(name==='create_todo'){summary='创建待办：'+a.text+'\n分类：'+a.category+(a.items?'\n子项：\n'+a.items.map(x=>'• '+x).join('\n'):'');}
+  else if(name==='create_note'){const t=requireTopic(a.topic_id);summary='创建笔记：'+a.title+'\n主题：'+pathOf(a.topic_id)+(a.content?'\n正文：\n'+a.content:'');guard=[t];}
+  else if(name==='create_topic'){const t=requireTopic(a.parent_id);summary='创建主题：'+a.title+'\n上级：'+(t?pathOf(t.id):'根目录');guard=[t];}
+  else if(name==='merge_todos'){
+   const source=requireTodo(a.source_id),target=requireTodo(a.target_id),p=window.NexaMotion?.mergeTodoPairData(source,target,nextTodoId());
+   if(!p)fail('无法合并：请检查提醒或清单状态');
+   summary='将「'+source.text+'」合并到「'+target.text+'」。合并后包含 '+p.checklist.length+' 个子项。';rows=[todoRow(source),todoRow(target)];guard=[source,target];
+  }else if(name==='move_note'){const n=requireNote(a.note_id),t=requireTopic(a.topic_id);summary='移动「'+titleOf(n)+'」\n从 '+pathOf(n.topicId)+' → '+pathOf(a.topic_id);rows=[noteRow(n)];guard=[n,t];}
+  else if(name==='set_todo_status'||name==='set_todo_category'){
+   const records=a.ids.map(requireTodo);guard=records;rows=records.map(todoRow);
+   if(name==='set_todo_status'){
+    if(a.status==='in-progress'&&records.some(t=>t.checklist?.length&&!isPartial(t)))fail('清单的进行中由实际子项完成情况决定。不能凭空勾选子项。');
+    summary='将 '+records.length+' 条待办设为「'+statusLabels[a.status]+'」'+(records.some(t=>t.checklist?.length)&&a.status!=='in-progress'?'；清单子项将同步全部勾选或取消勾选。':'');
+   }else summary='将 '+records.length+' 条待办分类改为「'+a.category+'」。';
+  }else if(name==='rename_todo'){const t=requireTodo(a.id);guard=[t];rows=[todoRow(t)];summary='将「'+t.text+'」改名为「'+a.text+'」。';}
+  else if(name==='set_reminder'){const t=requireTodo(a.id),time=parseReminderTimeSpec(a.time,Date.now());if(time.status!=='ok')fail(time.message||'提醒时间不明确');guard=[t];rows=[todoRow(t)];summary='为「'+t.text+'」设置提醒：'+time.label;}
+  else fail('不支持的写入');
+  return {summary,rows,guard:JSON.stringify(guard)};
+ }
+ function execute(name,a){
+  let rows=[],message='';
+  if(name==='create_todo'){
+   let seq=nextTodoId();const t={id:seq++,text:a.text,category:a.category,status:'todo',createdAt:Date.now()};
+   if(a.items){t.checklist=a.items.map(text=>({id:seq++,text,done:false}));t.checklistExpanded=true;}
+   todos.unshift(t);prependNewTodoOrder(t);refreshTodo();rows=[todoRow(t)];message='已创建待办';
+  }else if(name==='create_note'){
+   const n=normalizeNoteRecord({id:nextNoteEntityId(),title:a.title,content:a.content?'<div>'+escapeHtml(a.content).replace(/\n/g,'<br>')+'</div>':'',topicId:a.topic_id,createdAt:Date.now(),updatedAt:Date.now()});
+   notes.push(n);refreshNotes();rows=[noteRow(n)];message='已创建笔记';
+  }else if(name==='create_topic'){
+   const t=createTopic(a.title,a.parent_id);if(window.NexaShell?.page==='notes')renderNoteList();rows=[topicRow(t)];message='已创建主题';
+  }else if(name==='merge_todos'){
+   const landing={};if(!mergeStableTodoPair(a.source_id,a.target_id,landing))fail('合并未完成，原有数据保留');
+   const t=requireTodo(Number(landing.id));rows=[todoRow(t)];message='已合并待办';
+  }else if(name==='move_note'){
+   if(!moveNoteToTopic(a.note_id,a.topic_id))fail('移动失败');if(window.NexaShell?.page==='notes')renderNoteList();rows=[noteRow(requireNote(a.note_id))];message='已移动笔记';
+  }else if(name==='set_todo_status'||name==='set_todo_category'){
+   const records=a.ids.map(requireTodo);
+   for(const t of records){
+    if(name==='set_todo_category')t.category=a.category;
+    else if(t.checklist?.length){if(a.status!=='in-progress')t.checklist.forEach(c=>{c.done=a.status==='completed';});syncChecklistStatus(t);}
+    else t.status=a.status;
+   }
+   refreshTodo();rows=records.map(todoRow);message='已更新 '+records.length+' 条待办';
+  }else if(name==='rename_todo'){
+   const t=requireTodo(a.id);t.text=a.text;refreshTodo();rows=[todoRow(t)];message='已重命名待办';
+  }else if(name==='set_reminder'){
+   const t=requireTodo(a.id),time=parseReminderTimeSpec(a.time,Date.now());if(time.status!=='ok')fail(time.message);
+   const result=applyAiTodoReminder(t,time.timestamp);if(!result.saved)fail(result.message||'提醒未保存');
+   rows=[todoRow(t)];if(!result.ok)return {ok:false,message:'提醒已保存，但原生调度失败，请检查权限。',rows};
+   message='已设置提醒 · '+result.label;
+  }else fail('未知写入');
+  return {ok:true,message,rows};
+ }
+ window.NexaAgentHost={read,prepare,execute};
+})();
