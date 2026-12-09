@@ -1301,3 +1301,30 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-receipt>button.nexa-agent-receipt-link{align-self:flex-end;min-height:28px;padding:3px 0 0 10px;background:transparent;box-shadow:none;color:var(--agent-blue-ink);font-size:12px;font-weight:600}
 .ai-chat-modal.nexa-agent .nexa-agent-receipt-detail{display:grid;gap:4px}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .receipt-arriving .nexa-agent-receipt-check path{animation:none!important}}
+
+/* Stable 92 — FMV measured ink, compact import picker and sky-blue balanced composer. */
+.ai-chat-modal.nexa-agent{--agent-sky:#09b3f0}
+.ai-chat-modal.nexa-agent .ai-chat__input-row{gap:8px;align-items:center;padding-left:14px;padding-right:14px}
+.ai-chat-modal.nexa-agent .nexa-agent-plus,.ai-chat-modal.nexa-agent .ai-chat__send{box-sizing:border-box;width:44px;height:44px;flex:0 0 44px;min-width:44px;min-height:44px;margin:0}
+.ai-chat-modal.nexa-agent .nexa-agent-plus{color:#252a31}
+.ai-chat-modal.nexa-agent .nexa-agent-plus svg{width:27px;height:27px;stroke-width:2.2}
+.ai-chat-modal.nexa-agent .nexa-agent-plus-rotor{width:27px;height:27px}
+.ai-chat-modal.nexa-agent .ai-chat__send,.ai-chat-modal.nexa-agent .ai-chat__send.nexa-agent-stop{background:var(--agent-sky);color:#fff;border-radius:50%;box-shadow:none}
+.ai-chat-modal.nexa-agent .ai-chat__send svg{width:24px;height:24px;stroke-width:2.3}
+.ai-chat-modal.nexa-agent .nexa-agent-stop svg rect{fill:currentColor;stroke:none}
+.ai-chat-modal.nexa-agent .nexa-agent-attach-capsule{background:linear-gradient(135deg,#fbfdff,#d9ecfb);color:#3b7099;box-shadow:0 3px 12px #427da41b,inset 0 1px 1px #ffffffa0}
+.ai-chat-modal.nexa-agent .nexa-agent-confirm-actions{justify-content:flex-end;align-items:center;margin-top:8px;gap:7px}
+.ai-chat-modal.nexa-agent .nexa-agent-confirm-actions button{min-height:34px;padding:6px 12px;font-size:12px;border-radius:9px}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-option{transition:none;box-shadow:none;-webkit-tap-highlight-color:transparent}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-mark{transition:none;border-radius:50%;width:19px;height:19px}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-mark svg{stroke-dasharray:none;stroke-dashoffset:0;transition:none;stroke-width:2.2}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-mark svg path{stroke-linecap:round;stroke-linejoin:round}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-option[hidden]{display:none!important}
+.ai-chat-modal.nexa-agent .nexa-agent-choice.choice-settled{opacity:1}
+.ai-chat-modal.nexa-agent .nexa-agent-choice.choice-settled .nexa-agent-choice-option[aria-pressed=true]{opacity:1}
+.ai-chat-modal.nexa-agent .nexa-agent-import-selectbar{display:flex;align-items:center;gap:10px;margin:2px 0 5px;font-size:11px;color:#6b737b}
+.ai-chat-modal.nexa-agent .nexa-agent-import-selectbar span{flex:1}
+.ai-chat-modal.nexa-agent .nexa-agent-import-selectbar button{border:0;background:transparent;padding:5px 2px;color:var(--agent-blue-ink);font-size:11px}
+.ai-chat-modal.nexa-agent .nexa-agent-import .nexa-agent-choice-option small{white-space:pre-wrap;overflow-wrap:anywhere;color:#5d6570;font-size:11px}
+.ai-chat-modal.nexa-agent .nexa-agent-import-summary{padding:10px 12px;border-radius:14px}
+@media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-agent-choice-mark svg path{transition:none!important}}

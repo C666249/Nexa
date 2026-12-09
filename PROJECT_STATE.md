@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.86 (versionCode 92)
+
+- Agent attachment import selection: validated inert proposals, independently selectable Todo/Note/existing Todo reminder groups, AI recommended defaults, exact locally rendered parameters and direct selected-only execution with per-operation receipts and partial failure counts. Direct attachment creates blocked before model loop execution; normal explicit text actions retained. Confirmation controls right aligned, cancel first; measured reversible FMV ink path (280/210ms), bounded cascade and reverse unselected collapse. Equal 44px composer sides, sky-blue send/stop and larger stop square, blue gradient attachment capsules. Scope Agent, original signing/update unchanged. Device and real model validation pending.
+
 ## Stable 1.0.85 (versionCode 91)
 
 - Agent direct explicitly authorized low-risk writes after validation and stale-target guard; merge, bulk changes and ambiguous writes retain confirmation. Successful writes render durable compact receipt cards with actual title, metadata, checklist and navigation. Compact choice rows and file cards, preserving width and icon-only actions; restore violet attachment capsule gradients only. Existing motions, package and signing unchanged. Device acceptance pending.
