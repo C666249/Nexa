@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.62 (versionCode 68)
+
+- Follow-up to 67: Compose message islands measure full document height rather than viewport-capped WRAP_CONTENT; only visible clipped message regions intercept touch. Missing target navigation releases busy state. Distinct versionCode to avoid a concurrent release collision. Android compile/device acceptance pending.
+
 ## Stable 1.0.61 (versionCode 67)
 
 - Agent structured output: CommonMark/GFM native Compose rich-text islands with sanitized WebView fallback; provider tap switches, long press settings. Read-only open_target resolves exact local titles or renders a selection form; generic bounded single/multiple-choice clarification feeds model loop. Existing write confirmations remain mandatory. Native rendering and UI interaction await device acceptance.

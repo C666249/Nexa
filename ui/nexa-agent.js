@@ -74,7 +74,7 @@
  }
  function openRecord(row){
   try{const r=runtime.resolveRecord(row.kind,row.id);onClose(()=>window.NexaShell.openAgentRecord(r.kind,r.id));}
-  catch(e){bubble('ai',e.message);}
+  catch(e){bubble('ai',e.message);setBusy(false);}
  }
  function choiceForm(form,onConfirm,onCancel){
   const p=panel(form.title,''),groups=[],selections=new Map();

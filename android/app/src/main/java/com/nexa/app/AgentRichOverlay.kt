@@ -44,6 +44,19 @@ class AgentRichOverlay(context: Context, private val web: WebView) : FrameLayout
     private var forwarding = false
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     init { isClickable = false; clipChildren = true; clipToPadding = true }
+    // FrameLayout's default WRAP_CONTENT is capped by the viewport. Measure
+    // each bounded message at its actual width and unconstrained document height.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(View.MeasureSpec.getSize(widthMeasureSpec), View.MeasureSpec.getSize(heightMeasureSpec))
+        for (slot in slots.values) {
+            val v=slot.view
+            v.measure(View.MeasureSpec.makeMeasureSpec(v.layoutParams.width.coerceAtLeast(1), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        }
+    }
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        for (slot in slots.values) { val v=slot.view;v.layout(0,0,v.measuredWidth,v.measuredHeight) }
+    }
     fun clear() { slots.values.forEach { it.view.disposeComposition(); removeView(it.view) }; slots.clear() }
     private fun notifyHeight(id: Int, slot: Slot) {
         val h = slot.view.height
@@ -92,7 +105,13 @@ class AgentRichOverlay(context: Context, private val web: WebView) : FrameLayout
     // code-block scrolling and real link taps remain native.
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when(event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { startEvent?.recycle();startEvent=MotionEvent.obtain(event);forwarding=false
+            MotionEvent.ACTION_DOWN -> {
+                val inVisibleSlot=slots.values.any { s ->
+                    val v=s.view;val x=event.x-v.translationX;val y=event.y-v.translationY
+                    x>=0 && x<v.width && y>=s.clipTop && y<minOf(s.clipBottom,v.height)
+                }
+                if(!inVisibleSlot)return false
+                startEvent?.recycle();startEvent=MotionEvent.obtain(event);forwarding=false
                 val handled=super.dispatchTouchEvent(event);if(!handled){startEvent?.recycle();startEvent=null};return handled }
             MotionEvent.ACTION_MOVE -> {
                 val start=startEvent
