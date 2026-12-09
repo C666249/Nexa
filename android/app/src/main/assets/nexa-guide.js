@@ -16,38 +16,37 @@
  let state=defaults();try{state=decode(localStorage.getItem(KEY));if(!state.intro&&existingUser(localStorage)){state.intro='existing';if(localStorage.getItem(OLD)==='skipped')state.tips=false;}}catch(_){}
  function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(_){}}
  const sections=[
-  {id:'basics',title:'基础操作',subtitle:'五个主页面 · 新建与完成',lessons:[
-   ['pages','认识底部导航','Home 看概况；Todo 管待办；Note 记内容；Daily 管每日事项；Space 管主题和工具。直接点底部五个 Tab。'],
-   ['create','新建和完成','Home 可添加任务或写笔记。进入 Todo 后，用添加入口新建事项；点击事项状态控件切换状态。']]},
-  {id:'todo',title:'Todo 待办',subtitle:'状态 · 筛选 · 拖曳',lessons:[
-   ['todo-list','管理任务','在 Todo 用上方状态筛选查找事项，点击状态控件更新完成情况。'],
-   ['todo-drag','移动或合并','长按待办内容，感到反馈后拖动；拖到另一项并停留，出现合并提示再松手，可合成清单。不要在未确认目标时松手。'],
-   ['todo-remind','单条提醒','设置具体日期和时间后，到点提醒；普通待办不会因跨日自动重置。']]},
-  {id:'note',title:'Note 笔记',subtitle:'知识树 · 阅读编辑 · 附件',lessons:[
-   ['note-list','整理笔记','在 Note 浏览笔记，知识树入口展开主题，使用添加入口创建内容；主题与笔记分开管理。'],
-   ['note-read','阅读与编辑','打开笔记后可阅读、搜索正文；点击标题或正文进入编辑，右上角勾保存并回到阅读。'],
-   ['note-format','格式工具','在编辑状态用底部工具栏设置粗体、高亮、标题和列表；标题工具长按横滑选择层级。'],
-   ['note-file','添加附件','在 Note 编辑器的附件入口添加照片或文件，图片使用系统照片选择器。']]},
-  {id:'daily',title:'Daily 每日事项',subtitle:'每日重置 · 历史日历',lessons:[
-   ['daily-main','每天重新开始','适合喝水、运动等重复事项。每日完成状态独立，第二天可以重新记录。'],
-   ['daily-history','回看完成记录','点击每日事项的日历图标查看这件事的长期完成情况。'],
-   ['daily-overview','查看每日轨迹','在完成记录中查看过去日期和当天明细。']]},
-  {id:'agent',title:'Nexa Agent',subtitle:'双指唤醒 · 会话 · 多模态',lessons:[
-   ['agent-wake','随时唤醒 Agent','在 Nexa 内两个手指同时向下滑一段距离，再松开。键盘、选字或阻塞弹层打开时暂不触发。Home 右上角菱形也可打开。'],
-   ['agent-main','用自然语言处理事情','试着说“列出未完成待办”或“搜索我的笔记”。查询结果可以点开；涉及数据修改时先核对确认。'],
-   ['agent-history','找到以前的对话','点 Nexa Agent 标题或在聊天区域向右滑，打开历史。搜索标题和正文，右上角加号新建，更多菜单可管理会话。'],
-   ['agent-sheet','自由调整工作台','拖动顶部横杠调整高度；双击横杠进入全屏，再双击恢复。关闭后返回原页面。'],
-   ['agent-attach','发送图片与文件','点击输入框左边加号，选择照片或文件。先在本地暂存，点击发送才传输给所选模型；图片能否理解取决于模型接口。'],
-   ['agent-results','查看工具结果','展开工作进程看真实调用与耗时；图表、记录和文档可交互，停止按钮中止后续执行，不撤销已经完成的修改。']]},
-  {id:'space',title:'Space 与设置',subtitle:'分类主题 · 回收站 · 指南',lessons:[
-   ['space-tools','找到管理工具','Space 中整理分类、主题与工具。使用指南可重看教程，回收站恢复误删事项。'],
-   ['summary','每日总结提醒','在每日总结提醒中设置固定时间，和单条任务的具体提醒分开。']]}
+  {id:'basics',title:'特色基础',subtitle:'三态 · 左滑分档 · 双指唤醒',lessons:[
+   ['states','普通待办有三个状态','轻点普通事项复选框，依次切换未完成、进行中、已完成；再点恢复未完成。子清单则按子项进度计算，主复选框可批量完成或取消完成。'],
+   ['todo-swipe','左滑分两档','轻度左滑至提醒反馈，松手打开提醒设置；继续深滑至删除反馈，松手删除。未达到第一档会回弹，试着先看反馈再松手。'],
+   ['agent-wake','双指唤醒 Agent','在 Nexa 内两指同时向下滑一段距离，再松开。键盘、选字或阻塞弹层打开时暂不触发。不是手机全局手势。Home 的紫色菱形也可唤醒。']]},
+  {id:'todo',title:'Todo · 高效手势',subtitle:'右滑收藏 · 拖曳合并 · 提醒',lessons:[
+   ['todo-favorite','右滑收藏','待办向右滑至收藏反馈再松手，可加入或取消收藏；收藏库保留内容入口。'],
+   ['todo-drag','拖动重排与合并','长按待办内容，感到反馈后拖动；拖到另一项并短暂停留，出现“松手合并到这里”再松手，可合成清单。未出现合并提示时按排序落点处理。'],
+   ['todo-remind','单条事项提醒','设置具体日期和时间后，到点提醒；普通待办不会跨日自动重置。通知需要系统权限。']]},
+  {id:'note',title:'Note · 特色编辑与手势',subtitle:'左滑移动 · 主题 · 标题层级',lessons:[
+   ['note-swipe','左滑移动笔记','笔记轻度左滑至移动反馈，松手选择主题；继续深滑至删除反馈，松手删除。主题卡片左滑显示重命名和删除入口，和笔记分档操作不同。'],
+   ['note-read','阅读与编辑分离','阅读时不必打开键盘；需要修改时进入编辑，点勾保存并回到阅读。'],
+   ['note-format','长按横滑选择标题层级','标题工具轻点沿用上次级别，按住后横滑选择 T1 至 T6；松手应用。']]},
+  {id:'daily',title:'Daily · 重复与提醒',subtitle:'每日独立 · 日历轨迹 · 提醒区别',lessons:[
+   ['daily-main','Daily 与 Todo 的区别','喝水、运动等重复事项适合 Daily。每日完成状态独立，第二天重新记录；一次性任务放 Todo。'],
+   ['daily-history','回看单项习惯','每日事项的日历可以查看单项长期完成情况。'],
+   ['daily-overview','回看一天的完成轨迹','通过日历选择日期，查看过去一天的完成明细。'],
+   ['summary','每日总结提醒','固定时间回顾当天整体进度；不是单条 Todo 的指定日期提醒，也不是 Daily 每日事项。']]},
+  {id:'agent',title:'Nexa Agent · 工作台',subtitle:'上下文 · 历史 · 自由高度 · 工具',lessons:[
+   ['agent-main','让 Agent 操作真实数据','可以查询待办、笔记和主题，统计笔记使用情况；在笔记页面可尝试“总结这篇笔记”。修改数据时先核对执行确认。'],
+   ['agent-history','历史侧栏与会话检索','点 Nexa Agent 标题或在聊天区域合适位置右滑打开历史。可搜索聊天正文，置顶、重命名或删除其他会话。'],
+   ['agent-sheet','自由高度与全屏','拖动顶部横杠调整高度；双击横杠全屏，再双击恢复。关闭后回到原页面。'],
+   ['agent-attach','多模态输入','选择照片或文件后只在本地暂存，点击发送才交给所选 AI 服务商。图片理解取决于模型，文档可能只提取部分内容。'],
+   ['agent-results','真实工具与交互结果','展开工作进程查看实际工具与耗时；结果可交互，文件可预览、保存和分享。停止不会撤销已完成的操作。旧统计文字可按当前数据刷新，不是历史快照。']]},
+  {id:'space',title:'Space · 跨内容整理',subtitle:'收藏与共享标签 · 找回内容',lessons:[
+   ['space-tools','跨类型内容管理','收藏库统一整理收藏的任务和笔记，共享标签用于关联不同内容；误删的任务可在回收站找回。']]}
  ];
  const lessons=new Map(sections.flatMap(s=>s.lessons.map(([id,title,text])=>[id,{id,title,text,section:s.title}])));
  const intro=[
-  {title:'五个页面，一个工作台',text:lessons.get('pages').text,demo:'nav'},
-  {title:'记录一件事，从这里开始',text:'Home 的添加任务、写一篇笔记入口，可以直接开始记录。待办状态可点击切换，笔记不计入完成率。',demo:'create'},
-  {title:'双指下滑，随时打开 Agent',text:lessons.get('agent-wake').text,demo:'wake'}
+  {title:'待办有三个状态',text:lessons.get('states').text,demo:'create'},
+  {title:'左滑分档，松手执行',text:lessons.get('todo-swipe').text,demo:'swipe'},
+  {title:'双指下滑，唤醒 Agent',text:lessons.get('agent-wake').text,demo:'wake'}
  ];
  const welcome=$('onboardingWelcome'),overlay=$('onboardingOverlay'),helpBox=$('helpGuideOverlay'),coach=$('contextCoach'),card=$('contextCoachCard');
  let index=0,activeTip=null,activeTarget=null,tipTimer=0,lastTip=0,shown=0,manual=false,activeDemo=null;
@@ -60,10 +59,18 @@
  function clearDemo(){activeDemo?.();activeDemo=null;}
  function demo(type){
   clearDemo();const box=$('onboardingDemo');box.replaceChildren();
-  if(type==='nav'){
-   const row=document.createElement('div');row.className='nexa-guide-nav';['Home','Todo','Note','Daily','Space'].forEach((label,i)=>{const item=document.createElement('button');item.type='button';item.innerHTML=svg(paths[i])+'<span>'+label+'</span>';item.setAttribute('aria-pressed',String(i===0));item.onclick=()=>{row.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===item)));hint.textContent=['今日概况','需要完成的任务','长期记录与主题','每天重复的事项','分类、工具和设置'][i];};row.append(item);});const hint=document.createElement('p');hint.textContent='今日概况 · 点任一标签体验';box.append(row,hint);
-  }else if(type==='create'){
+  if(type==='create'){
    const row=document.createElement('button');row.type='button';row.className='nexa-guide-task';let status=0;const paint=()=>{row.innerHTML=svg(['M4 4H20V20H4Z','M4 4H20V20H4Z M8 12H16','M4 4H20V20H4Z M7 12l3 3 7-7'][status])+'<span>'+['未完成 · 点我体验','进行中 · 再点一次','已完成 · 仅为演示'][status]+'</span>';};row.onclick=()=>{status=(status+1)%3;paint();};paint();box.append(row);
+  }else if(type==='swipe'){
+   const stage=document.createElement('div');stage.className='nexa-guide-swipe';const under=document.createElement('div');under.className='nexa-guide-swipe-under';under.textContent='向左滑动';const row=document.createElement('div');row.className='nexa-guide-swipe-row';row.innerHTML=svg('M4 4H20V20H4Z')+'<span>练习任务 · 向左滑</span>';stage.append(under,row);const hint=document.createElement('p');hint.textContent='先滑到提醒档，继续滑可体验删除。仅为练习。';box.append(stage,hint);
+   let drag=null;
+   function resolve(dx){return nexaSwipeResolve(stage,dx,'reminder');}
+   function down(e){if(drag||e.button>0)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,locked:false};row.setPointerCapture?.(e.pointerId);row.style.transition='none';}
+   function move(e){if(!drag||e.pointerId!==drag.id)return;const x=e.clientX-drag.x,y=e.clientY-drag.y;if(!drag.locked){if(Math.abs(x)<6&&Math.abs(y)<6)return;if(x>=0||Math.abs(x)<Math.abs(y)*1.14){cancel();return;}drag.locked=true;}drag.dx=Math.min(0,x);const state=resolve(drag.dx);row.style.transform='translate3d('+Math.max(-stage.clientWidth*.78,drag.dx)+'px,0,0)';under.dataset.action=state.action||'';under.textContent=state.action==='delete'?'删除':state.action==='reminder'?'提醒':'继续左滑';hint.textContent=state.action==='delete'?'第二档 · 松手删除（演示）':state.action==='reminder'?'第一档 · 松手设置提醒（演示）':'未达阈值 · 松手回弹';}
+   function settle(){row.style.transition='transform 220ms cubic-bezier(.18,.78,.24,1)';row.style.transform='translate3d(0,0,0)';under.dataset.action='';under.textContent='向左滑动';drag=null;}
+   function up(e){if(!drag||e.pointerId!==drag.id)return;const action=drag.locked?resolve(drag.dx).action:null;settle();hint.textContent=action==='delete'?'已体验删除档 · 没有删除任何真实任务':action==='reminder'?'已体验提醒档 · 没有设置真实提醒':'已回弹 · 可再次练习';}
+   function cancel(){settle();}
+   row.addEventListener('pointerdown',down);row.addEventListener('pointermove',move);row.addEventListener('pointerup',up);row.addEventListener('pointercancel',cancel);activeDemo=cancel;
   }else{
    const stage=document.createElement('div');stage.className='nexa-guide-gesture';stage.innerHTML='<div class="nexa-guide-gesture-demo">'+svg('M8 4V19 M5 16 8 19 11 16 M16 4V19 M13 16 16 19 19 16')+'</div><span>双指向下滑 · 松手确认</span>';const hint=document.createElement('p');hint.textContent='可以在上方演示区试试，也可直接完成教程。';box.append(stage,hint);
    const points=new Map();let matched=false;
@@ -76,7 +83,7 @@
  }
  function renderIntro(){const s=intro[index];$('onboardingStep').textContent=(index+1)+' / '+intro.length;$('onboardingTitle').textContent=s.title;$('onboardingText').textContent=s.text;$('onboardingDots').innerHTML=intro.map((_,i)=>'<i class="'+(i===index?'active':'')+'"></i>').join('');$('nexaGuideBack').hidden=index===0;$('onboardingNext').disabled=false;$('onboardingNext').textContent=index===intro.length-1?'开始使用':'下一步';demo(s.demo);}
  function start(showWelcome=false){closeTip(false);closeHelp();clearDemo();index=0;manual=true;welcome.classList.toggle('active',showWelcome);overlay.classList.toggle('active',!showWelcome);overlay.classList.add('no-focus');if(!showWelcome)renderIntro();}
- function finish(skipped){clearDemo();welcome.classList.remove('active');overlay.classList.remove('active');if(!state.intro||state.intro==='existing')state.intro=skipped?'skipped':'done';if(skipped&&state.intro==='skipped')state.tips=false;manual=false;save();}
+ function finish(skipped){clearDemo();welcome.classList.remove('active');overlay.classList.remove('active');if(!state.intro||state.intro==='existing')state.intro=skipped?'skipped':'done';/* Skip basics only; preserve explicit contextual preference. */manual=false;save();}
  function startIfNew(){if(!state.intro&&!blocked())start(true);else save();}
  function closeHelp(){helpBox.classList.remove('active');}
  function renderHelp(){const holder=$('nexaGuideModules');holder.replaceChildren();for(const section of sections){const d=document.createElement('details');d.className='nexa-guide-module';const sum=document.createElement('summary'),title=document.createElement('strong'),sub=document.createElement('small');title.textContent=section.title;sub.textContent=section.subtitle;sum.append(title,sub);d.append(sum);for(const [id,t,desc] of section.lessons){const article=document.createElement('div');article.className='nexa-guide-lesson';const b=document.createElement('b'),p=document.createElement('p');b.textContent=t;p.textContent=desc;article.append(b,p);d.append(article);}holder.append(d);}$('nexaGuideToggleTips').querySelector('b').textContent=state.tips?'关闭自动情境提示':'开启自动情境提示';}
@@ -96,11 +103,11 @@
  function scene(){
   const route=document.body.dataset.nexaPage||'home',editor=document.body.classList.contains('note-editor-open'),agent=active('aiChatModal'),drawer=!!document.querySelector('.nexa-agent-history-layer.is-open');
   if(activeTip&&(!visible(activeTarget)||blocked()||agent&&!activeTarget?.closest('#aiChatModal')||previousRoute!==route||previousEditor!==editor||previousAgent!==agent||previousDrawer!==drawer))closeTip(false);
-  if(agent&&!previousAgent)queue('agent-main','#aiChatModal .ai-chat__header');
+  if(agent&&!previousAgent)queue('agent-main','#aiChatModal .ai-chat__title');
   else if(drawer&&!previousDrawer)queue('agent-history','.nexa-agent-history');
   else if(!agent&&editor&&!previousEditor)queue('note-read','#noteEditor .note-editor__header');
   else if(!agent&&!editor&&(route!==previousRoute||previousEditor||previousAgent)){
-   const map={todo:['todo-list','#fab'],notes:['note-list','#noteToolbarRow'],daily:['daily-main','#dailyDrawer'],space:['space-tools','#nexaSpace']};if(map[route])queue(...map[route]);
+   const map={todo:['todo-swipe','#todo-list .todo-item'],notes:['note-swipe','#noteList .note-swipe-row'],daily:['daily-main','#dailyDrawer']};if(map[route])queue(...map[route]);
   }
   previousRoute=route;previousEditor=editor;previousAgent=agent;previousDrawer=drawer;
  }

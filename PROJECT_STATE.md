@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.81 (versionCode 87)
+
+- Focus Guide V2 on Nexa-specific interactions rather than obvious navigation or create/search controls. Three optional basics: ordinary Todo tri-state, left swipe reminder/deep delete with isolated real resolver practice, and two-finger Agent wake. Contextual and on-demand lessons: right-swipe favorite, drag/merge, Note move/delete/title level, distinct reminder types, Agent context/history/sheet/multimodal/results. Fresh skip skips basics only, existing explicit tips preference preserved. No business changes; device guide practice still to verify.
+
 ## Stable 1.0.80 (versionCode 86)
 
 - Replace outdated onboarding with Nexa Guide v2: 3 optional basics (five-tab navigation, create/state sandbox, two-finger Agent practice) and six on-demand guide modules. Warm Nexa style, no actual business writes or model requests. Contextual non-modal tips for real route/editor/Agent/history/attachment/drag and supported existing calendar/reminder hooks; max three per runtime, 30-second cooldown, later/seen/off/reset, no tips while editing/IME/modal/intro. Old user onboarding skip preserved, existing data detected to avoid mandatory replay; old coach text not routed. Guide initialized after shell/Agent, old back/Help compatibility retained. Existing features, navigation, signing and data untouched. Device acceptance pending.
