@@ -145,9 +145,9 @@
  plus.className='nexa-agent-plus';plus.setAttribute('aria-label','添加图片或文件');plus.setAttribute('aria-expanded','false');plus.innerHTML='<span class="nexa-agent-plus-rotor" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>';inputRow.prepend(plus);
  const attachments=document.createElement('div');attachments.className='nexa-agent-attachments';attachments.hidden=true;inputRow.before(attachments);
  const attachMenu=document.createElement('div');attachMenu.className='nexa-agent-attach-menu';attachMenu.inert=true;attachMenu.setAttribute('aria-hidden','true');inputRow.append(attachMenu);
- function attachmentChoice(label,kind,d){const b=button('',()=>pickAttachment(kind));b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';const span=document.createElement('span');span.textContent=label;b.append(span);return b;}
+ function attachmentChoice(label,kind,d){const b=button('',()=>pickAttachment(kind));b.className='nexa-agent-attach-capsule';b.dataset.kind=kind;b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';const span=document.createElement('span');span.textContent=label;b.append(span);return b;}
  attachMenu.append(attachmentChoice('照片','image','M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01'),attachmentChoice('文件','file','M7 3h7l4 4v14H7zM14 3v5h4M10 12h5M10 16h5'));
- const attachInfo=document.createElement('small');attachInfo.textContent='仅本地准备；发送时才交给所选 AI 服务商。';attachMenu.append(attachInfo);
+ plus.setAttribute('aria-description','选择附件仅在本地准备，发送时才交给所选 AI 服务商。');
  // One persistent icon and menu: CSS transitions reverse from the current presentation state.
  function toggleAttachment(value){const next=!!value&&!busy&&!readerOpen&&!drawerOpen;if(next===attachmentOpen)return;attachmentOpen=next;attachMenu.inert=!next;attachMenu.setAttribute('aria-hidden',String(!next));plus.setAttribute('aria-expanded',String(next));attachMenu.classList.toggle('is-open',next);}
  plus.addEventListener('pointerdown',e=>{if(document.activeElement===input)e.preventDefault();});

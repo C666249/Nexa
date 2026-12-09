@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.77 (versionCode 83)
+
+- Attachment menu only: two independent gradient capsules, photo nearest plus, file above; transparent stationary out-of-flow parent with no card/shadow or parent transform/opacity animation. FMV-DISCLOSURE-CASCADE-001 adapted to upward floating UI: 245ms reveal, 58ms stagger; 175ms exit, file first, photo after 42ms; delayed visibility220ms, immediate inert, no hidden hit area, reduced motion. Keep 1.0.76 plus rotor and all existing picker/data/tool paths. Privacy notice kept in accessible description rather than a visible third item. Source contract tests, device visual verification pending.
+
 ## Stable 1.0.76 (versionCode 82)
 
 - Narrow attachment-plus motion fix only: static SVG inside fixed 25px HTML rotor, compositor transform only, no button scale or SVG transform, single reversible 300ms FMV smoothStep curve (slow-fast-slow), touch-action manipulation, reduced-motion support. Removes redundant old SVG rotation selectors. Menu geometry, picker, Agent operations, data and signing unchanged. Source review identifies likely SVG/layer and front-loaded easing contributors; actual device frame timing not measured. Reference FMV-CONTINUOUS-MOTION-001 and packages/core/continuous-motion.mjs (FMV main 5d05260a). Device visual acceptance pending.
