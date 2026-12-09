@@ -72,7 +72,7 @@
   if(name==='create_todo'){
    let seq=nextTodoId();const t={id:seq++,text:a.text,category:a.category,status:'todo',createdAt:Date.now()};
    if(a.items){t.checklist=a.items.map(text=>({id:seq++,text,done:false}));t.checklistExpanded=true;}
-   todos.unshift(t);prependNewTodoOrder(t);refreshTodo();rows=[todoRow(t)];message='已创建待办';
+   todos.unshift(t);prependNewTodoOrder(t);refreshTodo();rows=[{...todoRow(t),items:(t.checklist||[]).map(x=>String(x.text))}];message='已创建待办';
   }else if(name==='create_note'){
    const n=normalizeNoteRecord({id:nextNoteEntityId(),title:a.title,content:a.content?'<div>'+escapeHtml(a.content).replace(/\n/g,'<br>')+'</div>':'',topicId:a.topic_id,createdAt:Date.now(),updatedAt:Date.now()});
    notes.push(n);refreshNotes();rows=[noteRow(n)];message='已创建笔记';

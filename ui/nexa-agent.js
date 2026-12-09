@@ -1,7 +1,7 @@
 /* Keyboard-aware Agent sheet and bounded model/tool loop. */
 (function(){
  'use strict';
- const {createRuntime,parseReply,systemPrompt,readOnly,own,boundedHistory,compactToolResult,historyFromRows,historicalKnownRows}=NexaAgentCore;
+ const {createRuntime,parseReply,systemPrompt,readOnly,canAutoExecute,own,boundedHistory,compactToolResult,historyFromRows,historicalKnownRows}=NexaAgentCore;
  const runtime=createRuntime(NexaAgentHost),$=id=>document.getElementById(id);
  const modal=$('aiChatModal'),messages=$('aiChatMessages'),input=$('aiChatInput'),sendBtn=$('aiChatSend'),providerBtn=$('aiProviderBtn');
  if(!modal||!messages||!input||!sendBtn||!providerBtn)return;
@@ -230,7 +230,7 @@
   visualMeta.set(block,b);messages.append(block);scroll();return block;
  }
  let turn=null;const traceMeta=new WeakMap();
- function startTurn(text){turn={text,reads:new Map(),writes:new Set(),stats:new Map(),visuals:new Set(),success:0,trace:null,steps:[],items:[]};}
+ function startTurn(text){const recent=history.slice(0,-1).reverse().find(m=>m.role==='assistant');let priorReply='';try{priorReply=JSON.parse(recent?.content||'{}').reply||'';}catch(_){priorReply=recent?.content||'';}turn={text,priorReply,reads:new Map(),writes:new Set(),stats:new Map(),visuals:new Set(),success:0,trace:null,steps:[],items:[]};}
  function traceSurface(){if(!turn)return null;if(!turn.trace){const d=document.createElement('details');d.className='nexa-agent-trace';const s=document.createElement('summary'),body=document.createElement('div');body.className='nexa-agent-trace-body';d.append(s,body);messages.append(d);turn.trace=d;traceMeta.set(d,turn.items);}return turn.trace;}
  function traceSummary(d,items){const calls=items.filter(x=>x.kind==='tool'),last=items.at(-1);d.querySelector('summary').textContent=(last?.label||'工作进程')+(calls.length?' · '+calls.length+' 次工具调用':'');}
  function paintTraceRow(row,item){row.className='nexa-agent-trace-entry';row.dataset.state=item.state||'phase';row.replaceChildren();if(item.kind==='tool'){const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');const path=document.createElementNS(icon.namespaceURI,'path');path.setAttribute('d',item.state==='success'?'M5 12 10 17 19 6':item.state==='failure'?'M6 6 18 18M18 6 6 18':'M12 4A8 8 0 1 1 4 12');icon.append(path);row.append(icon);}
@@ -375,13 +375,36 @@
   }
   finally{if(aborter===controller)aborter=null;}
  }
- let lastWriteReceipt=null;
- function compactReceipt(panel,result){
-  panel.replaceChildren();panel.className='nexa-agent-receipt';
-  const rows=result.rows||[],label=document.createElement('span');label.textContent=result.message+(rows.length===1?' · '+rows[0].title:'');panel.append(label);
-  if(rows.length===1){const r=rows[0],kind=({todo:'Todo',note:'Note',topic:'Topic'})[r.kind];if(kind){const link=button('查看 ›',e=>{e?.stopPropagation();openRecord(r);});link.dataset['nexa'+kind]=String(r.id);panel.append(link);}}
-  else if(rows.length>1){const details=document.createElement('div');details.hidden=true;details.className='nexa-agent-receipt-detail';addRecords(details,rows);const link=button('查看 ›',()=>{details.hidden=!details.hidden;link.textContent=details.hidden?'查看 ›':'收起';});panel.append(link,details);}
-  lastWriteReceipt=panel;scroll();
+ let lastWriteReceipt=null;const receiptMeta=new WeakMap();
+ function compactReceipt(panel,result,restored=false){
+  panel.replaceChildren();panel.className='nexa-agent-receipt';panel.setAttribute('role','status');
+  const rows=(result.rows||[]).filter(r=>['todo','note','topic'].includes(r.kind)&&Number.isSafeInteger(r.id)).slice(0,50);
+  const saved={ok:true,message:String(result.message||'操作完成').slice(0,1000),rows:rows.map(r=>({kind:r.kind,id:r.id,title:String(r.title||'未命名').slice(0,300),detail:String(r.detail||'').slice(0,300),items:Array.isArray(r.items)?r.items.slice(0,50).map(x=>String(x).slice(0,1000)):undefined}))};
+  receiptMeta.set(panel,saved);
+  const head=document.createElement('div');head.className='nexa-agent-receipt-head';
+  const check=document.createElement('span');check.className='nexa-agent-receipt-check';check.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>';
+  const title=document.createElement('strong');title.textContent=saved.message;head.append(check,title);panel.append(head);
+  if(rows.length===1){
+   const r=saved.rows[0],body=document.createElement('div');body.className='nexa-agent-receipt-body';
+   const name=document.createElement('strong');name.textContent=r.title;body.append(name);
+   if(r.detail){const detail=document.createElement('small');detail.textContent=r.detail;body.append(detail);}
+   if(r.items?.length){const list=document.createElement('ul');list.className='nexa-agent-receipt-items';for(const x of r.items){const item=document.createElement('li');item.textContent=x;list.append(item);}body.append(list);}
+   panel.append(body);
+   const link=button('查看详情 ›',e=>{e?.stopPropagation();openRecord(r);});link.classList.add('nexa-agent-receipt-link');link.dataset['nexa'+({todo:'Todo',note:'Note',topic:'Topic'})[r.kind]]=String(r.id);panel.append(link);
+  }else if(rows.length>1){const detail=document.createElement('div');detail.className='nexa-agent-receipt-detail';addRecords(detail,saved.rows);panel.append(detail);}
+  if(!restored){lastWriteReceipt=panel;panel.classList.add('receipt-arriving');scroll();}
+ }
+ function executeWrite(plan,p,token){
+  if(token!==generation||closed)return false;
+  const writeKey=plan.name+JSON.stringify(plan.args);if(turn?.writes.has(writeKey))return false;
+  turn?.writes.add(writeKey);
+  const finish=beginTool(({create_todo:'创建待办',create_note:'创建笔记',create_topic:'创建主题',merge_todos:'合并待办',move_note:'移动笔记',set_todo_status:'更新待办状态',rename_todo:'重命名待办',set_todo_category:'调整分类',set_reminder:'设置提醒'})[plan.name]||'执行操作');
+  try{
+   const r=runtime.execute(plan);finish(r.ok?'success':'failure');
+   if(r.ok){if(!p)p=panel('','');compactReceipt(p,r);if(turn){turn.success++;turn.reads.clear();}}
+   else{if(p)p.remove();const p2=panel('操作未完成',r.message);addRecords(p2,r.rows);}
+   recordResult(plan.name,r);return r.ok===true;
+  }catch(e){finish('unknown');if(p)p.remove();const error={ok:false,message:e.message||'执行结果待核验，请检查实际数据'};recordResult(plan.name,error);panel('未确认成功',error.message);return false;}
  }
  function humanReply(text){return String(text).replace(/（\s*ID\s*[:：]?\s*\d+\s*）|\(\s*ID\s*[:：]?\s*\d+\s*\)|\bID\s*[:：]?\s*\d+/gi,'').replace(/\s+([。！？])/g,'$1').trim();}
  function confirmPlan(plan,cfg,token,remaining){
@@ -391,11 +414,7 @@
   pending={cancel:()=>{if(settle()){p.append(document.createTextNode('已取消'));recordResult(plan.name,{ok:false,cancelled:true});}}};
   controls.append(button('确认执行',()=>{
    if(token!==generation||closed||!settle())return;
-   const writeKey=plan.name+JSON.stringify(plan.args);turn?.writes.add(writeKey);const finish=beginTool(({create_todo:'创建待办',create_note:'创建笔记',create_topic:'创建主题',merge_todos:'合并待办',move_note:'移动笔记',set_todo_status:'更新待办状态',rename_todo:'重命名待办',set_todo_category:'调整分类',set_reminder:'设置提醒'})[plan.name]||'执行已确认操作');
-   try{
-    const r=runtime.execute(plan);finish(r.ok?'success':'failure');if(r.ok)compactReceipt(p,r);else{const p2=panel('工具执行结果',r.message);addRecords(p2,r.rows);}recordResult(plan.name,r);if(r.ok&&turn){turn.success++;turn.reads.clear();}
-    if(r.ok&&remaining>0)loop(cfg,token,remaining);else setBusy(false);
-   }catch(e){finish('unknown');const error={ok:false,message:e.message||'执行结果待核验，请检查实际数据'};recordResult(plan.name,error);panel('未确认成功',error.message);setBusy(false);}
+   if(executeWrite(plan,p,token)&&remaining>0)loop(cfg,token,remaining);else setBusy(false);
   },true),button('取消',()=>{if(pending){pending.cancel();setBusy(false);}}));
   p.append(controls);setBusy(true,'等待你的确认');
  }
@@ -404,7 +423,7 @@
    while(remaining-->0&&token===generation&&!closed){
     setBusy(true,'模型正在分析…');const v=await request(cfg,token);if(token!==generation||closed)return;
     history.push({role:'assistant',content:JSON.stringify(v)});
-    if(own(v,'reply')){const reply=humanReply(v.reply);if(pendingOnly(reply)&&turn?.success){trace('已有结果已展示');setBusy(false);return;}if(turn?.stats.size&&!lastWriteReceipt&&/^(?:已|共|今天|今日|近|最近|当前|本周|截至)/.test(reply)&&reply.length<95){trace('统计结果已展示');setBusy(false);return;}if(lastWriteReceipt){if(reply&&!/^(操作完成|已完成)[。！!]*$/.test(reply)){const extra=document.createElement('div');extra.className='nexa-agent-receipt-extra';extra.textContent=reply;lastWriteReceipt.after(extra);}}else if(reply)bubble('ai',reply);lastWriteReceipt=null;setBusy(false);return;}
+    if(own(v,'reply')){const reply=humanReply(v.reply);if(pendingOnly(reply)&&turn?.success){trace('已有结果已展示');setBusy(false);return;}if(turn?.stats.size&&!lastWriteReceipt&&/^(?:已|共|今天|今日|近|最近|当前|本周|截至)/.test(reply)&&reply.length<95){trace('统计结果已展示');setBusy(false);return;}if(lastWriteReceipt){if(reply&&!/^(操作完成|已完成)[。！!]*$/.test(reply)){bubble('ai',reply);}}else if(reply)bubble('ai',reply);lastWriteReceipt=null;setBusy(false);return;}
     if(own(v,'output')){renderOutput(v.output);lastWriteReceipt=null;setBusy(false);return;}
     if(own(v,'clarify')){clarify(v.clarify,cfg,token,remaining);return;}
     if(v.tool==='open_target'){try{resolveOpen(v.args,cfg,token,remaining);return;}catch(e){recordResult(v.tool,{ok:false,message:e.message});continue;}}
@@ -413,7 +432,7 @@
      statusText(readLabel(v.tool)+'…');const finish=beginTool(readLabel(v.tool));let r;try{r=runtime.read(v.tool,v.args);finish(r.ok?'success':'failure');}catch(e){finish('failure');throw e;}turn?.reads.set(key,r);showRead(v.tool,v.args,r);recordResult(v.tool,r);
      if(r.ok&&turn){turn.success++;}
     }catch(e){trace(readLabel(v.tool)+'未完成');recordResult(v.tool,{ok:false,message:e.message});}}
-    else{try{const key=v.tool+JSON.stringify(v.args);if(turn?.writes.has(key)){recordResult(v.tool,{ok:false,message:'本轮已尝试该写入，请勿重复执行'});continue;}const plan=runtime.prepare(v.tool,v.args);confirmPlan(plan,cfg,token,remaining);return;}catch(e){recordResult(v.tool,{ok:false,message:e.message});}}
+    else{try{const key=v.tool+JSON.stringify(v.args);if(turn?.writes.has(key)){recordResult(v.tool,{ok:false,message:'本轮已尝试该写入，请勿重复执行'});continue;}const plan=runtime.prepare(v.tool,v.args);if(canAutoExecute(plan,turn?.text,turn?.priorReply)){if(executeWrite(plan,null,token))continue;setBusy(false);return;}confirmPlan(plan,cfg,token,remaining);return;}catch(e){recordResult(v.tool,{ok:false,message:e.message});}}
    }
    if(token===generation&&!closed){if(turn?.success)trace('已有结果已保留 · 后续分析达到上限');else bubble('ai','本轮工具调用达到上限。可以继续描述下一步。');setBusy(false);}
   }catch(e){if(token===generation&&!closed){if(turn?.success)trace('已有结果已保留 · '+(e.format?'后续文字未能生成':'后续请求未完成'));else bubble('ai',e.name==='AbortError'?'请求超时，请重试。':e.message||'模型请求失败');setBusy(false);}}
@@ -531,6 +550,7 @@
  window.addEventListener('pagehide',()=>{clearTimeout(draftTimer);saveSession();});
  function snapshotRows(){return [...messages.children].filter(n=>!n.matches('.nexa-agent-status,.agent-stream-preview')).map(n=>{
   const box=n.querySelector('.ai-chat__bubble');if(box)return {type:'message',role:n.classList.contains('ai-chat__msg--user')?'user':'ai',text:String(box.dataset.raw||box.textContent).slice(0,50000),attachments:sentFiles.get(n)||[]};
+  const receipt=receiptMeta.get(n);if(receipt)return {type:'receipt',data:receipt};
   const tr=traceMeta.get(n);if(tr)return {type:'trace',items:tr.map(x=>({...x}))};
   const art=artifactMeta.get(n);if(art)return {type:'file',meta:{...art,content:String(art.content||'').length<=180000?art.content:''}};
   const search=searchMeta.get(n);if(search)return {type:'search',data:search};
@@ -551,6 +571,7 @@
   else if(row.type==='file'&&row.meta&&['docx','pdf','html','md','json','txt','csv','png'].includes(row.meta.format))restoreFile(row.meta);
   else if(row.type==='search'&&row.data?.result?.rows&&['search_notes','search_todos','list_topics'].includes(row.data.name)){runtime.remember(row.data.result.rows);showRead(row.data.name,row.data.a,row.data.result);}
   else if(row.type==='visual'&&row.data)visual(row.data);
+  else if(row.type==='receipt'&&row.data?.ok===true&&Array.isArray(row.data.rows)){const p=panel('','');compactReceipt(p,row.data,true);}
   else if(row.type==='trace')restoreTrace(row.items);
   else if(row.type==='stat'&&validStatSnapshot(row.data?.name,row.data?.a,row.data?.result)){const d=row.data;showStats(d.name,d.a,d.result,{restored:true,mode:d.mode,legacyText:typeof d.legacyText==='string'?d.legacyText:''});}
   else if(row.type==='text'&&row.text&&legacyStatKind(row.text))restoreLegacyStats(row.text,legacyStatKind(row.text));

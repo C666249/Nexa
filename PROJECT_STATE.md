@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.85 (versionCode 91)
+
+- Agent direct explicitly authorized low-risk writes after validation and stale-target guard; merge, bulk changes and ambiguous writes retain confirmation. Successful writes render durable compact receipt cards with actual title, metadata, checklist and navigation. Compact choice rows and file cards, preserving width and icon-only actions; restore violet attachment capsule gradients only. Existing motions, package and signing unchanged. Device acceptance pending.
+
 ## Stable 1.0.84 (versionCode 90)
 
 - File card refinement: equal dark-gray stroke-only preview/share/download icons in the bottom-right, download last, transparent hit areas with no backgrounds or shadows, preserve accessible labels and original native handlers. Blue send and other Agent accents unchanged. Device visual acceptance pending.
