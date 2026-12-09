@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var agentRich: AgentRichOverlay
+    private var agentRichImeMoving = false
     private val agentArtifacts by lazy { AgentArtifactStore(this) }
     private val agentFileJobs=java.util.concurrent.atomic.AtomicInteger(0)
     private var pendingAgentExport: File? = null
@@ -324,6 +325,8 @@ class MainActivity : AppCompatActivity() {
             override fun onPrepare(animation: WindowInsetsAnimationCompat) {
                 if ((animation.typeMask and WindowInsetsCompat.Type.ime()) != 0) {
                     agentImeAnimating = true
+                    agentRichImeMoving = true
+                    if (::agentRich.isInitialized) agentRich.visibility = android.view.View.INVISIBLE
                     agentImeBottom = ViewCompat.getRootWindowInsets(webView)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
                     agentFrame("start", agentImeBottom)
                 }
@@ -338,6 +341,8 @@ class MainActivity : AppCompatActivity() {
             override fun onEnd(animation: WindowInsetsAnimationCompat) {
                 if ((animation.typeMask and WindowInsetsCompat.Type.ime()) != 0) {
                     agentImeAnimating = false
+                    agentRichImeMoving = false
+                    if (::agentRich.isInitialized) agentRich.clear()
                     agentImeBottom = ViewCompat.getRootWindowInsets(webView)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: agentImeBottom
                     agentFrame("end", agentImeBottom)
                 }
@@ -948,7 +953,7 @@ private fun setLauncherIcon(keyRaw: String): String {
         }
         @JavascriptInterface fun renderAgentRich(payload: String) {
             if (payload.length > 180000) return
-            runOnUiThread { if (::agentRich.isInitialized && !isDestroyed) agentRich.update(payload) }
+            runOnUiThread { if (::agentRich.isInitialized && !isDestroyed && !agentRichImeMoving) { agentRich.update(payload); agentRich.visibility = android.view.View.VISIBLE } }
         }
         @JavascriptInterface fun clearAgentRich() {
             runOnUiThread { if (::agentRich.isInitialized) agentRich.clear() }

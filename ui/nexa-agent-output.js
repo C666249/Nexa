@@ -99,7 +99,7 @@ function treeFromReply(text){
  if(!n)return null;try{return validateBlock({type:'mindmap',title:rootLabel,root});}catch(_){return null;}
 }
 function statsIntent(text){
- const t=String(text).trim().replace(/[。！？?!]$/,'');
+ const t=String(text).trim().replace(/[。！？?!]$/,'');if(t==='统计笔记使用')return {period:'today'};
  if(t.length>65||/并且|同时|导出|生成|报告|文档|文件|删除|创建|修改|比较|对比|为什么|原因|昨天|上周|上月|今年|去年|明天|前天|指定|某篇/.test(t))return null;
  // Only unambiguous aggregate commands: no arbitrary text is executed locally.
  if(!/^(?:请|帮我|给我|我想|查看|看看|查一下|统计|显示|告诉我|最近|今天|近|过去|这周|本周|本月|我的|我今天|我最近)/.test(t)||!/笔记/.test(t)||!/(次数|频率|排行|排名|最多|最常|使用统计|访问统计|统计笔记使用)/.test(t))return null;

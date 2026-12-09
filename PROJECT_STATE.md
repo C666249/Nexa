@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.65 (versionCode 71)
+
+- Agent: real SSE UTF-8 incremental decode with safe top-level reply preview and JSON compatibility fallback; strict validation before tools, no reasoning payload display. Reject progress-only replies without real work, explicit local stats shortcut, compact eight-cell perimeter loader. New result blocks grow from preceding message, not whole page; IME animation temporarily uses measured WebView rich text while native overlay is hidden to avoid stale duplicate glyphs, restores native Compose after settle. Based on user video and Lunaxy stable AgentAnswerReveal/AgentToolTimelineRow principles. Native/device and provider streaming acceptance pending.
+
 ## Stable 1.0.64 (versionCode 70)
 
 - Agent: compact actual execution trace, per-turn read/output deduplication, one schema-repair attempt, successful result preservation, fresh local note-statistics route, ranked counts with single rank/trend view, note-open accounting after actual editor entry, Unicode-tree fallback and branch-coloured full-label SVG map with continuous geometry/ink, distinct file cards and unboxed prose. Existing write confirmations and export bridges retained. Device testing pending.

@@ -9140,6 +9140,8 @@ function applyAiImeSpace(next) {
   if (!modal) return;
   next = Math.max(0, Math.round(Number(next) || 0));
   if (next < 80 && !aiNativeAnimating) next = 0;
+  var msgsBefore=document.getElementById('aiChatMessages');
+  var pinned=msgsBefore&&msgsBefore.scrollHeight-msgsBefore.clientHeight-msgsBefore.scrollTop<64;
   aiAppliedImeSpacePx = next;
 
   // Do not move an inactive sheet because another screen (for example Note edit) owns the IME.
@@ -9150,12 +9152,8 @@ function applyAiImeSpace(next) {
   modal.style.setProperty('--ai-available-height', available + 'px');
   modal.classList.toggle('ai-ime-visible', applied > 0);
 
-  if (applied > 0 && document.activeElement === document.getElementById('aiChatInput')) {
-    requestAnimationFrame(function() {
-      var msgs = document.getElementById('aiChatMessages');
-      if (msgs) msgs.scrollTop = msgs.scrollHeight;
-    });
-  }
+  if(pinned&&msgsBefore)msgsBefore.scrollTop=msgsBefore.scrollHeight;
+  window.NexaAgentRich?.schedule();
 }
 
 function syncAiImeLayout() {
@@ -9175,9 +9173,9 @@ window.__onAiNativeImeInset = function(insetPx, visible) {
 window.__onAiNativeImeAnimation = function(phase,insetPx) {
   var modal = document.getElementById('aiChatModal');
   var next = Math.max(0, (Number(insetPx)||0) / Math.max(1, Number(window.devicePixelRatio)||1));
-  if (phase === 'start') { aiNativeAnimating=true; modal?.classList.toggle('agent-ime-tracking',true); return; }
+  if (phase === 'start') { aiNativeAnimating=true; modal?.classList.toggle('agent-ime-tracking',true); window.NexaAgentRich?.imeStart(); return; }
   if (phase === 'progress') { aiNativeAnimating=true; aiNativeImeKnown=true; aiNativeImeSpacePx=next; if(aiChatIsOpen())applyAiImeSpace(next); return; }
-  aiNativeAnimating=false; aiNativeImeKnown=true; aiNativeImeSpacePx=next; applyAiImeSpace(next); modal?.classList.toggle('agent-ime-tracking',false);
+  aiNativeAnimating=false; aiNativeImeKnown=true; aiNativeImeSpacePx=next; applyAiImeSpace(next); modal?.classList.toggle('agent-ime-tracking',false); window.NexaAgentRich?.imeEnd();
 };
 
 if (window.visualViewport) {

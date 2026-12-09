@@ -1,10 +1,34 @@
-/* Study Hub stable client adapted for non-streaming Agent JSON. */
+/* Study Hub route handling + real SSE streaming, validated only at completion. */
 (function(root){'use strict';
 const routes=Object.freeze({international:Object.freeze(['https://apihub.agnes-ai.com/v1','https://apihub.agnes-ai.cn/v1']),china:Object.freeze(['https://api.agnes-ai.cn/v1']),deepseek:Object.freeze(['https://api.deepseek.com/v1'])});
 const models=['agnes-3.0-flash','agnes-2.0-flash','agnes-2.5-flash'];
 function modelFor(name,model){return name==='deepseek'?'deepseek-chat':models.includes(model)?model:models[0];}
 function routeList(cfg){const list=routes[cfg.name==='deepseek'?'deepseek':cfg.region==='china'?'china':'international'];return cfg.route==='primary'?[list[0]]:cfg.route==='alternate'&&list.length===2?[list[1],list[0]]:list;}
 function httpError(status){const map={400:'请求参数不兼容',401:'API Key 无效或已过期',402:'余额不足或套餐受限',403:'密钥或模型权限不足',404:'接口或模型不可用',408:'服务器超时',422:'模型或参数不受支持',429:'请求限流或额度不足'};return Object.assign(Error('HTTP '+status+' · '+(map[status]||(status>=500?'服务商暂时异常':'请求失败'))),{status});}
+// Extract only the top-level reply JSON string, never expose tool arguments or partial JSON.
+function replyPrefix(raw){
+ let s=String(raw).trimStart();const fence=String.fromCharCode(96).repeat(3);if(s.startsWith(fence))s=s.slice(3).replace(/^json\s*/i,'').trimStart();
+ const match=s.match(/^\{\s*"reply"\s*:\s*"/);if(!match)return '';
+ let encoded='',i=match[0].length;
+ for(;i<s.length;i++){const ch=s[i];if(ch==='"')break;if(ch==='\\'){if(i+1>=s.length)break;const e=s[i+1];if(e==='u'){if(i+5>=s.length||!/^[0-9a-f]{4}$/i.test(s.slice(i+2,i+6)))break;encoded+=s.slice(i,i+6);i+=5;}else{if(!'"/\\bfnrt'.includes(e))break;encoded+=ch+e;i++;}}else{if(ch.charCodeAt(0)<32)break;encoded+=ch;}}
+ try{let value=JSON.parse('"'+encoded+'"');if(/[\uD800-\uDBFF]$/.test(value))value=value.slice(0,-1);return value;}catch(_){return '';}
+}
+async function decodeStream(response,options,arm){
+ if(!response.body?.getReader)throw Error('当前 WebView 不支持流式读取');
+ const reader=response.body.getReader(),decoder=new TextDecoder('utf-8');let buffer='',event=[],text='',done=false;
+ function dispatch(){if(!event.length)return;const data=event.join('\n');event=[];if(data==='[DONE]'){done=true;return;}
+  let packet;try{packet=JSON.parse(data);}catch(_){throw Error('流式响应事件格式无效');}
+  if(packet.error)throw Error('服务商流式响应错误');
+  const choice=packet.choices?.[0],delta=choice?.delta?.content;
+  if(typeof delta==='string'&&delta){text+=delta;if(text.length>30000)throw Error('模型回复超过长度限制');options.onDelta?.(text);}
+  else if(typeof choice?.delta?.reasoning_content==='string')options.onPhase?.('reasoning');
+ }
+ function line(s){s=s.replace(/\r$/,'');if(!s){dispatch();return;}if(s.startsWith('data:'))event.push(s.slice(5).replace(/^ /,''));}
+ try{while(!done){if(options.signal?.aborted)throw Error('请求已取消');const part=await reader.read();arm(options.idle||45000);buffer+=decoder.decode(part.value||new Uint8Array(),{stream:!part.done});if(buffer.length>100000)throw Error('流式事件过大');
+  let n;while((n=buffer.indexOf('\n'))>=0){line(buffer.slice(0,n));buffer=buffer.slice(n+1);}if(part.done){if(buffer)line(buffer);dispatch();break;}
+ }}finally{try{await reader.cancel();}catch(_){}}
+ return text;
+}
 async function request(cfg,options={}){
  const key=String(cfg.key||'').trim();if(!key)throw Error('请先配置 API Key');
  const list=routeList(cfg),fetcher=options.fetcher||root.fetch.bind(root);
@@ -14,10 +38,16 @@ async function request(cfg,options={}){
   let phase='connect',timer;const arm=ms=>{clearTimeout(timer);timer=setTimeout(cancel,ms);};
   try{
    options.onRoute?.(list[i],i>0);arm(options.timeout||18000);
-   const response=await fetcher(list[i]+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:modelFor(cfg.name,cfg.model),messages:options.messages,max_tokens:options.maxTokens||1800,temperature:.1,stream:false}),signal:controller.signal,cache:'no-store',redirect:'error',credentials:'omit'});
+   let stream=!!options.stream;
+   const send=()=>fetcher(list[i]+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:modelFor(cfg.name,cfg.model),messages:options.messages,max_tokens:options.maxTokens||1800,temperature:.1,stream}),signal:controller.signal,cache:'no-store',redirect:'error',credentials:'omit'});
+   let response=await send();
+   // A provider may reject streaming explicitly. No local tools have executed at this point.
+   if(stream&&[400,415,422].includes(response.status)){try{await response.body?.cancel();}catch(_){}stream=false;options.onPhase?.('fallback');arm(options.timeout||18000);response=await send();}
    phase='body';if(!response.ok)throw httpError(response.status);arm(options.idle||45000);
-   const data=await response.json();if(data.error)throw Error('服务商返回错误，请检查模型及账户权限');
-   const value=data.choices?.[0]?.message?.content;if(typeof value!=='string'||!value.trim())throw Error('服务商未返回正文');
+   let value;
+   if(stream&&/text\/event-stream/i.test(response.headers?.get?.('content-type')||'')){value=await decodeStream(response,options,arm);}
+   else{const data=await response.json();if(data.error)throw Error('服务商返回错误，请检查模型及账户权限');value=data.choices?.[0]?.message?.content;}
+   if(typeof value!=='string'||!value.trim())throw Error('服务商未返回正文');
    if(options.signal?.aborted)throw Error('请求已取消');return {text:value,route:list[i],model:modelFor(cfg.name,cfg.model)};
   }catch(e){
    if(options.signal?.aborted)throw Error('请求已取消');
@@ -29,5 +59,5 @@ async function request(cfg,options={}){
  }
  throw Error('无法连接服务商');
 }
-const api={routes,models,modelFor,routeList,request};if(typeof module==='object'&&module.exports)module.exports=api;else root.NexaAgentClient=api;
+const api={routes,models,modelFor,routeList,request,replyPrefix,decodeStream};if(typeof module==='object'&&module.exports)module.exports=api;else root.NexaAgentClient=api;
 })(globalThis);

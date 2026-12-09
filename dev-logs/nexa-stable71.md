@@ -1,0 +1,3 @@
+# Stable 71 / 1.0.65
+
+Video 1000177052.mp4: stale native rich text crosses header during IME close. Split stable native text vs IME transient measured HTML fallback, suspend native layer for native IME animation, restore after settle. Actual SSE delta decode with bounded UTF-8 event parser, no partial tool execution or reasoning display. Local stats shortcut and promise-only retry, small nine-grid perimeter status, output growth from prior message. Lunaxy stable AgentAnswerReveal and AgentToolTimelineRow inspected; adapt timing and truthful states, not copy Android view implementation. Real provider and device acceptance pending.

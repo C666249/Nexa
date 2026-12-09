@@ -1036,3 +1036,17 @@ body.nexa-agent-visible .nexa-nav{visibility:hidden!important;pointer-events:non
 .nexa-agent-file-icon[data-format=docx]{background:#e5edf7;color:#5077ad}.nexa-agent-file-icon[data-format=pdf]{background:#f4e5e5;color:#a75f5f}.nexa-agent-file-icon[data-format=png]{background:#e2eee8;color:#5f8b78}
 .nexa-agent-file>strong{font-size:13px;margin:0;align-self:end}.nexa-agent-file>p{margin:0;align-self:start;font-size:10px}.nexa-agent-file>.nexa-agent-controls{grid-column:1/-1;margin-top:5px}.nexa-agent-file .nexa-agent-controls button{min-height:32px;padding:6px 12px;font-size:11px}
 @media(prefers-reduced-motion:reduce){.nexa-agent-rank-track i{animation:none!important}.nexa-agent-trace summary::before,.nexa-agent-search-result summary::before{transition:none!important}}
+
+/* Stable 71: perimeter grid for actual work, stable text geometry during IME, new output growth. */
+.nexa-agent-status::before{content:none!important}
+.fmv-agent-grid{width:15px;height:15px;flex:0 0 15px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:1.5px}
+.fmv-agent-grid i{background:#9b87af;border-radius:1px;opacity:.25;animation:fmvAgentGridOrbit 1.12s linear infinite;animation-delay:calc(var(--step,0)*.14s - 1.12s)}
+.fmv-agent-grid i.center{animation:none;opacity:.16}
+@keyframes fmvAgentGridOrbit{0%{opacity:1;transform:scale(1.08)}25%{opacity:.55;transform:scale(1)}62%,100%{opacity:.19;transform:scale(.92)}}
+.nexa-agent-status.awaiting-choice .fmv-agent-grid i{animation:none;opacity:.4}
+.agent-arriving{overflow:hidden!important;min-height:0!important;flex-shrink:0!important;animation:none!important;transform:none!important;will-change:max-height,clip-path,opacity}
+.agent-stream-preview{animation:none!important;flex-shrink:0}
+.agent-stream-preview .ai-chat__bubble{min-height:0}
+.ai-chat-modal.nexa-agent .ai-chat__messages{overflow-anchor:none}
+.ai-chat-modal.nexa-agent.agent-ime-tracking .ai-chat__messages,.ai-chat-modal.nexa-agent.agent-ime-tracking .ai-chat__input-row{transition:none!important;transform:none!important}
+@media(prefers-reduced-motion:reduce){.fmv-agent-grid i{animation:none!important;opacity:.65;transform:none!important}}
