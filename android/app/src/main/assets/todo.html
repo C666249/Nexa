@@ -12014,7 +12014,7 @@ function getNoteCaretRect(bodyEl) {
   var sel = window.getSelection();
   if (!sel || !sel.rangeCount) return null;
   var range = sel.getRangeAt(0);
-  if (!bodyEl.contains(range.commonAncestorContainer)) return null;
+  if (!bodyEl.contains(range.commonAncestorContainer) || !range.collapsed) return null;
   var rect = range.getBoundingClientRect();
   if (rect && (rect.height > 0 || rect.width > 0)) return rect;
 
@@ -12034,8 +12034,9 @@ function getNoteCaretRect(bodyEl) {
   return rect || null;
 }
 
+var noteCaretGesture = null;
 function revealNoteCaretAboveIme(smooth) {
-  if (noteImeSpacePx <= 0) return;
+  if (noteImeSpacePx <= 0 || noteCaretGesture) return;
   var bodyEl = document.getElementById('noteEditorBody');
   if (!bodyEl || document.activeElement !== bodyEl) return;
   var caret = getNoteCaretRect(bodyEl);
@@ -12148,17 +12149,28 @@ window.__onNativeImeInset = function(insetPx, visible) {
 // when Chromium has installed the new caret, so adjacent old title text cannot leak its size.
 document.getElementById('noteEditorBody')?.addEventListener('pointerdown', function(e) {
   if (e.target.closest('.note-file-card[data-note-file-name]')) return;
-  if (_noteTitleActive) deactivateNoteTitleTyping({syncNow:false, focus:false});
+  noteCaretGesture = {id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),moved:false};
+  clearTimeout(noteCaretRevealTimer);
+  if(noteCaretRevealRaf){cancelAnimationFrame(noteCaretRevealRaf);noteCaretRevealRaf=0;}
 });
+document.addEventListener('pointermove',function(e){
+  if(noteCaretGesture&&noteCaretGesture.id===e.pointerId&&Math.hypot(e.clientX-noteCaretGesture.x,e.clientY-noteCaretGesture.y)>8)noteCaretGesture.moved=true;
+},{passive:true});
+document.addEventListener('pointercancel',function(e){if(noteCaretGesture?.id===e.pointerId)noteCaretGesture=null;},{passive:true});
+document.addEventListener('pointerup',function(e){if(noteCaretGesture?.id===e.pointerId)noteCaretGesture=null;},{passive:true});
 
 // A user tap is allowed to reveal the caret while the keyboard is already open. This runs only
 // on pointer interaction, never on input/delete/selectionchange.
 document.getElementById('noteEditorBody')?.addEventListener('pointerup', function(e) {
   if (e.target.closest('.note-file-card[data-note-file-name]')) return;
+  var gesture=noteCaretGesture;noteCaretGesture=null;
+  var selection=window.getSelection();
+  if(!gesture||gesture.id!==e.pointerId||gesture.moved||performance.now()-gesture.t>300||!selection||!selection.isCollapsed)return;
+  if(_noteTitleActive)deactivateNoteTitleTyping({syncNow:false,focus:false});
   if (noteImeSpacePx > 0) scheduleNoteCaretReveal(24, true);
   // A caret move must not adopt formatting from the character it lands beside.
   // Normalize Chromium's pending typing state to the three manual toolbar switches after selection settles.
-  setTimeout(function(){ syncNoteTitleTypingCommand(); syncCollapsedNoteTypingFormat(); }, 0);
+  setTimeout(function(){if(window.getSelection()?.isCollapsed){syncNoteTitleTypingCommand();syncCollapsedNoteTypingFormat();}},0);
 });
 
 // ===== Manual inline-format state (B / S / H) =====

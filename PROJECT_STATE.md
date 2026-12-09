@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.66 (versionCode 72)
+
+- Agent retains input focus on send, locks message layout to non-shrinking rows and respects manual scrolling. Separate staggered copy/edit capsules for user messages only. Selectable sanitized WebView rich prose replaces the asynchronous Compose overlay by default; GFM table tags supported. Note caret reveal ignores expanded selections and long press/drag gestures. Existing package, signing workflow and storage unchanged. Device acceptance pending.
+
 ## Stable 1.0.65 (versionCode 71)
 
 - Agent: real SSE UTF-8 incremental decode with safe top-level reply preview and JSON compatibility fallback; strict validation before tools, no reasoning payload display. Reject progress-only replies without real work, explicit local stats shortcut, compact eight-cell perimeter loader. New result blocks grow from preceding message, not whole page; IME animation temporarily uses measured WebView rich text while native overlay is hidden to avoid stale duplicate glyphs, restores native Compose after settle. Based on user video and Lunaxy stable AgentAnswerReveal/AgentToolTimelineRow principles. Native/device and provider streaming acceptance pending.

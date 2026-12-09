@@ -1,10 +1,11 @@
 /* FMV Agent rich output: native Compose Android island + sanitized web fallback. */
 (function(){
  'use strict';let seq=0,frame=0,active=false,suspended=false,imeMoving=false,imeTimer=0,readyTimer=0,observer=null;
- const native=typeof window.AndroidBridge?.renderAgentRich==='function';
+ // One selectable DOM text surface by default: no asynchronous Compose overlay during scrolling.
+ const native=typeof window.AndroidBridge?.renderAgentRich==='function'&&window.__nexaAgentNativeRichEnabled===true;
  const messages=()=>document.getElementById('aiChatMessages');
  const modal=()=>document.getElementById('aiChatModal');
- const tags=new Set(['P','STRONG','B','EM','I','DEL','S','H1','H2','H3','H4','H5','H6','UL','OL','LI','BLOCKQUOTE','PRE','CODE','A','HR','BR']);
+ const tags=new Set(['P','STRONG','B','EM','I','DEL','S','H1','H2','H3','H4','H5','H6','UL','OL','LI','BLOCKQUOTE','PRE','CODE','A','HR','BR','TABLE','THEAD','TBODY','TFOOT','TR','TH','TD']);
  function safeUrl(raw){try{const url=new URL(raw);return ['http:','https:'].includes(url.protocol)?url.href:null;}catch(_){return null;}}
  function clean(node,parent){
   if(node.nodeType===3){parent.append(document.createTextNode(node.nodeValue));return;}

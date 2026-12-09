@@ -1050,3 +1050,19 @@ body.nexa-agent-visible .nexa-nav{visibility:hidden!important;pointer-events:non
 .ai-chat-modal.nexa-agent .ai-chat__messages{overflow-anchor:none}
 .ai-chat-modal.nexa-agent.agent-ime-tracking .ai-chat__messages,.ai-chat-modal.nexa-agent.agent-ime-tracking .ai-chat__input-row{transition:none!important;transform:none!important}
 @media(prefers-reduced-motion:reduce){.fmv-agent-grid i{animation:none!important;opacity:.65;transform:none!important}}
+
+/* Stable 72: selection-safe Agent geometry and separate FMV action capsules. */
+.ai-chat-modal.nexa-agent .ai-chat__messages{position:relative;isolation:isolate;overflow-x:hidden;overflow-y:auto;scroll-behavior:auto;overscroll-behavior-y:contain}
+.ai-chat-modal.nexa-agent .ai-chat__messages>*{flex-shrink:0}
+.ai-chat-modal.nexa-agent .ai-chat__msg--user{animation:none!important;transform:none!important}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .ai-chat__bubble,.ai-chat-modal.nexa-agent .ai-chat__msg--ai .ai-chat__bubble *{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .ai-chat__bubble{touch-action:auto}
+.nexa-agent-message-menu,.nexa-agent-message-menu.visible{padding:0;gap:8px;background:transparent;border:0;border-radius:0;box-shadow:none;opacity:1;transform:none;animation:none}
+.nexa-agent-message-menu button{border:1px solid #eee7f2;border-radius:999px;background:linear-gradient(135deg,#fff 22%,#f3ebf8 100%);box-shadow:0 4px 15px #69547c20;color:#655374;min-width:66px;min-height:40px;opacity:0;transform-origin:50% 100%}
+.nexa-agent-message-menu.visible button{animation:nexaAgentCapsuleIn 260ms cubic-bezier(.18,.78,.24,1) both}
+.nexa-agent-message-menu.visible button:nth-child(2){animation-delay:70ms}
+@keyframes nexaAgentCapsuleIn{from{opacity:0;transform:translateY(8px) scale(.8)}to{opacity:1;transform:none}}
+.nexa-rich-body table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;margin:8px 0;font-size:13px}
+.nexa-rich-body th,.nexa-rich-body td{padding:6px 9px;border:1px solid #e5dfe9;text-align:left;min-width:68px}
+.nexa-rich-body th{background:#f1ebf4;font-weight:650}
+@media(prefers-reduced-motion:reduce){.nexa-agent-message-menu.visible button{animation:none;opacity:1;transform:none}}
