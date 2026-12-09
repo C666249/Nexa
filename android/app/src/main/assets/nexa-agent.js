@@ -1,7 +1,7 @@
 /* Keyboard-aware Agent sheet and bounded model/tool loop. */
 (function(){
  'use strict';
- const {createRuntime,parseReply,systemPrompt,readOnly,canAutoExecute,selectedImportCandidates,importWriteRequiresSelection,own,boundedHistory,compactToolResult,historyFromRows,historicalKnownRows}=NexaAgentCore;
+ const {createRuntime,parseReply,systemPrompt,readOnly,canAutoExecute,composerAction,composerMorphPath,reviseImportCandidates,selectedImportCandidates,importWriteRequiresSelection,own,boundedHistory,compactToolResult,historyFromRows,historicalKnownRows}=NexaAgentCore;
  const runtime=createRuntime(NexaAgentHost),$=id=>document.getElementById(id);
  const modal=$('aiChatModal'),messages=$('aiChatMessages'),input=$('aiChatInput'),sendBtn=$('aiChatSend'),providerBtn=$('aiProviderBtn');
  if(!modal||!messages||!input||!sendBtn||!providerBtn)return;
@@ -13,10 +13,10 @@
  const grab=document.createElement('div');grab.className='nexa-agent-grab';grab.setAttribute('aria-hidden','true');header.prepend(grab);
  const title=modal.querySelector('.ai-chat__title');title.textContent='Nexa Agent';
  const sub=document.createElement('span');sub.className='nexa-agent-subtitle';sub.textContent='理解意图 · 调用工具';title.append(sub);
- input.placeholder='告诉我你想查找或处理什么…';sendBtn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>';$('aiChatClose').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';$('aiChatClose').setAttribute('aria-label','关闭助手');providerBtn.title='点击切换模型 · 长按设置';providerBtn.setAttribute('aria-label','点击切换模型，长按配置');
+ input.placeholder='告诉我你想查找或处理什么…';sendBtn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path class="nexa-agent-composer-ink"/></svg>';sendBtn.querySelector('path').setAttribute('d',composerMorphPath(0));$('aiChatClose').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';$('aiChatClose').setAttribute('aria-label','关闭助手');providerBtn.title='点击切换模型 · 长按设置';providerBtn.setAttribute('aria-label','点击切换模型，长按配置');
  const suggest=$('aiChatSuggestions');suggest.replaceChildren();
  const button=(text,fn,primary=false)=>{const b=document.createElement('button');b.type='button';b.textContent=text;if(primary)b.className='primary';b.onclick=fn;return b;};
- ['列出未完成待办','搜索我的笔记','列出所有主题','帮我创建待办','统计笔记使用','生成思维导图'].forEach(t=>{const b=button(t,()=>{input.value=t;input.focus();});b.className='ai-chat__chip';suggest.append(b);});
+ ['列出未完成待办','搜索我的笔记','列出所有主题','帮我创建待办','统计笔记使用','生成思维导图'].forEach(t=>{const b=button(t,()=>{input.value=t;syncComposer();input.focus();});b.className='ai-chat__chip';suggest.append(b);});
  messages.replaceChildren();
  let history=[],generation=0,busy=false,aborter=null,pending=null,closed=true,statusNode=null;
  const cfgPanel=document.createElement('div');cfgPanel.className='nexa-agent-settings';cfgPanel.hidden=true;
@@ -115,17 +115,17 @@
  function choiceForm(form,onConfirm,onCancel,config={}){
   const p=panel(form.title,''),groups=[],selections=new Map(),inks=new WeakMap(),rows=[];
   p.classList.add('nexa-agent-choice');if(config.importMode)p.classList.add('nexa-agent-import');
-  let settled=false;
+  let settled=false,editing=false,editors=[];
   for(const q of form.questions){
    const group=document.createElement('fieldset');group.className='nexa-agent-choice-group';
    const legend=document.createElement('legend');legend.textContent=q.label+(q.multiple?'（多选）':'（单选）');group.append(legend);
    const selected=new Set(q.options.filter(x=>config.importMode&&x.recommended).map(x=>x.id));selections.set(q.id,selected);
    for(const opt of q.options){
-    const b=button('',()=>{if(settled)return;if(q.multiple){if(selected.has(opt.id))selected.delete(opt.id);else selected.add(opt.id);}else{selected.clear();selected.add(opt.id);}sync();});
+    const b=button('',()=>{if(settled||editing)return;if(q.multiple){if(selected.has(opt.id))selected.delete(opt.id);else selected.add(opt.id);}else{selected.clear();selected.add(opt.id);}sync();});
     b.className='nexa-agent-choice-option';b.dataset.choice=opt.id;b.setAttribute('aria-pressed',String(selected.has(opt.id)));
     const text=document.createElement('span');text.textContent=opt.label;
     if(opt.detail){const d=document.createElement('small');d.textContent=opt.detail;text.append(d);}
-    const mark=document.createElement('span');mark.className='nexa-agent-choice-mark';mark.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10 8 14 16 5"/></svg>';b.append(text,mark);group.append(b);rows.push({b,mark,selected});
+    const mark=document.createElement('span');mark.className='nexa-agent-choice-mark';mark.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10 8 14 16 5"/></svg>';b.append(text,mark);group.append(b);rows.push({b,mark,selected,opt});
    }
    groups.push({q,group,selected});p.append(group);
   }
@@ -135,6 +135,7 @@
   const controls=document.createElement('div');controls.className='nexa-agent-controls nexa-agent-confirm-actions';
   const confirm=button(config.importMode?'确认写入':'确认选择',()=>{if(!settle())return;const answers=form.questions.map(q=>({id:q.id,selected:[...selections.get(q.id)]}));p.classList.add('choice-settled');if(config.importMode)retireUnselected();onConfirm(answers);},true);
   const cancel=button('取消',()=>{if(settle()){p.classList.add('choice-settled');onCancel?.();}});
+  const editButton=config.editFields?button('编辑',()=>toggleEdit()):null;
   let countLabel=null;
   if(config.importMode){
    const bar=document.createElement('div');bar.className='nexa-agent-import-selectbar';countLabel=document.createElement('span');
@@ -144,8 +145,24 @@
   function sync(initial=false){
    for(const {b,selected} of rows){const next=selected.has(b.dataset.choice),changed=b.getAttribute('aria-pressed')!==String(next);b.setAttribute('aria-pressed',String(next));if(initial||changed)drawChoiceInk(inks.get(b),next,initial);}
    const total=[...selections.values()].reduce((n,x)=>n+x.size,0);
-   confirm.disabled=settled||(config.importMode?total===0:groups.some(g=>!g.selected.size));
+   confirm.disabled=settled||editing||(config.importMode?total===0:groups.some(g=>!g.selected.size));
    if(countLabel)countLabel.textContent='已选 '+total+' / '+rows.length;
+  }
+  function toggleEdit(){
+   if(settled)return;
+   if(!editing){
+    editing=true;p.classList.add('choice-editing');editButton.textContent='完成编辑';
+    editors=rows.map(({b,opt})=>{
+     b.disabled=true;const box=document.createElement('div');box.className='nexa-agent-candidate-editor';const fields=config.editFields(opt.id);
+     const inputs=fields.map(f=>{const label=document.createElement('label');label.textContent=f.label;const el=document.createElement(f.multiline?'textarea':'input');el.value=f.value;el.setAttribute('aria-label',f.label);if(f.multiline)el.rows=f.rows||3;label.append(el);box.append(label);return {f,el};});
+     b.after(box);return {box,inputs,opt,b};
+    });sync();scroll();return;
+   }
+   try{
+    const patches=Object.fromEntries(editors.map(({opt,inputs})=>[opt.id,Object.fromEntries(inputs.map(({f,el})=>[f.key,f.key==='items'?el.value.split(/\n/).map(x=>x.trim()).filter(Boolean):el.value]))]));
+    config.commitEdits(patches);for(const {opt,b,box} of editors){const updated=config.describe(opt.id);opt.label=updated.label;opt.detail=updated.detail;const text=b.firstElementChild;text.textContent=opt.label;if(opt.detail){const d=document.createElement('small');d.textContent=opt.detail;text.append(d);}box.remove();b.disabled=false;}
+    editors=[];editing=false;p.classList.remove('choice-editing');editButton.textContent='编辑';sync();scroll();
+   }catch(e){feedback(e.message||'编辑内容不正确');}
   }
   function retireUnselected(){
    const unused=rows.filter(({b,selected})=>!selected.has(b.dataset.choice)).map(x=>x.b).reverse();
@@ -154,13 +171,12 @@
     anim.onfinish=()=>{b.hidden=true;anim.cancel();};
    });
   }
-  function settle(){if(settled)return false;settled=true;pending=null;p.querySelectorAll('button').forEach(b=>b.disabled=true);return true;}
-  pending={cancel:()=>{if(settle()){p.classList.add('choice-settled');onCancel?.();}}};controls.append(cancel,confirm);p.append(controls);sync(true);scroll();return p;
+  function settle(){if(settled)return false;settled=true;pending=null;p.querySelectorAll('button,input,textarea').forEach(b=>b.disabled=true);return true;}
+  pending={cancel:()=>{if(settle()){p.classList.add('choice-settled');onCancel?.();}}};if(editButton)controls.append(cancel,editButton,confirm);else controls.append(cancel,confirm);p.append(controls);sync(true);scroll();return p;
  }
  function importSelection(proposal,cfg,token){
-  const candidates=proposal.candidates,labels={create_todo:'待办',create_note:'笔记',set_reminder:'提醒'},questions=[];
-  for(const kind of Object.keys(labels)){
-   const options=candidates.filter(c=>c.tool===kind).map(c=>{
+  let currentProposal=proposal;const candidates=proposal.candidates,labels={create_todo:'待办',create_note:'笔记',set_reminder:'提醒'},questions=[];
+  function describe(c){const kind=c.tool;
     const a=c.args;
     // Display locally derived exact parameters, never a separate model-generated label.
     let label=a.text||a.title||'设置提醒',detail='';
@@ -169,13 +185,16 @@
     if(kind==='set_reminder'){const r=runtime.resolveRecord('todo',a.id);label=r.title;detail=a.time;}
     if(kind==='create_note'&&a.topic_id!==null){const r=runtime.resolveRecord('topic',a.topic_id);detail=detail.replace('指定主题','主题：'+r.title);}
     return {id:c.id,label,detail,recommended:c.recommended};
-   });
+  }
+  const byId=id=>currentProposal.candidates.find(c=>c.id===id);
+  for(const kind of Object.keys(labels)){
+   const options=candidates.filter(c=>c.tool===kind).map(describe);
    if(options.length)questions.push({id:kind,label:labels[kind],multiple:true,options});
   }
   setBusy(true,'等待你选择写入内容');
   choiceForm({title:proposal.title,questions},answers=>{
    if(token!==generation||closed)return;
-   const selected=selectedImportCandidates(proposal,answers.flatMap(x=>x.selected));
+   const selected=selectedImportCandidates(currentProposal,answers.flatMap(x=>x.selected));
    recordResult('import_selection',{ok:true,selected:selected.map(x=>({id:x.id,tool:x.tool,args:x.args})),omitted:candidates.length-selected.length});
    let done=0;setBusy(true,'正在写入所选内容…');
    for(const item of selected){
@@ -185,7 +204,7 @@
    }
    const summary=panel(done===selected.length?'已完成所选写入':'部分写入未完成','成功 '+done+' 项 · 未完成 '+(selected.length-done)+' 项 · 未选 '+(candidates.length-selected.length)+' 项未写入');
    summary.classList.add('nexa-agent-import-summary');lastWriteReceipt=null;setBusy(false);
-  },()=>{recordResult('import_selection',{cancelled:true});if(!closed)setBusy(false);},{importMode:true});
+  },()=>{recordResult('import_selection',{cancelled:true});if(!closed)setBusy(false);},{importMode:true,describe:id=>describe(byId(id)),editFields:id=>{const item=byId(id),a=item.args;if(item.tool==='create_todo')return [{key:'text',label:'待办内容',value:a.text,multiline:true,rows:2},{key:'category',label:'分类',value:a.category},...(a.items?.length?[{key:'items',label:'清单子项（每行一项）',value:a.items.join('\n'),multiline:true}]:[])];if(item.tool==='create_note')return [{key:'title',label:'笔记标题',value:a.title},{key:'content',label:'笔记正文',value:a.content,multiline:true,rows:5}];return [{key:'time',label:'提醒时间',value:a.time}];},commitEdits:patches=>{currentProposal=reviseImportCandidates(currentProposal,patches);}});
  }
  function clarify(form,cfg,token,remaining){
   setBusy(true);choiceForm(form,answers=>{if(token!==generation||closed)return;recordResult('clarify',{ok:true,answers:answers.map(a=>({...a,question:form.questions.find(q=>q.id===a.id)?.label,labels:a.selected.map(id=>form.questions.find(q=>q.id===a.id)?.options.find(o=>o.id===id)?.label||id)}))});loop(cfg,token,remaining);},()=>{recordResult('clarify',{cancelled:true});if(!closed)setBusy(false);});
@@ -202,7 +221,7 @@
  let staged=[],pickSeq=0,activePick=null,attachmentOpen=false,pageContext={},pdfSeq=0,pdfRequest=null;
  const sentFiles=new WeakMap(),attachmentDrafts=new Map();
  const inputRow=input.closest('.ai-chat__input-row'),plus=button('',()=>toggleAttachment(!attachmentOpen));
- plus.className='nexa-agent-plus';plus.setAttribute('aria-label','添加图片或文件');plus.setAttribute('aria-expanded','false');plus.innerHTML='<span class="nexa-agent-plus-rotor" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>';inputRow.prepend(plus);
+ plus.className='nexa-agent-plus';plus.setAttribute('aria-label','添加图片或文件');plus.setAttribute('aria-expanded','false');plus.innerHTML='<span class="nexa-agent-plus-rotor" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>';const composer=document.createElement('div');composer.className='nexa-agent-composer';inputRow.insertBefore(composer,input);composer.append(plus,input,sendBtn);
  const attachments=document.createElement('div');attachments.className='nexa-agent-attachments';attachments.hidden=true;inputRow.before(attachments);
  const attachMenu=document.createElement('div');attachMenu.className='nexa-agent-attach-menu';attachMenu.inert=true;attachMenu.setAttribute('aria-hidden','true');inputRow.append(attachMenu);
  function attachmentChoice(label,kind,d){const b=button('',()=>pickAttachment(kind));b.className='nexa-agent-attach-capsule';b.dataset.kind=kind;b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';const span=document.createElement('span');span.textContent=label;b.append(span);return b;}
@@ -210,7 +229,8 @@
  plus.setAttribute('aria-description','选择附件仅在本地准备，发送时才交给所选 AI 服务商。');
  // One persistent icon and menu: CSS transitions reverse from the current presentation state.
  function toggleAttachment(value){const next=!!value&&!busy&&!readerOpen&&!drawerOpen;if(next===attachmentOpen)return;attachmentOpen=next;attachMenu.inert=!next;attachMenu.setAttribute('aria-hidden',String(!next));plus.setAttribute('aria-expanded',String(next));attachMenu.classList.toggle('is-open',next);}
- plus.addEventListener('pointerdown',e=>{if(document.activeElement===input)e.preventDefault();});
+ for(const type of ['pointerdown','mousedown'])plus.addEventListener(type,e=>{e.preventDefault();e.stopPropagation();});
+ plus.onclick=e=>{e.preventDefault();e.stopPropagation();if(plus.disabled)return;if(!attachmentOpen&&document.activeElement===input)input.blur();toggleAttachment(!attachmentOpen);};
  modal.addEventListener('pointerdown',e=>{if(attachmentOpen&&!plus.contains(e.target)&&!attachMenu.contains(e.target))toggleAttachment(false);},true);
  function paintAttachments(){
   attachments.replaceChildren();attachments.hidden=!staged.length;
@@ -220,7 +240,7 @@
    const info=document.createElement('div'),name=document.createElement('strong'),detail=document.createElement('small');name.textContent=item.name;detail.textContent=item.note||'待发送';info.append(name,detail);chip.append(info);
    const x=button('×',()=>{staged.splice(i,1);paintAttachments();});x.setAttribute('aria-label','移除 '+item.name);chip.append(x);attachments.append(chip);
   }
-  if(staged.some(x=>x.images?.length)){const hint=document.createElement('small');hint.textContent=getAiProvider()==='deepseek'?'图片发送使用 DeepSeek Flash（同一 API Key）':'Agnes 图片接口以实际服务商响应为准';attachments.append(hint);}
+  syncComposer();if(staged.some(x=>x.images?.length)){const hint=document.createElement('small');hint.textContent=getAiProvider()==='deepseek'?'图片发送使用 DeepSeek Flash（同一 API Key）':'Agnes 图片接口以实际服务商响应为准';attachments.append(hint);}
  }
  function pickAttachment(kind){
   if(busy||activePick||staged.length>=3){feedback('最多暂存3个附件');return;}
@@ -404,10 +424,25 @@
   scroll();
  }
  function statusText(text){if(statusNode)statusNode.querySelector('span:last-child').textContent=text;}
- const stopBtn=button('',()=>stopTurn());stopBtn.className='ai-chat__send nexa-agent-stop';stopBtn.setAttribute('aria-label','停止当前任务');stopBtn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';stopBtn.hidden=true;sendBtn.after(stopBtn);stopBtn.addEventListener('pointerdown',e=>{if(document.activeElement===input)e.preventDefault();});
+ // Stable physical button, single filled contour, continuous retargeting from sampled geometry.
+ const composerInk=sendBtn.querySelector('.nexa-agent-composer-ink');
+ let composerProgress=0,composerTarget=0,composerFrame=0;
+ function syncComposer(){
+  const mode=composerAction(busy,input.value,staged.length>0),target=mode==='stop'?1:0;
+  sendBtn.setAttribute('aria-label',mode==='stop'?'停止当前任务':'发送');sendBtn.dataset.mode=mode;sendBtn.disabled=false;sendBtn.hidden=false;
+  if(target===composerTarget&&(!reduceMotion()||!composerFrame))return;composerTarget=target;
+  if(composerFrame)cancelAnimationFrame(composerFrame);composerFrame=0;
+  const from=composerProgress,started=performance.now(),duration=360*Math.max(.35,Math.abs(target-from));
+  const paint=p=>{composerProgress=p;composerInk.setAttribute('d',composerMorphPath(p));};
+  if(reduceMotion()){paint(target);return;}
+  const step=now=>{const u=Math.min(1,(now-started)/duration),e=u*u*u*(10-15*u+6*u*u);paint(from+(target-from)*e);if(u<1)composerFrame=requestAnimationFrame(step);else composerFrame=0;};
+  composerFrame=requestAnimationFrame(step);
+ }
+ input.addEventListener('input',syncComposer);input.addEventListener('focus',syncComposer);
+
  function stopTurn(){if(!busy)return;generation++;aborter?.abort();aborter=null;if(pending)pending.cancel();trace(turn?.success?'已停止 · 已完成的操作保留':'已停止当前任务');setBusy(false);}
  function setBusy(on,text){
-  busy=on;plus.disabled=on||!!activePick;if(on)toggleAttachment(false);if(!on&&turn){turn.inputParts=null;turn.inputMessage=null;}sendBtn.disabled=on;sendBtn.hidden=on;stopBtn.hidden=!on;providerBtn.disabled=on;
+  busy=on;plus.disabled=on||!!activePick;if(on)toggleAttachment(false);if(!on&&turn){turn.inputParts=null;turn.inputMessage=null;}syncComposer();providerBtn.disabled=on;
   if(!on){statusNode?.remove();statusNode=null;discardPreview();saveSession();scroll();return;}
   if(!text){statusNode?.remove();statusNode=null;return;}
   if(!statusNode){statusNode=document.createElement('div');statusNode.className='nexa-agent-status';statusNode.setAttribute('role','status');const grid=document.createElement('span');grid.className='fmv-agent-grid';grid.setAttribute('aria-hidden','true');
@@ -504,11 +539,11 @@
  // Prevent the send button from taking focus away from the active IME editor.
  sendBtn.addEventListener('pointerdown',e=>{if(document.activeElement===input)e.preventDefault();});
  sendBtn.addEventListener('mousedown',e=>{if(document.activeElement===input)e.preventDefault();});
- function send(){
-  if(busy||closed||activePick)return;const text=input.value.trim()||(staged.length?'请分析这些附件':'');if(!text)return;
+ function send(fromButton=false){
+  if(closed||activePick)return;const text=input.value.trim()||(staged.length?'请分析这些附件':'');if(!text){if(busy&&fromButton)stopTurn();return;}
   if(text.length>12000){bubble('ai','单条消息太长，请分段发送。');return;}
   const stats=staged.length?null:text==='统计笔记使用'?{period:'today'}:NexaAgentOutput.statsIntent(text);const cfg=config();if(staged.some(x=>x.images.length)&&cfg.name==='deepseek')cfg.model='deepseek-flash';if(!stats&&!cfg.key){bubble('ai','请长按右上角模型名称，配置有效的 '+providerBtn.textContent+' API Key。');cfgPanel.hidden=false;modelSelect.value=cfg.name;loadChoices();return;}
-  lastWriteReceipt=null;cfgPanel.hidden=true;closeMenu();clearEdit();const keepIme=document.activeElement===input;input.value='';if(keepIme)input.focus({preventScroll:true});bubble('user',text);history.push({role:'user',content:text});if(history.length>128)history=history.slice(-96);startTurn(text);const prevUser=history.slice(0,-1).reverse().find(m=>m.role==='user'&&m.source!=='tool');turn.importMode=staged.length>0||(/本轮附件文字摘录/.test(prevUser?.content||'')&&/创建|写入|记入|待办|笔记|提醒|^(?:是的?|对的?|好的?|可以|确认|都要)[，。！!\s]*$/.test(text));turn.inputMessage=history.at(-1);turn.inputParts=staged.length?makeInputParts(text,staged):null;if(staged.length){const attachmentContext=staged.map(x=>({name:x.name,note:x.note,text:String(x.text||'').slice(0,2000)}));turn.inputMessage.content=text+'\n本轮附件文字摘录（原图仅本轮发送）：'+JSON.stringify(attachmentContext);}turn.pageInfo=contextFor(text);if(staged.length){displaySent(messages.lastElementChild,staged);staged=[];paintAttachments();}toggleAttachment(false);saveSession();const token=++generation;if(stats){setBusy(true,'读取最新本地笔记访问记录…');const finish=beginTool('读取最新本地笔记访问记录');try{const r=runtime.read('note_activity',stats);finish(r.ok?'success':'failure');if(!r.ok)throw Error(r.message||'统计失败');turn.success++;showStats('note_activity',stats,r);recordResult('note_activity',r);}catch(e){finish('failure');trace('统计未完成 · '+e.message);}setBusy(false);return;}loop(cfg,token);
+  if(busy)stopTurn();lastWriteReceipt=null;cfgPanel.hidden=true;closeMenu();clearEdit();const keepIme=document.activeElement===input;input.value='';if(keepIme)input.focus({preventScroll:true});bubble('user',text);history.push({role:'user',content:text});if(history.length>128)history=history.slice(-96);startTurn(text);const prevUser=history.slice(0,-1).reverse().find(m=>m.role==='user'&&m.source!=='tool');turn.importMode=staged.length>0||(/本轮附件文字摘录/.test(prevUser?.content||'')&&/创建|写入|记入|待办|笔记|提醒|^(?:是的?|对的?|好的?|可以|确认|都要)[，。！!\s]*$/.test(text));turn.inputMessage=history.at(-1);turn.inputParts=staged.length?makeInputParts(text,staged):null;if(staged.length){const attachmentContext=staged.map(x=>({name:x.name,note:x.note,text:String(x.text||'').slice(0,2000)}));turn.inputMessage.content=text+'\n本轮附件文字摘录（原图仅本轮发送）：'+JSON.stringify(attachmentContext);}turn.pageInfo=contextFor(text);if(staged.length){displaySent(messages.lastElementChild,staged);staged=[];paintAttachments();}toggleAttachment(false);saveSession();const token=++generation;if(stats){setBusy(true,'读取最新本地笔记访问记录…');const finish=beginTool('读取最新本地笔记访问记录');try{const r=runtime.read('note_activity',stats);finish(r.ok?'success':'failure');if(!r.ok)throw Error(r.message||'统计失败');turn.success++;showStats('note_activity',stats,r);recordResult('note_activity',r);}catch(e){finish('failure');trace('统计未完成 · '+e.message);}setBusy(false);return;}loop(cfg,token);
  }
  bubble('ai','你好，我可以查询、创建和整理 Todo、Note 与主题。你可以先说“列出未完成待办”，也可以直接描述你要完成的操作。明确的常规操作可以直接完成；从附件筛选写入或高风险操作会先请你选择确认。');
  // UI lifetime is separate from tool execution and supports rapid reversal.
@@ -516,7 +551,7 @@
  const reduce=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
  const editBanner=$('aiChatEditBanner');
  editBanner.querySelector('span').textContent='编辑并重新发送 · 原消息保留';
- function clearEdit(clear=false){editBanner.classList.remove('active');editBanner.setAttribute('aria-hidden','true');if(clear)input.value='';}
+ function clearEdit(clear=false){editBanner.classList.remove('active');editBanner.setAttribute('aria-hidden','true');if(clear)input.value='';syncComposer();}
  $('aiChatEditCancel').addEventListener('click',()=>clearEdit(true));
  const notice=document.createElement('div');notice.className='nexa-agent-notice';notice.setAttribute('role','status');modal.append(notice);
  function feedback(text){notice.textContent=text;notice.classList.add('visible');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.classList.remove('visible'),1700);}
@@ -533,7 +568,7 @@
   closeMenu();window.NexaAgentRich?.suspend();const row=bubble.closest('.ai-chat__msg'),original=bubble.dataset.raw||bubble.textContent,user=row?.classList.contains('ai-chat__msg--user');
   menu=document.createElement('div');menu.className='nexa-agent-message-menu';menu.anchor=bubble;menu.setAttribute('role','group');menu.setAttribute('aria-label','消息操作');
   menu.append(button('复制',()=>{closeMenu();copyMessage(original);}));
-  if(user)menu.append(button('编辑',()=>{closeMenu();input.value=original;editBanner.classList.add('active');editBanner.setAttribute('aria-hidden','false');input.focus();try{input.setSelectionRange(original.length,original.length);}catch(e){}}));
+  if(user)menu.append(button('编辑',()=>{closeMenu();input.value=original;syncComposer();editBanner.classList.add('active');editBanner.setAttribute('aria-hidden','false');input.focus();try{input.setSelectionRange(original.length,original.length);}catch(e){}}));
   modal.append(menu);
   const r=bubble.getBoundingClientRect(),s=sheet.getBoundingClientRect(),m=modal.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight;
   const x=Math.max(s.left+10,Math.min(s.right-10-w,user?r.right-w:r.left));
@@ -737,7 +772,7 @@
   if(reduce())finish();else hideTimer=setTimeout(finish,360);
  }
  function back(){if(attachmentOpen){toggleAttachment(false);return;}if(readerOpen){closeReader();return;}if(drawerOpen){closeDrawer();return;}if(menu){closeMenu();return;}if(!cfgPanel.hidden){cfgPanel.hidden=true;keyInput.value='';return;}onClose();}
- modal.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();back();return;}if(e.key!=='Tab')return;const els=[...modal.querySelectorAll('button,input,[tabindex="0"]')].filter(el=>!el.disabled&&el.getClientRects().length&&!el.closest('[hidden],[inert]')&&(!drawerOpen||drawer.contains(el))&&(!readerOpen||reader.contains(el)));if(!els.length)return;const first=els[0],last=els.at(-1);if(e.shiftKey&&(document.activeElement===first||document.activeElement===sheet)){e.preventDefault();last.focus();}else if(!e.shiftKey&&(document.activeElement===last||document.activeElement===sheet)){e.preventDefault();first.focus();}});
+ modal.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();back();return;}if(e.key!=='Tab')return;const els=[...modal.querySelectorAll('button,input,textarea,[tabindex="0"]')].filter(el=>!el.disabled&&el.getClientRects().length&&!el.closest('[hidden],[inert]')&&(!drawerOpen||drawer.contains(el))&&(!readerOpen||reader.contains(el)));if(!els.length)return;const first=els[0],last=els.at(-1);if(e.shiftKey&&(document.activeElement===first||document.activeElement===sheet)){e.preventDefault();last.focus();}else if(!e.shiftKey&&(document.activeElement===last||document.activeElement===sheet)){e.preventDefault();first.focus();}});
  // Study Hub provider interaction: tap toggles, long press opens settings.
  let providerHold=null,providerBlocked=false;
  function clearProviderHold(){if(providerHold){clearTimeout(providerHold.timer);providerHold=null;}providerBtn.classList.remove('agent-provider-holding');}

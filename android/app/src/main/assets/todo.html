@@ -8632,8 +8632,8 @@ function hideAiLoading() {
   if (loader) { loader.classList.add('nexa-skeleton-ready'); aiResolvingSkeleton = loader; }
 }
 
-function sendAiInput() {
-  if(window.NexaAgent){window.NexaAgent.send();return;}
+function sendAiInput(event) {
+  if(window.NexaAgent){window.NexaAgent.send(event?.type==='click');return;}
   const input = document.getElementById('aiChatInput');
   const text = input.value.trim();
   if (!text) return;

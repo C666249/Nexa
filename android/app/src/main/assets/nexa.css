@@ -1333,3 +1333,18 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-write-failure{padding:10px 12px;border-radius:14px;border-color:#efd8d5;background:#fff}
 .ai-chat-modal.nexa-agent .nexa-agent-write-failure>strong{color:#a63c36;font-size:13px}
 .ai-chat-modal.nexa-agent .nexa-agent-write-failure>p{font-size:12px;line-height:1.55;white-space:pre-wrap;color:#42464a}
+
+/* Stable 94 — FMV Pro single-owner composer, compact inlaid controls, inline candidate editing. */
+.ai-chat-modal.nexa-agent .ai-chat__input-row{padding-left:8px;padding-right:8px;gap:0;display:flex;align-items:center}
+.ai-chat-modal.nexa-agent .nexa-agent-composer{box-sizing:border-box;display:flex;align-items:center;gap:4px;flex:1;min-width:0;min-height:48px;padding:4px 5px;border-radius:999px;background:linear-gradient(120deg,#fff,#f8f9fa);box-shadow:0 2px 12px #242a3410,0 1px 2px #242a340c}
+.ai-chat-modal.nexa-agent .nexa-agent-composer .ai-chat__input,.ai-chat-modal.nexa-agent .nexa-agent-composer .ai-chat__input:focus{background:transparent;box-shadow:none;border:0;border-radius:0;min-width:0;min-height:38px;padding:7px 4px;box-sizing:border-box}
+.ai-chat-modal.nexa-agent .nexa-agent-composer .nexa-agent-plus,.ai-chat-modal.nexa-agent .nexa-agent-composer .ai-chat__send{width:36px;height:36px;min-width:36px;min-height:36px;flex:0 0 36px;margin:0;padding:0}
+.ai-chat-modal.nexa-agent .nexa-agent-composer .nexa-agent-plus svg,.ai-chat-modal.nexa-agent .nexa-agent-plus-rotor{width:24px;height:24px}
+.ai-chat-modal.nexa-agent .nexa-agent-composer .ai-chat__send svg{width:23px;height:23px;fill:currentColor;stroke:none}
+.ai-chat-modal.nexa-agent .nexa-agent-composer .ai-chat__send .nexa-agent-composer-ink{fill:currentColor;stroke:none}
+.ai-chat-modal.nexa-agent .nexa-agent-attach-menu{left:14px}
+.ai-chat-modal.nexa-agent .nexa-agent-candidate-editor{display:grid;gap:6px;margin:4px 0 9px;padding:9px;border-radius:10px;background:#f6f8fa;min-width:0}
+.ai-chat-modal.nexa-agent .nexa-agent-candidate-editor label{display:grid;gap:4px;color:#616872;font-size:11px}
+.ai-chat-modal.nexa-agent .nexa-agent-candidate-editor input,.ai-chat-modal.nexa-agent .nexa-agent-candidate-editor textarea{box-sizing:border-box;width:100%;min-width:0;border:1px solid #dce3e9;border-radius:8px;padding:7px 8px;background:#fff;color:#24282d;font:inherit;font-size:13px;line-height:1.45;resize:vertical}
+.ai-chat-modal.nexa-agent .nexa-agent-candidate-editor input:focus,.ai-chat-modal.nexa-agent .nexa-agent-candidate-editor textarea:focus{outline:1px solid #09b3f0;box-shadow:none}
+.ai-chat-modal.nexa-agent .choice-editing .nexa-agent-choice-option{opacity:1}

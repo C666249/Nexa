@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.88 (versionCode 94)
+
+- Unified near-full-width capsule composer with inlaid equal 36px controls; attachment plus prevents focus and only opens menu. One persistent sky-blue send/stop surface with single SVG contour interpolating arrow → compact rounded droplet → square; reverse from current presentation progress, reduced motion instant. Draft during generation switches to send; actual send cancels unfinished turn, completed writes retained. Inline candidate edit (cancel/edit/confirm), validated locally, preserves selection and target identity, executes edited selected parameters only. FMV Pro workspace / continuous motion / gel principles adapted, not a fluid physics simulation. Device/IME/model acceptance pending; fixed signing unchanged.
+
 ## Stable 1.0.87 (versionCode 93)
 
 - Add single-target Agent delete_todo/delete_note with explicit confirmation, stale-target guard and real storage verification. Todo uses existing recycle bin, Note existing short undo window (not a durable recycle bin), and no dead navigation links on deletion receipts. Attachment import now explicitly extracts all meaningful visible facts, separates recommended/unselected candidates, reports per-item failure/unknown and aggregate true counts. Preserve 1.0.86 interaction and signing. Actual model/device acceptance pending.

@@ -16,7 +16,7 @@ test('import schema is inert, validated and selected-only',()=>{
 test('local picker, real path and compact composer are wired',()=>{
  const a=fs.readFileSync('ui/nexa-agent.js','utf8'),c=fs.readFileSync('ui/nexa.css','utf8');
  assert.doesNotThrow(()=>new Function(a));
- assert.match(a,/selectedImportCandidates\(proposal,answers.flatMap/);
+ assert.match(a,/selectedImportCandidates\(currentProposal,answers.flatMap/);
  assert.match(a,/for\(const item of selected\)/);
  assert.match(a,/runtime.prepare\(item.tool,item.args\)/);
  assert.match(a,/controls.append\(cancel,confirm\)/);
