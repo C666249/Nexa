@@ -44,7 +44,7 @@ test('app tool adapter searches real records and delegates merge, move and persi
 test('home entry, tool-result links and keyboard-aware bottom sheet are wired; Android mirrors match',()=>{
  const shell=read('ui/nexa-shell.js'),html=read('ui/todo.html'),ui=read('ui/nexa-agent.js'),css=read('ui/nexa.css');
  assert.match(shell,/nexa-agent-entry.*data-nexa-action="ai".*data-nexa-action="search"/);
- assert.match(html,/if\(window\.NexaAgent\)\{window\.NexaAgent\.send\(\);return;\}/);
+ assert.match(html,/if\(window\.NexaAgent\)\{window\.NexaAgent\.send\(event\?\.type==='click'\);return;\}/);
  assert.match(html,/<script src="nexa-agent-core\.js"><\/script>\s*<script src="nexa-agent-host\.js"><\/script>\s*<script src="nexa-agent\.js"><\/script>/);
  assert.match(ui,/runtime\.prepare\(v\.tool,v\.args\)/);
  assert.match(ui,/确认执行/);assert.match(ui,/runtime\.execute\(plan\)/);

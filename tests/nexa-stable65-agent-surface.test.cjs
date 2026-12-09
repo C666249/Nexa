@@ -31,7 +31,7 @@ test('custom model choice, long press with scroll cancellation, copy and edit/re
  a.match(ui,/Math\.hypot\(e\.clientX-press\.x,e\.clientY-press\.y\)>10/);
  a.match(ui,/contextmenu.*e\.preventDefault\(\)/);
  a.match(ui,/navigator\.clipboard\?\.writeText/);a.match(ui,/document\.execCommand\('copy'\)===true/);
- a.match(ui,/input\.value=original;editBanner\.classList\.add/);
+ a.match(ui,/input\.value=original;syncComposer\(\);editBanner\.classList\.add/);
  a.match(ui,/clearEdit\(\);const keepIme=document\.activeElement===input;input\.value='';if\(keepIme\)input\.focus\(\{preventScroll:true\}\);bubble\('user',text\);history\.push/);
  a.match(ui,/runtime\.prepare\(v\.tool,v\.args\)/);a.match(ui,/runtime\.execute\(plan\)/);
 });
