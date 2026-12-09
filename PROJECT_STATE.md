@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.68 (versionCode 74)
+
+- Note initial IME selection reveal uses the actual intersection of body bounds, visible format-bar top and visual viewport, plus 44 CSS px of native handle clearance. Anchor the press in content coordinates; allow only the already-armed opening correction to wait for asynchronous native selection. Reset on note transitions. No typing or selection-handle tracking scroll, storage or signing changes. Device acceptance pending.
+
 ## Stable 1.0.67 (versionCode 73)
 
 - Agent search result panels use five records per in-place page with horizontal swipe and arrow fallback; retain bounded model retrieval and lazily load remaining local records. Note editor adds a one-time, bounded keyboard-opening selection reveal nearest the press point; no selection mutation, typing-driven scroll or handle-drag correction. Existing signer, package and data retained. Device acceptance pending.

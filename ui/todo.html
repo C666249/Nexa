@@ -5924,6 +5924,7 @@ function applyNoteSearchHighlight(query){
 }
 
 function openNoteEditor(id, options) {
+  noteImeSelectionPending=false;noteImeSelectionPoint=null;noteCaretGesture=null;clearTimeout(noteImeSelectionTimer);
   options=options||{}; var note=getNoteById(id); if(!note)return;
   var countAgentOpen=!options.restoreExternalMarker&&!options.enterEdit&&!(Number(currentNoteId)===Number(id)&&document.body.classList.contains('note-editor-open'));
   if(!noteOpenOrigin) noteOpenOrigin=captureNoteSurfaceContext();
@@ -5947,6 +5948,7 @@ function openNoteEditor(id, options) {
   }, options.enterEdit ? 60 : 18);
 }
 function hideNoteEditorShell() {
+  noteImeSelectionPending=false;noteImeSelectionPoint=null;noteCaretGesture=null;clearTimeout(noteImeSelectionTimer);
   window.NexaMotion?.cancelNoteMorph?.();
   var editor=document.getElementById('noteEditor');
   if(editor){ editor.style.display='none'; editor.style.bottom='0px'; editor.style.setProperty('--note-ime-space','0px'); editor.style.setProperty('--note-viewport-offset','0px'); editor.classList.remove('note-ime-visible','read-mode','edit-mode'); }
@@ -12036,29 +12038,41 @@ function getNoteCaretRect(bodyEl) {
 
 var noteCaretGesture = null;
 var noteImeSelectionPoint = null, noteImeSelectionTimer = 0, noteImeSelectionPending = false;
-// A one-time keyboard-opening correction for a long-press selection, never the full range.
+// Intersect actual visual bounds: the format bar already has a flex slot.
+// Leave enough room for the native selection handles above the format bar.
+function noteSelectionSafeBox(bodyBox,toolbarBox,viewportBottom) {
+  return {top:bodyBox.top,bottom:Math.min(bodyBox.bottom,toolbarBox?.top??Infinity,viewportBottom??Infinity)};
+}
 function noteSelectionOpeningDelta(rect,box,point,imeSpace) {
-  if(!rect||!point||rect.bottom<=box.bottom-18||rect.top<box.top||Math.abs(rect.top-point.y)>Math.max(96,imeSpace+48))return 0;
-  return Math.max(0,Math.min(rect.bottom-box.bottom+18,imeSpace,Math.max(0,box.bottom-box.top-36)));
+  const safeBottom=box.bottom-44;
+  if(!rect||!point||rect.bottom<=safeBottom||rect.top<box.top||safeBottom<=box.top||Math.abs(rect.top-point.y)>Math.max(96,imeSpace+48))return 0;
+  return Math.max(0,Math.min(rect.bottom-safeBottom,imeSpace,Math.max(0,safeBottom-box.top-18)));
 }
 function revealNoteOpeningSelection(){
   if(!noteImeSelectionPending||noteImeSpacePx<=0)return;
   const point=noteImeSelectionPoint;
-  if(!point||point.moved||performance.now()-point.t>1800){noteImeSelectionPending=false;return;}
+  if(!point||point.moved||point.noteId!==currentNoteId||performance.now()-point.t>1800){noteImeSelectionPending=false;return;}
   if(noteCaretGesture)return; // selection handles must finish their current gesture first
+  const body=document.getElementById('noteEditorBody'),editor=document.getElementById('noteEditor'),sel=window.getSelection();
+  if(!body||!editor||editor.style.display==='none'||document.activeElement!==body)return;
+  // Native selection may arrive after the inset. Wait for the actual range, without
+  // changing the selection or restoring the scroll position during later handle drags.
+  if(!sel||!sel.rangeCount||sel.isCollapsed||!body.contains(sel.getRangeAt(0).commonAncestorContainer))return;
   noteImeSelectionPending=false;
-  const body=document.getElementById('noteEditorBody'),sel=window.getSelection();
-  if(!body||document.activeElement!==body||!sel||!sel.rangeCount||sel.isCollapsed||!body.contains(sel.getRangeAt(0).commonAncestorContainer))return;
-  // Pick the line nearest the original press, not the union of a long selection.
+  const box=body.getBoundingClientRect(),bar=document.getElementById('noteFormatBar');
+  const toolbarBox=bar&&getComputedStyle(bar).visibility!=='hidden'?bar.getBoundingClientRect():null;
+  const vv=window.visualViewport,viewportBottom=vv?vv.offsetTop+vv.height:window.innerHeight;
+  const safeBox=noteSelectionSafeBox(box,toolbarBox,viewportBottom);
+  const anchor={x:point.x,y:box.top+point.contentY-body.scrollTop};
   const rects=Array.from(sel.getRangeAt(0).getClientRects()).filter(r=>r.height>0&&r.width>0);
-  const distance=r=>Math.hypot(Math.max(r.left-point.x,0,point.x-r.right),Math.max(r.top-point.y,0,point.y-r.bottom));
+  const distance=r=>Math.hypot(Math.max(r.left-anchor.x,0,anchor.x-r.right),Math.max(r.top-anchor.y,0,anchor.y-r.bottom));
   rects.sort((a,b)=>distance(a)-distance(b));
-  const delta=noteSelectionOpeningDelta(rects[0],body.getBoundingClientRect(),point,noteImeSpacePx);
-  if(delta>1)body.scrollTop=Math.min(body.scrollHeight-body.clientHeight,body.scrollTop+delta);
+  const delta=noteSelectionOpeningDelta(rects[0],safeBox,anchor,noteImeSpacePx);
+  if(delta>1)body.scrollTop=Math.min(Math.max(0,body.scrollHeight-body.clientHeight),body.scrollTop+delta);
 }
 function scheduleNoteOpeningSelection(){
   clearTimeout(noteImeSelectionTimer);
-  noteImeSelectionTimer=setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(revealNoteOpeningSelection)),100);
+  noteImeSelectionTimer=setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(revealNoteOpeningSelection)),160);
 }
 function revealNoteCaretAboveIme(smooth) {
   if (noteImeSpacePx <= 0 || noteCaretGesture) return;
@@ -12180,7 +12194,8 @@ document.getElementById('noteEditorBody')?.addEventListener('pointerdown', funct
   if (e.target.closest('.note-file-card[data-note-file-name]')) return;
   noteImeSelectionPending=false;clearTimeout(noteImeSelectionTimer);
   noteCaretGesture = {id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),moved:false};
-  noteImeSelectionPoint=noteCaretGesture;
+  const noteBody=e.currentTarget;
+  noteImeSelectionPoint=Object.assign(noteCaretGesture,{noteId:currentNoteId,contentY:e.clientY-noteBody.getBoundingClientRect().top+noteBody.scrollTop});
   clearTimeout(noteCaretRevealTimer);
   if(noteCaretRevealRaf){cancelAnimationFrame(noteCaretRevealRaf);noteCaretRevealRaf=0;}
 });
@@ -12909,6 +12924,8 @@ document.addEventListener('selectionchange', function() {
   if (sel && sel.rangeCount && bodyEl.contains(sel.getRangeAt(0).commonAncestorContainer)) {
     noteLastSelectionRange = sel.getRangeAt(0).cloneRange();
     updateToolbarState();
+    // Only complete an already-armed IME-opening reveal; never start a scroll on selection change.
+    if(noteImeSelectionPending&&!sel.isCollapsed&&!noteCaretGesture)scheduleNoteOpeningSelection();
   }
 });
 
