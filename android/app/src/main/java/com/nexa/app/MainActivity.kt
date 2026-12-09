@@ -59,6 +59,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var agentRich: AgentRichOverlay
     private var agentRichImeMoving = false
     private val agentArtifacts by lazy { AgentArtifactStore(this) }
+    private val agentInputs by lazy { AgentInputStore(this) }
+    private val agentHistory by lazy { AgentHistoryStore(this) }
+    private var agentPickId: String? = null
+    private fun deliverAgentPick(id:String,result:JSONObject) = runOnUiThread {
+        if(!isDestroyed&&pageReady)webView.evaluateJavascript("window.__nexaAgentPicked && window.__nexaAgentPicked("+JSONObject.quote(id)+","+result.toString()+");",null)
+    }
+    private val agentInputPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val id=agentPickId;agentPickId=null
+        if(id!=null)Thread {
+            val rows=JSONArray()
+            for(uri in uris.take(3))try{rows.put(agentInputs.read(uri))}catch(e:Exception){rows.put(JSONObject().put("ok",false).put("error",e.message?.take(160)?:"附件读取失败"))}
+            deliverAgentPick(id,JSONObject().put("rows",rows).put("limited",uris.size>3))
+        }.start()
+    }
     private val agentFileJobs=java.util.concurrent.atomic.AtomicInteger(0)
     private var pendingAgentExport: File? = null
     private val agentSavePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -961,6 +975,24 @@ private fun setLauncherIcon(keyRaw: String): String {
 
     inner class AndroidBridge {
         @JavascriptInterface fun setAgentWakeEnabled(enabled:Boolean) { agentWakeEnabled = enabled }
+        @JavascriptInterface fun loadAgentHistory():String = agentHistory.load()
+        @JavascriptInterface fun saveAgentHistory(raw:String):Boolean = agentHistory.save(raw)
+        @JavascriptInterface fun pickAgentInput(id:String,kind:String) {
+            if(!id.matches(Regex("pick_[0-9]{1,20}_[0-9]{1,12}")))return
+            runOnUiThread {
+                if(agentPickId!=null){deliverAgentPick(id,JSONObject().put("rows",JSONArray()).put("error","已有文件选择操作"));return@runOnUiThread}
+                agentPickId=id
+                try {agentInputPicker.launch(if(kind=="image")arrayOf("image/*") else arrayOf("application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.presentationml.presentation","text/*","application/json","application/xml"))}
+                catch(_:Exception){agentPickId=null;deliverAgentPick(id,JSONObject().put("rows",JSONArray()).put("error","无法打开系统选择器"))}
+            }
+        }
+        @JavascriptInterface fun previewAgentPdf(requestId:String,id:String,index:Int) {
+            if(!requestId.matches(Regex("pdf_[0-9]{1,20}_[0-9]{1,12}")))return
+            Thread {
+                val result=try {val f=agentArtifacts.lookup(id)?:error("文件已不存在");require(f.extension=="pdf");agentInputs.page(f,index)}catch(e:Exception){JSONObject().put("ok",false).put("error",e.message?.take(160)?:"预览失败")}
+                runOnUiThread{if(!isDestroyed&&pageReady)webView.evaluateJavascript("window.__nexaAgentPdfPage && window.__nexaAgentPdfPage("+JSONObject.quote(requestId)+","+result.toString()+");",null)}
+            }.start()
+        }
 
         @JavascriptInterface fun createAgentFile(requestId:String,payload:String) {
             if(!requestId.matches(Regex("artifact_[0-9]{1,20}_[0-9]{1,12}")))return
