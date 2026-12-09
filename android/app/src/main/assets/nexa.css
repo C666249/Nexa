@@ -1257,11 +1257,10 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-file-icon::after{background:#fff}
 .ai-chat-modal.nexa-agent .nexa-agent-file>strong{font-size:13px;line-height:1.45;margin:0;overflow-wrap:anywhere;min-width:0}
 .ai-chat-modal.nexa-agent .nexa-agent-file>p{font-size:11px;line-height:1.45;margin:0;color:#74777b}
-.ai-chat-modal.nexa-agent .nexa-agent-file>.nexa-agent-file-actions{grid-column:2/-1;gap:7px;margin-top:5px;display:flex;align-items:center;flex-wrap:wrap}
-.ai-chat-modal.nexa-agent .nexa-agent-file-actions .nexa-agent-file-action{display:inline-grid;place-items:center;flex:0 0 38px;width:38px;height:38px;min-width:0;min-height:38px;padding:0;border:0;border-radius:11px;background:#f2f3f5;color:#434b56;box-shadow:none;touch-action:manipulation;transition:background .16s ease,transform .16s cubic-bezier(.18,.78,.24,1)}
-.ai-chat-modal.nexa-agent .nexa-agent-file-actions .nexa-agent-file-action.primary{background:var(--agent-accent);color:#fff}
+.ai-chat-modal.nexa-agent .nexa-agent-file>.nexa-agent-file-actions{grid-column:1/-1;justify-content:flex-end;justify-self:stretch;gap:2px;margin-top:3px;display:flex;align-items:center;flex-wrap:nowrap}
+.ai-chat-modal.nexa-agent .nexa-agent-file-actions .nexa-agent-file-action{display:inline-grid;place-items:center;flex:0 0 38px;width:38px;height:38px;min-width:0;min-height:38px;padding:0;border:0;border-radius:0;background:transparent!important;color:#434b56;box-shadow:none!important;touch-action:manipulation;transition:opacity .16s ease,transform .16s cubic-bezier(.18,.78,.24,1)}
 .ai-chat-modal.nexa-agent .nexa-agent-file-action svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.ai-chat-modal.nexa-agent .nexa-agent-file-action:active{transform:scale(.94)}
+.ai-chat-modal.nexa-agent .nexa-agent-file-action:active{transform:scale(.94);opacity:.65}
 .ai-chat-modal.nexa-agent .nexa-agent-file-action:focus-visible{outline:2px solid var(--agent-accent);outline-offset:2px}
 @media(max-width:340px){.ai-chat-modal.nexa-agent .nexa-agent-file>.nexa-agent-file-actions{grid-column:1/-1}.ai-chat-modal.nexa-agent .nexa-agent-file{width:86%}}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-agent-file-action{transition:none!important}.ai-chat-modal.nexa-agent .nexa-agent-file-action:active{transform:none}}

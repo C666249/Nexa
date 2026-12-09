@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.84 (versionCode 90)
+
+- File card refinement: equal dark-gray stroke-only preview/share/download icons in the bottom-right, download last, transparent hit areas with no backgrounds or shadows, preserve accessible labels and original native handlers. Blue send and other Agent accents unchanged. Device visual acceptance pending.
+
 ## Stable 1.0.83 (versionCode 89)
 
 - Agent-only monochrome/blue visual refinement: blue send and primary action, neutral user bubbles and controls, blue selection/links/statistics, narrow 83% artifact cards with 38px accessible SVG preview/download/share controls. Historical and newly generated artifacts use the same actions; missing native file retains preview only. Other tool panels slightly narrowed. Preserve existing handlers, context/history, FMV motions, app identity and signing pipeline. Device visual acceptance pending.
