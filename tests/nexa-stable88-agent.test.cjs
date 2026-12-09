@@ -1,11 +1,11 @@
 const {test}=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs');
 const {boundedHistory,compactToolResult,historyFromRows,historicalKnownRows}=require('../ui/nexa-agent-core.js');
 test('same-session context retains real successful tool record and selection across archive round-trip',()=>{
- const h=[{role:'user',content:'创建六点十五集队待办'},{role:'assistant',content:'{"tool":"create_todo","args":{"text":"集队"}}'},{role:'user',content:compactToolResult('create_todo',{ok:true,rows:[{kind:'todo',id:42,title:'集队'}]})},{role:'user',content:'提前十分钟提醒我'}];
+ const h=[{role:'user',content:'创建六点十五集队待办'},{role:'assistant',content:'{"tool":"create_todo","args":{"text":"集队"}}'},{role:'user',source:'tool',content:compactToolResult('create_todo',{ok:true,rows:[{kind:'todo',id:42,title:'集队'}]})},{role:'user',content:'提前十分钟提醒我'}];
  const restored=boundedHistory(JSON.parse(JSON.stringify(boundedHistory(h))));
  assert.equal(restored.at(-1).content,'提前十分钟提醒我');assert.deepEqual(historicalKnownRows(restored),[{kind:'todo',id:42,title:'集队'}]);
- assert.equal(historicalKnownRows([{role:'assistant',content:h[2].content}]).length,0);
- assert.equal(historicalKnownRows([{role:'user',content:compactToolResult('create_todo',{ok:false,rows:[{kind:'todo',id:99}]})}]).length,0);
+ assert.equal(historicalKnownRows([{role:'assistant',content:h[2].content},{role:'user',content:h[2].content}]).length,0);
+ assert.equal(historicalKnownRows([{role:'user',source:'tool',content:compactToolResult('create_todo',{ok:false,rows:[{kind:'todo',id:99}]})}]).length,0);
 });
 test('legacy history migrates structured read results and attachment labels without executing anything',()=>{
  const h=historyFromRows([{type:'message',role:'user',text:'这张图',attachments:[{name:'a.jpg'}]},{type:'search',data:{name:'search_todos',result:{ok:true,rows:[{kind:'todo',id:7}]}}}]);
