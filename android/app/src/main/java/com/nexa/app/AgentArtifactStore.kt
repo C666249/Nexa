@@ -38,7 +38,7 @@ class AgentArtifactStore(context: Context) {
         require(payload.length<=3_000_000){"文件请求过大"}
         val spec=JSONObject(payload);val format=spec.getString("format");require(types.containsKey(format)){"不支持的格式"}
         val original=safeTitle(spec.getString("title"));val title=original.removeSuffix("."+format).ifBlank{"Nexa报告"};val content=spec.getString("content")
-        require(content.isNotBlank()&&content.length<=(if(format=="png") 2_800_000 else 24000)){"内容为空或超限"}
+        require(content.isNotBlank()&&content.length<=(when(format){"png"->2_800_000;"csv"->200_000;else->24000})){"内容为空或超限"}
         root.mkdirs()
         require((root.listFiles()?.size?:0)<200&&root.walkTopDown().filter{it.isFile}.sumOf{it.length()}<100L*1024*1024){"导出目录已达到容量上限"}
         val id=UUID.randomUUID().toString();val dir=File(root,id);require(dir.mkdir()){"无法创建文件夹"};val file=File(dir,title+"."+format)
