@@ -1157,3 +1157,7 @@ body.nexa-agent-visible .nexa-nav{visibility:hidden!important;pointer-events:non
 .ai-chat-modal.nexa-agent .nexa-agent-attach-capsule[data-kind=file]{--attach-rise:32px;--attach-close-delay:0ms;--attach-open-delay:58ms}
 .ai-chat-modal.nexa-agent .nexa-agent-attach-menu.is-open .nexa-agent-attach-capsule{opacity:1;transform:translate3d(0,0,0) scale(1);pointer-events:auto;transition:transform 245ms cubic-bezier(.18,.86,.25,1),opacity 190ms ease;transition-delay:var(--attach-open-delay,0ms)}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-agent-plus-rotor,.ai-chat-modal.nexa-agent .nexa-agent-attach-menu,.ai-chat-modal.nexa-agent .nexa-agent-attach-capsule{transition:none!important;animation:none!important}}
+
+/* Stable 84: obsolete fixed category chip bar is never painted below the main navigation. Keep legacy DOM for existing category APIs. */
+#categoryBar{display:none!important;visibility:hidden!important;pointer-events:none!important}
+.nexa-agent-stat-original{font-size:11px;color:#817689;margin-top:8px}.nexa-agent-stat-original summary{cursor:pointer;padding:5px 0}.nexa-agent-stat-original>div{white-space:pre-wrap;overflow-wrap:anywhere;padding:6px 0;line-height:1.55}

@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.78 (versionCode 84)
+
+- Suppress the obsolete fixed category bar permanently (keep DOM and legacy category APIs; no deletion of category data). Existing five-tab navigation unaffected. Stat cards store structured name/args/result/mode in semantic history, restore through same renderer with no tool replay. Explicit refresh updates current local read-only data and saves the new view. Legacy flattened stat text identified conservatively; refresh recalculates today/status and retains original text in details (cannot reconstruct historical snapshot). No provider requests or writes. Existing gestures, attachment motion, Note editor and signing unchanged. Device acceptance pending.
+
 ## Stable 1.0.77 (versionCode 83)
 
 - Attachment menu only: two independent gradient capsules, photo nearest plus, file above; transparent stationary out-of-flow parent with no card/shadow or parent transform/opacity animation. FMV-DISCLOSURE-CASCADE-001 adapted to upward floating UI: 245ms reveal, 58ms stagger; 175ms exit, file first, photo after 42ms; delayed visibility220ms, immediate inert, no hidden hit area, reduced motion. Keep 1.0.76 plus rotor and all existing picker/data/tool paths. Privacy notice kept in accessible description rather than a visible third item. Source contract tests, device visual verification pending.
