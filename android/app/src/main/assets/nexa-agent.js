@@ -227,7 +227,7 @@
   if(!text){statusNode?.remove();statusNode=null;return;}
   if(!statusNode){statusNode=document.createElement('div');statusNode.className='nexa-agent-status';statusNode.setAttribute('role','status');const grid=document.createElement('span');grid.className='fmv-agent-grid';grid.setAttribute('aria-hidden','true');
    const order=[0,1,2,5,8,7,6,3];for(let i=0;i<9;i++){const d=document.createElement('i');const index=order.indexOf(i);if(index<0)d.className='center';else d.style.setProperty('--step',String(index));grid.append(d);}statusNode.append(grid,document.createElement('span'));messages.append(statusNode);}
-  statusText(text);statusNode.classList.toggle('awaiting-choice',/等待你的确认/.test(text));scroll();
+  if(statusNode!==messages.lastElementChild)messages.append(statusNode);statusText(text);statusNode.classList.toggle('awaiting-choice',/等待你的确认/.test(text));scroll();
  }
  function recordResult(name,result){history.push({role:'user',content:JSON.stringify({tool_result:name,result})});}
  async function request(cfg,token){
@@ -243,7 +243,7 @@
     if(token!==generation||closed)throw Error('已取消');
     const mapWanted=/思维导图|脑图/.test(turn?.text||'');
     try{const v=parseReply(out.text);if(v.reply&&pendingOnly(v.reply)&&!turn?.success)throw Error('仅有等待承诺，未执行任务');if(!v.reply)discardPreview();if(mapWanted&&v.reply){const tree=NexaAgentOutput.treeFromReply(v.reply);if(tree)return {output:[tree]};if(/[├└]─/.test(v.reply))throw Error('导图需结构化');}return v;}
-    catch(e){discardPreview();const tree=mapWanted?NexaAgentOutput.treeFromReply(out.text):null;if(tree)return {output:[tree]};if(attempt)throw Object.assign(Error('模型回复格式仍未通过校验'),{format:true});invalid=out.text;trace('正在修正回复格式');}
+    catch(e){discardPreview();const tree=mapWanted?NexaAgentOutput.treeFromReply(out.text):null;if(tree)return {output:[tree]};if(attempt)throw Object.assign(Error(e.message==='仅有等待承诺，未执行任务'?'模型没有调用所需工具，本轮未执行。':'模型回复格式仍未通过校验'),{format:true});invalid=out.text;trace('正在修正回复格式');}
    }
   }
   finally{if(aborter===controller)aborter=null;}

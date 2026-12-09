@@ -12,7 +12,7 @@ const style={vals:{},setProperty(k,v){this.vals[k]=v;}};
 const classes=new Set(['active']);
 const modal={style,classList:{contains:x=>classes.has(x),toggle(x,on){if(on)classes.add(x);else classes.delete(x);},remove:x=>classes.delete(x)}};
 const input={listeners:{},addEventListener(k,fn){this.listeners[k]=fn;}};
-const msgs={scrollTop:0,scrollHeight:777};
+const msgs={scrollTop:477,scrollHeight:777,clientHeight:300};
 const vv={height:900,offsetTop:0,listeners:{},addEventListener(k,fn){this.listeners[k]=fn;}};
 global.window={innerHeight:900,devicePixelRatio:3,visualViewport:vv,listeners:{},addEventListener(k,fn){this.listeners[k]=fn;}};
 global.document={documentElement:{clientHeight:900},activeElement:input,getElementById(id){return id==='aiChatModal'?modal:id==='aiChatInput'?input:id==='aiChatMessages'?msgs:null;}};
@@ -24,6 +24,8 @@ assert(style.vals['--ai-ime-space']==='300px','native physical->CSS conversion f
 assert(style.vals['--ai-available-height']==='592px','visible height cap failed');
 assert(classes.has('ai-ime-visible'),'IME-visible state missing');
 assert(msgs.scrollTop===777,'latest messages not kept visible');
+msgs.scrollTop=60; window.__onAiNativeImeInset(600,true);
+assert(msgs.scrollTop===60,'manual reading position should not be forced to bottom');
 vv.height=600; window.__onAiNativeImeInset(0,false); syncAiImeLayout();
 assert(style.vals['--ai-ime-space']==='0px','native zero must remain authoritative over stale visualViewport');
 aiNativeImeKnown=false; aiImeBaseHeight=900; vv.height=600; syncAiImeLayout();
