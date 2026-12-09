@@ -144,11 +144,14 @@
  const inputRow=input.closest('.ai-chat__input-row'),plus=button('',()=>toggleAttachment(!attachmentOpen));
  plus.className='nexa-agent-plus';plus.setAttribute('aria-label','添加图片或文件');plus.setAttribute('aria-expanded','false');plus.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';inputRow.prepend(plus);
  const attachments=document.createElement('div');attachments.className='nexa-agent-attachments';attachments.hidden=true;inputRow.before(attachments);
- const attachMenu=document.createElement('div');attachMenu.className='nexa-agent-attach-menu';attachMenu.hidden=true;inputRow.before(attachMenu);
+ const attachMenu=document.createElement('div');attachMenu.className='nexa-agent-attach-menu';attachMenu.inert=true;attachMenu.setAttribute('aria-hidden','true');inputRow.append(attachMenu);
  function attachmentChoice(label,kind,d){const b=button('',()=>pickAttachment(kind));b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';const span=document.createElement('span');span.textContent=label;b.append(span);return b;}
  attachMenu.append(attachmentChoice('照片','image','M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01'),attachmentChoice('文件','file','M7 3h7l4 4v14H7zM14 3v5h4M10 12h5M10 16h5'));
  const attachInfo=document.createElement('small');attachInfo.textContent='仅本地准备；发送时才交给所选 AI 服务商。';attachMenu.append(attachInfo);
- function toggleAttachment(value){attachmentOpen=!!value&&!busy&&!readerOpen&&!drawerOpen;attachMenu.hidden=!attachmentOpen;plus.setAttribute('aria-expanded',String(attachmentOpen));}
+ // One persistent icon and menu: CSS transitions reverse from the current presentation state.
+ function toggleAttachment(value){const next=!!value&&!busy&&!readerOpen&&!drawerOpen;if(next===attachmentOpen)return;attachmentOpen=next;attachMenu.inert=!next;attachMenu.setAttribute('aria-hidden',String(!next));plus.setAttribute('aria-expanded',String(next));attachMenu.classList.toggle('is-open',next);}
+ plus.addEventListener('pointerdown',e=>{if(document.activeElement===input)e.preventDefault();});
+ modal.addEventListener('pointerdown',e=>{if(attachmentOpen&&!plus.contains(e.target)&&!attachMenu.contains(e.target))toggleAttachment(false);},true);
  function paintAttachments(){
   attachments.replaceChildren();attachments.hidden=!staged.length;
   for(const [i,item] of staged.entries()){
@@ -481,7 +484,7 @@
  function showPdfPage(meta,index){const id='pdf_'+Date.now()+'_'+(++pdfSeq);pdfRequest={id,meta,index};readerBody.replaceChildren();const loading=document.createElement('p');loading.textContent='正在渲染实际 PDF 页面…';readerBody.append(loading);try{AndroidBridge.previewAgentPdf(id,meta.file.id,index);}catch(_){loading.textContent='无法渲染 PDF，请使用正文或外部应用查看';}}
  window.__nexaAgentPdfPage=(id,result)=>{if(!readerOpen||pdfRequest?.id!==id||readerMeta!==pdfRequest.meta)return;const req=pdfRequest;pdfRequest=null;readerBody.replaceChildren();if(!result?.ok||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(result.url||'')){readerHint.textContent=result?.error||'PDF 渲染失败';window.NexaAgentRich.preview(readerBody,String(req.meta.content||''));return;}readerHint.textContent='实际 PDF 页面 · '+(result.page+1)+' / '+result.pages;const img=document.createElement('img');img.src=result.url;img.alt='PDF 第 '+(result.page+1)+' 页';readerBody.append(img);const nav=document.createElement('div');nav.className='nexa-agent-pdf-nav';const prev=button('上一页',()=>showPdfPage(req.meta,result.page-1)),next=button('下一页',()=>showPdfPage(req.meta,result.page+1));prev.disabled=result.page===0;next.disabled=result.page+1>=result.pages;nav.append(prev,next);readerBody.append(nav);readerBody.scrollTop=0;};
  function openReader(meta){
-  closeMenu();closeDrawer();readerMeta=meta;readerTitle.textContent=meta.file?.name||meta.title+'.'+meta.format;readerBody.replaceChildren();readerActions.replaceChildren();
+  toggleAttachment(false);closeMenu();closeDrawer();readerMeta=meta;readerTitle.textContent=meta.file?.name||meta.title+'.'+meta.format;readerBody.replaceChildren();readerActions.replaceChildren();
   const format=String(meta.format).toLowerCase(),content=String(meta.content||'');
   readerHint.textContent=['docx','pdf','html'].includes(format)?'正文预览 · 导出后的分页、版式可能不同':format.toUpperCase()+' · 本地预览';
   if(format==='png'&&/^[A-Za-z0-9+/=]+$/.test(content)){const img=document.createElement('img');img.src='data:image/png;base64,'+content;img.alt=meta.title;readerBody.append(img);}

@@ -65,7 +65,14 @@ class MainActivity : AppCompatActivity() {
     private fun deliverAgentPick(id:String,result:JSONObject) = runOnUiThread {
         if(!isDestroyed&&pageReady)webView.evaluateJavascript("window.__nexaAgentPicked && window.__nexaAgentPicked("+JSONObject.quote(id)+","+result.toString()+");",null)
     }
+    // Same visual-media contract as Note, but independent request ownership.
+    private val agentPhotoPicker = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(3)) { uris ->
+        handlePickedAgentInputs(uris)
+    }
     private val agentInputPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        handlePickedAgentInputs(uris)
+    }
+    private fun handlePickedAgentInputs(uris: List<Uri>) {
         val id=agentPickId;agentPickId=null
         if(id!=null)Thread {
             val rows=JSONArray()
@@ -982,7 +989,13 @@ private fun setLauncherIcon(keyRaw: String): String {
             runOnUiThread {
                 if(agentPickId!=null){deliverAgentPick(id,JSONObject().put("rows",JSONArray()).put("error","已有文件选择操作"));return@runOnUiThread}
                 agentPickId=id
-                try {agentInputPicker.launch(if(kind=="image")arrayOf("image/*") else arrayOf("application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.presentationml.presentation","text/*","application/json","application/xml"))}
+                try {
+                    when(kind) {
+                        "image" -> agentPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        "file" -> agentInputPicker.launch(arrayOf("application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.presentationml.presentation","text/*","application/json","application/xml"))
+                        else -> error("不支持的附件入口")
+                    }
+                }
                 catch(_:Exception){agentPickId=null;deliverAgentPick(id,JSONObject().put("rows",JSONArray()).put("error","无法打开系统选择器"))}
             }
         }

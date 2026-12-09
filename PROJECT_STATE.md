@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.75 (versionCode 81)
+
+- Attachment plus retains one SVG with explicit 0→45° / 45→0° reversible transition (260ms FMV cubic-out); persistent anchored menu uses transform/opacity, no display toggling or message-list reflow. Retains input focus when toggling, closes on outside touch, back and other layers; inert and delayed visibility on exit; reduced-motion support. Photos use separate Android PickMultipleVisualMedia(3), same ImageOnly contract as Note, with shared bounded Agent input pipeline; documents use OpenMultipleDocuments. No Note editor, data/signing or provider changes. Device motion and picker fallback acceptance pending.
+
 ## Stable 1.0.74 (versionCode 80)
 
 - History header: hand-drawn plus in top right, no full-width new-chat button; soft single gradient search field. Local rename, pin, delete inactive session, match jump, per-session text drafts. Native atomic history snapshot (500 sessions, 8M chars, no new per-session row truncation); no silent archive eviction on quota; legacy fallback retained, native archive not yet included in full backup. Local older-message excerpts, current page/note reference on contextual request. Explicit attachment picker, max 3 files/24MB each, text and DOCX/PPTX extraction (48k chars), PDF first 3 pages as images, compressed images; sends only on Send. DeepSeek Flash for image messages, Agnes vision compatibility needs account test. Native actual generated PDF page preview; DOCX source preview remains. No Note editor/signing changes. Update stale history capacity assertion, retain no-replay check. Native and device verification pending.
