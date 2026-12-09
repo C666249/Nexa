@@ -2,7 +2,9 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const a=fs.readFileSync('ui/nexa-agent.js','utf8'),c=fs.readFileSync('ui/nexa.css','utf8');
 test('reader uses sanitized prose and explicit file operations',()=>{
  assert.match(a,/NexaAgentRich\.preview\(readerBody,content\)/);
- assert.match(a,/button\('预览',\(\)=>openReader\(meta\)\)/);
+ assert.match(a,/fileIconButton\('preview','预览',\(\)=>openReader\(meta\)\)/);
+ assert.match(a,/fileIconButton\('share','分享',\(\)=>fileAction\(meta,'share'\)\)/);
+ assert.match(a,/fileIconButton\('save','下载',\(\)=>fileAction\(meta,'save'\)\)/);
  assert.match(a,/正文预览 · 导出后的分页、版式可能不同/);
  assert.match(a,/readerBody\.replaceChildren\(\)/);
  assert.doesNotThrow(()=>new Function(a));
