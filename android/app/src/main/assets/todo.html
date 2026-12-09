@@ -9109,6 +9109,7 @@ var aiNativeImeKnown = false;
 var aiNativeImeSpacePx = 0;
 var aiVisualImeSpacePx = 0;
 var aiAppliedImeSpacePx = 0;
+var aiNativeAnimating = false;
 
 function aiChatIsOpen() {
   var modal = document.getElementById('aiChatModal');
@@ -9135,7 +9136,7 @@ function applyAiImeSpace(next) {
   var modal = document.getElementById('aiChatModal');
   if (!modal) return;
   next = Math.max(0, Math.round(Number(next) || 0));
-  if (next < 80) next = 0;
+  if (next < 80 && !aiNativeAnimating) next = 0;
   aiAppliedImeSpacePx = next;
 
   // Do not move an inactive sheet because another screen (for example Note edit) owns the IME.
@@ -9157,7 +9158,7 @@ function applyAiImeSpace(next) {
 function syncAiImeLayout() {
   var visual = measureAiVisualImeSpace();
   aiVisualImeSpacePx = visual === null ? 0 : visual;
-  applyAiImeSpace(resolveAiImeSpace());
+  if(!aiNativeAnimating) applyAiImeSpace(resolveAiImeSpace());
 }
 
 window.__onAiNativeImeInset = function(insetPx, visible) {
@@ -9165,7 +9166,15 @@ window.__onAiNativeImeInset = function(insetPx, visible) {
   var ratio = Math.max(1, Number(window.devicePixelRatio) || 1);
   var next = visible ? ((Number(insetPx) || 0) / ratio) : 0;
   aiNativeImeSpacePx = next >= 80 ? next : 0;
-  applyAiImeSpace(resolveAiImeSpace());
+  if (!aiNativeAnimating) applyAiImeSpace(resolveAiImeSpace());
+};
+
+window.__onAiNativeImeAnimation = function(phase,insetPx) {
+  var modal = document.getElementById('aiChatModal');
+  var next = Math.max(0, (Number(insetPx)||0) / Math.max(1, Number(window.devicePixelRatio)||1));
+  if (phase === 'start') { aiNativeAnimating=true; modal?.classList.toggle('agent-ime-tracking',true); return; }
+  if (phase === 'progress') { aiNativeAnimating=true; aiNativeImeKnown=true; aiNativeImeSpacePx=next; if(aiChatIsOpen())applyAiImeSpace(next); return; }
+  aiNativeAnimating=false; aiNativeImeKnown=true; aiNativeImeSpacePx=next; applyAiImeSpace(next); modal?.classList.toggle('agent-ime-tracking',false);
 };
 
 if (window.visualViewport) {
@@ -9189,7 +9198,7 @@ var AI_PROVIDERS = {
   agnes: {
     id: 'agnes', label: 'Agnes',
     endpoint: 'https://apihub.agnes-ai.com/v1/chat/completions',
-    model: 'agnes-2.0-flash',
+    model: 'agnes-3.0-flash',
     apiKey: ''
   },
   deepseek: {
@@ -13172,6 +13181,7 @@ loadNotes();
 <script src="nexa-shell.js"></script>
 <script src="nexa-workspace.js"></script>
 <script src="nexa-highlight.js"></script>
+<script src="nexa-agent-client.js"></script>
 <script src="nexa-agent-core.js"></script>
 <script src="nexa-agent-host.js"></script>
 <script src="nexa-agent.js"></script>

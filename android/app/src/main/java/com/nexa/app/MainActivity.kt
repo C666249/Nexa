@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsAnimationCompat
 import com.nexa.app.manager.FloatWindowManager
 import com.nexa.app.receiver.MidnightReceiver
 import com.nexa.app.reminder.DailyTaskStore
@@ -295,6 +296,36 @@ class MainActivity : AppCompatActivity() {
             }
             insets
         }
+        // Separate frame channel for Agent; retain Note/Todo final-inset delivery.
+        var agentImeAnimating = false
+        var agentImeBottom = 0
+        fun agentFrame(phase: String, bottom: Int) {
+            if (pageReady) webView.evaluateJavascript(
+                "window.__onAiNativeImeAnimation && window.__onAiNativeImeAnimation('${phase}',${bottom});", null)
+        }
+        ViewCompat.setWindowInsetsAnimationCallback(webView, object : WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+            override fun onPrepare(animation: WindowInsetsAnimationCompat) {
+                if ((animation.typeMask and WindowInsetsCompat.Type.ime()) != 0) {
+                    agentImeAnimating = true
+                    agentImeBottom = ViewCompat.getRootWindowInsets(webView)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
+                    agentFrame("start", agentImeBottom)
+                }
+            }
+            override fun onProgress(insets: WindowInsetsCompat, runningAnimations: MutableList<WindowInsetsAnimationCompat>): WindowInsetsCompat {
+                if (agentImeAnimating) {
+                    agentImeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                    agentFrame("progress", agentImeBottom)
+                }
+                return insets
+            }
+            override fun onEnd(animation: WindowInsetsAnimationCompat) {
+                if ((animation.typeMask and WindowInsetsCompat.Type.ime()) != 0) {
+                    agentImeAnimating = false
+                    agentImeBottom = ViewCompat.getRootWindowInsets(webView)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: agentImeBottom
+                    agentFrame("end", agentImeBottom)
+                }
+            }
+        })
         ViewCompat.requestApplyInsets(webView)
     }
 

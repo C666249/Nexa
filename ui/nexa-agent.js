@@ -22,21 +22,38 @@
  const cfgPanel=document.createElement('div');cfgPanel.className='nexa-agent-settings';cfgPanel.hidden=true;
  const modelSelect=document.createElement('div');modelSelect.className='nexa-agent-models';modelSelect.setAttribute('role','group');modelSelect.setAttribute('aria-label','AI 模型');
  let selectedModel='agnes';
- const choices=[['agnes','Agnes'],['deepseek','DeepSeek']].map(([value,label])=>{const b=button(label,()=>{modelSelect.value=value;});b.dataset.model=value;modelSelect.append(b);return b;});
+ const choices=[['agnes','Agnes'],['deepseek','DeepSeek']].map(([value,label])=>{const b=button(label,()=>{modelSelect.value=value;keyInput.value='';refreshChoices();});b.dataset.model=value;modelSelect.append(b);return b;});
  Object.defineProperty(modelSelect,'value',{get:()=>selectedModel,set:value=>{selectedModel=value==='deepseek'?'deepseek':'agnes';choices.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.model===selectedModel)));}});
  modelSelect.value='agnes';
+ const regions=[['international','国际站'],['china','中国站']],routeChoices=[['auto','自动备用'],['primary','主线路'],['alternate','备用优先']];
+ const regionRow=document.createElement('div'),routeRow=document.createElement('div'),modelRow=document.createElement('div');
+ let region='international',route='auto',agnesModel='agnes-3.0-flash';
+ function choiceRow(el,options,get,set){el.className='nexa-agent-models nexa-agent-config-row';el.replaceChildren();options.forEach(([v,t])=>{const b=button(t,()=>{set(v);refreshChoices();});b.setAttribute('aria-pressed',String(get()===v));el.append(b);});}
+ function keySlot(name,r){return name==='agnes'&&r==='china'?'todo_ai_agnes_china_key':'todo_ai_'+name+'_key';}
+ function refreshChoices(){const ag=modelSelect.value==='agnes';regionRow.hidden=routeRow.hidden=modelRow.hidden=!ag;routeRow.hidden=!ag||region==='china';
+  choiceRow(regionRow,regions,()=>region,v=>{region=v;keyInput.value='';});
+  choiceRow(routeRow,routeChoices,()=>route,v=>{route=v;});
+  choiceRow(modelRow,NexaAgentClient.models.map(m=>[m,m.replace('agnes-','').replace('-flash',' Flash')]),()=>agnesModel,v=>{agnesModel=v;});
+  const stored=localStorage.getItem(keySlot(modelSelect.value,region));keyInput.placeholder=stored?'API Key（已保存，留空保留）':'请输入当前站点的 API Key';
+ }
+ function loadChoices(){region=localStorage.getItem('todo_ai_agnes_region')==='china'?'china':'international';route=localStorage.getItem('todo_ai_agnes_route')||'auto';agnesModel=NexaAgentClient.modelFor('agnes',localStorage.getItem('todo_ai_agnes_model'));refreshChoices();}
  const keyInput=document.createElement('input');keyInput.type='password';keyInput.placeholder='API Key（留空保留已有密钥）';keyInput.autocomplete='off';keyInput.setAttribute('aria-label','API Key');
  const privacy=document.createElement('p');privacy.textContent='使用你自己的 API Key。模型提供商会收到你的消息和本次检索返回的必要数据；密钥保存在本机，不进入聊天历史。';
  const settingsActions=document.createElement('div');settingsActions.className='nexa-agent-controls';
  settingsActions.append(button('保存',()=>{
   if(busy)return;const name=modelSelect.value,k=keyInput.value.trim();
-  if(k){try{localStorage.setItem('todo_ai_'+name+'_key',k);}catch(e){bubble('ai','密钥保存失败');return;}}
+  if(k){try{localStorage.setItem(keySlot(name,region),k);}catch(e){bubble('ai','密钥保存失败');return;}}
+  if(name==='agnes'){localStorage.setItem('todo_ai_agnes_region',region);localStorage.setItem('todo_ai_agnes_route',route);localStorage.setItem('todo_ai_agnes_model',agnesModel);}
   setAiProvider(name);keyInput.value='';cfgPanel.hidden=true;history=[];runtime.clear();bubble('ai','已切换到 '+providerBtn.textContent+'，可以继续对话。');
  },true),button('取消',()=>{keyInput.value='';cfgPanel.hidden=true;}),button('清空密钥',()=>{
-  if(busy)return;localStorage.removeItem('todo_ai_'+modelSelect.value+'_key');keyInput.value='';bubble('ai','已清除该模型的本机密钥。');
+  if(busy)return;localStorage.removeItem(keySlot(modelSelect.value,region));refreshChoices();keyInput.value='';bubble('ai','已清除该模型的本机密钥。');
  }));
- cfgPanel.append(modelSelect,keyInput,privacy,settingsActions);suggest.after(cfgPanel);
- function config(){const name=getAiProvider()==='deepseek'?'deepseek':'agnes',p=AI_PROVIDERS[name];return {name,endpoint:p.endpoint,model:p.model,key:localStorage.getItem('todo_ai_'+name+'_key')||p.apiKey||''};}
+ const connection=document.createElement('p');connection.className='nexa-agent-connection';connection.setAttribute('role','status');
+ const testConnection=button('测试连接',async()=>{if(busy)return;const name=modelSelect.value,cfg={name,region,route,model:agnesModel,key:keyInput.value.trim()||localStorage.getItem(keySlot(name,region))||''};
+  testConnection.disabled=true;try{const out=await NexaAgentClient.request(cfg,{maxTokens:16,messages:[{role:'user',content:'只回复 OK'}],onRoute:(url,backup)=>{connection.textContent=(backup?'测试备用线路 · ':'测试 · ')+new URL(url).hostname;}});connection.textContent='连接成功 · '+new URL(out.route).hostname+' · '+out.model;}catch(e){connection.textContent=e.message;}finally{testConnection.disabled=false;}});
+ settingsActions.prepend(testConnection);
+ cfgPanel.append(modelSelect,regionRow,routeRow,modelRow,keyInput,privacy,settingsActions,connection);suggest.after(cfgPanel);loadChoices();
+ function config(){const name=getAiProvider()==='deepseek'?'deepseek':'agnes',r=localStorage.getItem('todo_ai_agnes_region')==='china'?'china':'international';return {name,region:r,route:localStorage.getItem('todo_ai_agnes_route')||'auto',model:NexaAgentClient.modelFor(name,localStorage.getItem('todo_ai_agnes_model')),key:localStorage.getItem(keySlot(name,r))||''};}
  const scroll=()=>{messages.scrollTop=messages.scrollHeight;};
  function bubble(role,text){
   const row=document.createElement('div');row.className='ai-chat__msg ai-chat__msg--'+role;
@@ -68,19 +85,25 @@
  function setBusy(on,text){
   busy=on;sendBtn.disabled=on;providerBtn.disabled=on;
   if(statusNode){statusNode.remove();statusNode=null;}
-  if(on&&text){statusNode=document.createElement('div');statusNode.className='nexa-agent-status';statusNode.textContent=text;messages.append(statusNode);}
+  if(on&&text){statusNode=document.createElement('div');statusNode.className='nexa-agent-status fmv-agent-breath';statusNode.setAttribute('role','status');statusNode.textContent=text;messages.append(statusNode);}
   scroll();
  }
  function recordResult(name,result){history.push({role:'user',content:JSON.stringify({tool_result:name,result})});}
  async function request(cfg,token){
   if(token!==generation||closed)throw Error('已取消');
-  const controller=new AbortController();aborter=controller;const timeout=setTimeout(()=>controller.abort(),45000);
-  try{
-   const resp=await fetch(cfg.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.key},body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:systemPrompt(new Date().toLocaleString('zh-CN'))},...history.slice(-32)],max_tokens:1800,temperature:.1,stream:false}),signal:controller.signal});
-   if(!resp.ok)throw Error('模型请求失败 HTTP '+resp.status+'，请检查网络、API Key 或账户额度。');
-   const data=await resp.json();return parseReply(data?.choices?.[0]?.message?.content);
-  }finally{clearTimeout(timeout);if(aborter===controller)aborter=null;}
+  const controller=new AbortController();aborter=controller;
+  try{const out=await NexaAgentClient.request(cfg,{signal:controller.signal,messages:[{role:'system',content:systemPrompt(new Date().toLocaleString('zh-CN'))},...history.slice(-32)],onRoute:(url,backup)=>{if(backup&&statusNode)statusNode.textContent='正在连接备用线路…';}});return parseReply(out.text);}
+  finally{if(aborter===controller)aborter=null;}
  }
+ let lastWriteReceipt=null;
+ function compactReceipt(panel,result){
+  panel.replaceChildren();panel.className='nexa-agent-receipt';
+  const rows=result.rows||[],label=document.createElement('span');label.textContent=result.message+(rows.length===1?' · '+rows[0].title:'');panel.append(label);
+  if(rows.length===1){const r=rows[0],kind=({todo:'Todo',note:'Note',topic:'Topic'})[r.kind];if(kind){const link=button('查看 ›',()=>closeAiChat());link.dataset['nexa'+kind]=String(r.id);panel.append(link);}}
+  else if(rows.length>1){const details=document.createElement('div');details.hidden=true;details.className='nexa-agent-receipt-detail';addRecords(details,rows);const link=button('查看 ›',()=>{details.hidden=!details.hidden;link.textContent=details.hidden?'查看 ›':'收起';});panel.append(link,details);}
+  lastWriteReceipt=panel;scroll();
+ }
+ function humanReply(text){return String(text).replace(/（\s*ID\s*[:：]?\s*\d+\s*）|\(\s*ID\s*[:：]?\s*\d+\s*\)|\bID\s*[:：]?\s*\d+/gi,'').replace(/\s+([。！？])/g,'$1').trim();}
  function confirmPlan(plan,cfg,token,remaining){
   const p=panel('确认工具操作',plan.summary);addRecords(p,plan.rows);
   const controls=document.createElement('div');controls.className='nexa-agent-controls';let decided=false;
@@ -89,7 +112,7 @@
   controls.append(button('确认执行',()=>{
    if(token!==generation||closed||!settle())return;
    try{
-    const r=runtime.execute(plan);const p2=panel(r.ok?'工具执行完成':'工具执行结果',r.message);addRecords(p2,r.rows);recordResult(plan.name,r);
+    const r=runtime.execute(plan);if(r.ok)compactReceipt(p,r);else{const p2=panel('工具执行结果',r.message);addRecords(p2,r.rows);}recordResult(plan.name,r);
     if(r.ok&&remaining>0)loop(cfg,token,remaining);else setBusy(false);
    }catch(e){const error={ok:false,message:e.message||'执行失败，请检查实际数据'};recordResult(plan.name,error);panel('未确认成功',error.message);setBusy(false);}
   },true),button('取消',()=>{if(pending){pending.cancel();setBusy(false);}}));
@@ -100,19 +123,19 @@
    while(remaining-->0&&token===generation&&!closed){
     setBusy(true,'模型正在理解与规划…');const v=await request(cfg,token);if(token!==generation||closed)return;
     history.push({role:'assistant',content:JSON.stringify(v)});
-    if(own(v,'reply')){bubble('ai',v.reply);setBusy(false);return;}
+    if(own(v,'reply')){const reply=humanReply(v.reply);if(lastWriteReceipt){if(reply&&!/^(操作完成|已完成)[。！!]*$/.test(reply)){const extra=document.createElement('div');extra.className='nexa-agent-receipt-extra';extra.textContent=reply;lastWriteReceipt.after(extra);}}else if(reply)bubble('ai',reply);lastWriteReceipt=null;setBusy(false);return;}
     if(readOnly(v.tool)){try{const r=runtime.read(v.tool,v.args);showRead(v.tool,v.args,r);recordResult(v.tool,r);}catch(e){recordResult(v.tool,{ok:false,message:e.message});}}
     else{try{const plan=runtime.prepare(v.tool,v.args);confirmPlan(plan,cfg,token,remaining);return;}catch(e){recordResult(v.tool,{ok:false,message:e.message});}}
    }
    if(token===generation&&!closed){bubble('ai','本轮工具调用达到上限。可以继续描述下一步。');setBusy(false);}
   }catch(e){if(token===generation&&!closed){bubble('ai',e.name==='AbortError'?'请求超时，请重试。':e.message||'模型请求失败');setBusy(false);}}
  }
- function settings(){if(busy)return;closeMenu();cfgPanel.hidden=!cfgPanel.hidden;modelSelect.value=getAiProvider()==='deepseek'?'deepseek':'agnes';keyInput.value='';}
+ function settings(){if(busy)return;closeMenu();cfgPanel.hidden=!cfgPanel.hidden;modelSelect.value=getAiProvider()==='deepseek'?'deepseek':'agnes';keyInput.value='';connection.textContent='';loadChoices();}
  function send(){
   if(busy||closed)return;const text=input.value.trim();if(!text)return;
   if(text.length>12000){bubble('ai','单条消息太长，请分段发送。');return;}
-  const cfg=config();if(!cfg.key){bubble('ai','请先点击右上角模型名称，配置有效的 '+providerBtn.textContent+' API Key。');cfgPanel.hidden=false;modelSelect.value=cfg.name;return;}
-  cfgPanel.hidden=true;closeMenu();clearEdit();input.value='';bubble('user',text);history.push({role:'user',content:text});if(history.length>48)history=history.slice(-32);loop(cfg,++generation);
+  const cfg=config();if(!cfg.key){bubble('ai','请先点击右上角模型名称，配置有效的 '+providerBtn.textContent+' API Key。');cfgPanel.hidden=false;modelSelect.value=cfg.name;loadChoices();return;}
+  lastWriteReceipt=null;cfgPanel.hidden=true;closeMenu();clearEdit();input.value='';bubble('user',text);history.push({role:'user',content:text});if(history.length>48)history=history.slice(-32);loop(cfg,++generation);
  }
  bubble('ai','你好，我可以查询、创建和整理 Todo、Note 与主题。你可以先说“列出未完成待办”，也可以直接描述你要完成的操作。写入前我会展示具体对象，请你确认。');
  // UI lifetime is separate from tool execution and supports rapid reversal.

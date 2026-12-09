@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.60 (versionCode 66)
+
+- Agent compact muted success receipts with actual navigation, no raw IDs in final reply; retain confirmation for writes. Adopt Study Hub Agnes 3.0 Flash, explicit regional credentials, same-region backup route and connection probe. Native IME progress dedicated to Agent, solid keyboard dock and fallback easing; original Note/Todo inset bridge retained. FMV breathing indicator extracted. Device network and IME acceptance pending.
+
 ## Stable 1.0.59 (versionCode 65)
 
 - Agent: global top overlay, nav hidden until reverse collapse, single grip, 480ms bottom-edge growth/340ms closure with content release; native keyboard inset retained. Custom model choices, soft-gradient input, long press copy/edit any sent message as new message; assistant replies copyable. Shared sheet grip adoption removes duplicates from Todo create, Note attachment import, file and image actions; solid Daily history/detail/calendar, Note topic/recycle headers. Existing Agent tools and merge data unchanged; visual/IME/clipboard device checks pending.
