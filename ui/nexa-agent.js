@@ -193,12 +193,16 @@
  // Local file generation is distinct from user-initiated opening, sharing and saving.
  let fileSeq=0;const fileCallbacks=new Map(),artifactMeta=new WeakMap(),searchMeta=new WeakMap(),visualMeta=new WeakMap(),statsMeta=new WeakMap(),legacyStatsMeta=new WeakMap();
  function fileAction(meta,mode){if(!meta.file?.id){feedback('文件尚未生成');return;}try{const status=AndroidBridge.agentFileAction(meta.file.id,mode);if(status!=='ok')feedback('操作未完成：'+status);}catch(e){feedback('文件操作失败');}}
- function fileControls(actions,meta){actions.replaceChildren(button('预览',()=>openReader(meta)),button('保存',()=>fileAction(meta,'save'),true),button('分享',()=>fileAction(meta,'share')));}
+ function fileIconButton(mode,label,fn){
+  const shapes={preview:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/>',save:'<path d="M12 3v12m-4-4 4 4 4-4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',share:'<path d="M12 15V3m-4 4 4-4 4 4M8 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2"/>'};
+  const b=button('',fn,mode==='save');b.classList.add('nexa-agent-file-action');b.dataset.action=mode;b.setAttribute('aria-label',label);b.title=label;b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+shapes[mode]+'</svg>';return b;
+ }
+ function fileControls(actions,meta){actions.classList.add('nexa-agent-file-actions');actions.replaceChildren(fileIconButton('preview','预览',()=>openReader(meta)));if(meta.file)actions.append(fileIconButton('save','保存',()=>fileAction(meta,'save')),fileIconButton('share','分享',()=>fileAction(meta,'share')));}
  function restoreFile(meta){
   const p=panel(meta.file?.name||meta.title+'.'+meta.format,meta.file?'已生成 · '+Math.max(1,Math.round(meta.file.size/1024))+' KB · '+meta.format.toUpperCase():'历史文档 · 正文预览');
   p.classList.add('nexa-agent-file');const icon=document.createElement('div');icon.className='nexa-agent-file-icon';icon.textContent=meta.format.toUpperCase();icon.dataset.format=meta.format;p.prepend(icon);
   artifactMeta.set(p,meta);const actions=document.createElement('div');actions.className='nexa-agent-controls';p.append(actions);
-  if(meta.file)fileControls(actions,meta);else actions.append(button('预览',()=>openReader(meta)));
+  fileControls(actions,meta);
   return p;
  }
  window.__nexaAgentFileResult=(id,result)=>{const cb=fileCallbacks.get(id);if(cb){fileCallbacks.delete(id);cb(result);}};

@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.83 (versionCode 89)
+
+- Agent-only monochrome/blue visual refinement: blue send and primary action, neutral user bubbles and controls, blue selection/links/statistics, narrow 83% artifact cards with 38px accessible SVG preview/download/share controls. Historical and newly generated artifacts use the same actions; missing native file retains preview only. Other tool panels slightly narrowed. Preserve existing handlers, context/history, FMV motions, app identity and signing pipeline. Device visual acceptance pending.
+
 ## Stable 1.0.82 (versionCode 88)
 
 - Agent: preserve bounded text-only conversation evidence across session restore and provider configuration; persist real tool results and choice labels; restore known records without replay, keep current image payload transient, include bounded attachment text excerpts, distinguish page context from follow-up references. Editorial warm-neutral layout, narrower user bubbles, unboxed assistant text, restrained purple selection accents, neutral suggestions and composer; keep FMV motion, native rich output, existing gestures and signed release workflow unchanged. Source regression added; CI and physical device acceptance required.
