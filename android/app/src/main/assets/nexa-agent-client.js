@@ -2,7 +2,7 @@
 (function(root){'use strict';
 const routes=Object.freeze({international:Object.freeze(['https://apihub.agnes-ai.com/v1','https://apihub.agnes-ai.cn/v1']),china:Object.freeze(['https://api.agnes-ai.cn/v1']),deepseek:Object.freeze(['https://api.deepseek.com/v1'])});
 const models=['agnes-3.0-flash','agnes-2.0-flash','agnes-2.5-flash'];
-function modelFor(name,model){return name==='deepseek'?'deepseek-chat':models.includes(model)?model:models[0];}
+function modelFor(name,model){return name==='deepseek'?(model==='deepseek-flash'?'deepseek-flash':'deepseek-chat'):models.includes(model)?model:models[0];}
 function routeList(cfg){const list=routes[cfg.name==='deepseek'?'deepseek':cfg.region==='china'?'china':'international'];return cfg.route==='primary'?[list[0]]:cfg.route==='alternate'&&list.length===2?[list[1],list[0]]:list;}
 function httpError(status){const map={400:'请求参数不兼容',401:'API Key 无效或已过期',402:'余额不足或套餐受限',403:'密钥或模型权限不足',404:'接口或模型不可用',408:'服务器超时',422:'模型或参数不受支持',429:'请求限流或额度不足'};return Object.assign(Error('HTTP '+status+' · '+(map[status]||(status>=500?'服务商暂时异常':'请求失败'))),{status});}
 // Extract only the top-level reply JSON string, never expose tool arguments or partial JSON.

@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.74 (versionCode 80)
+
+- History header: hand-drawn plus in top right, no full-width new-chat button; soft single gradient search field. Local rename, pin, delete inactive session, match jump, per-session text drafts. Native atomic history snapshot (500 sessions, 8M chars, last 400 rows per session); no silent archive eviction on quota; legacy fallback retained, native archive not yet included in full backup. Local older-message excerpts, current page/note reference on contextual request. Explicit attachment picker, max 3 files/24MB each, text and DOCX/PPTX extraction (48k chars), PDF first 3 pages as images, compressed images; sends only on Send. DeepSeek Flash for image messages, Agnes vision compatibility needs account test. Native actual generated PDF page preview; DOCX source preview remains. No Note editor/signing changes. Update stale history capacity assertion, retain no-replay check. Native and device verification pending.
+
 ## Stable 1.0.73 (versionCode 79)
 
 - FMV Pro Agent Workspace review: local history title/body search (case/width normalization, multiple terms, matching snippet, no provider); up to 100 sessions subject to existing 1.8M-character storage budget, stable initial titles; truthful measured tool traces and semantic trace restoration; explicit stop, preserve prior successful operations; suppress repeated same-turn writes and clear read cache after successful write; inert-layer focus filtering. Existing search results, artifacts, Agent sheet, gestures, Note editor, data and signing stay on Stable base. Device acceptance pending.
