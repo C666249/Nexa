@@ -496,11 +496,11 @@
  const HISTORY_KEY='nexa_agent_conversations_v1',MAX_SESSIONS=500,MAX_HISTORY_BYTES=8000000;
  let sessions=[],currentSessionId='',restoringSession=false,historyWarning='',draftTimer=0,historyBlocked=false;const liveSessions=new Map();
  function newSession(){return {id:Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9),title:'新对话',updated:Date.now(),rows:[]};}
- function loadSessions(){try{const native=window.AndroidBridge?.loadAgentHistory?.();const raw=JSON.parse(native||localStorage.getItem(HISTORY_KEY)||'[]');if(!Array.isArray(raw))throw Error('history');return raw.filter(s=>s&&typeof s.id==='string'&&Array.isArray(s.rows));}catch(_){historyBlocked=true;historyWarning='历史读取异常，未覆盖旧记录';return [];}}
+ function loadSessions(){try{const native=window.AndroidBridge?.loadAgentHistory?.();const raw=JSON.parse(native||localStorage.getItem(HISTORY_KEY)||'[]');if(!Array.isArray(raw)||raw.some(s=>!s||typeof s.id!=='string'||!Array.isArray(s.rows)))throw Error('history');return raw;}catch(_){historyBlocked=true;historyWarning='历史读取异常，未覆盖旧记录';return [];}}
  function persistArchive(next){if(historyBlocked)return false;try{const raw=JSON.stringify(next);if(next.length>MAX_SESSIONS||raw.length>MAX_HISTORY_BYTES){historyWarning='历史容量已满，请删除不需要的会话；本次暂未保存';return false;}if(typeof window.AndroidBridge?.saveAgentHistory==='function'){if(!AndroidBridge.saveAgentHistory(raw))throw Error('save');}else localStorage.setItem(HISTORY_KEY,raw);historyWarning='';return true;}catch(_){historyWarning='历史保存失败，原有记录保留';return false;}}
  input.addEventListener('input',()=>{clearTimeout(draftTimer);draftTimer=setTimeout(saveSession,600);});
  window.addEventListener('pagehide',()=>{clearTimeout(draftTimer);saveSession();});
- function snapshotRows(){return [...messages.children].filter(n=>!n.matches('.nexa-agent-status,.agent-stream-preview')).slice(-400).map(n=>{
+ function snapshotRows(){return [...messages.children].filter(n=>!n.matches('.nexa-agent-status,.agent-stream-preview')).map(n=>{
   const box=n.querySelector('.ai-chat__bubble');if(box)return {type:'message',role:n.classList.contains('ai-chat__msg--user')?'user':'ai',text:String(box.dataset.raw||box.textContent).slice(0,50000),attachments:sentFiles.get(n)||[]};
   const tr=traceMeta.get(n);if(tr)return {type:'trace',items:tr.map(x=>({...x}))};
   const art=artifactMeta.get(n);if(art)return {type:'file',meta:{...art,content:String(art.content||'').length<=180000?art.content:''}};
@@ -509,11 +509,11 @@
   return {type:'text',text:String(n.innerText||n.textContent||'').slice(0,10000)};
  });}
  function saveSession(){
-  if(restoringSession||!currentSessionId)return;const rows=snapshotRows(),first=rows.find(r=>r.type==='message'&&r.role==='user');
-  if(!first&&!input.value.trim()&&!sessions.some(s=>s.id===currentSessionId))return;
+  if(restoringSession||!currentSessionId)return true;const rows=snapshotRows(),first=rows.find(r=>r.type==='message'&&r.role==='user');
+  if(!first&&!input.value.trim()&&!sessions.some(s=>s.id===currentSessionId))return true;
   const previous=sessions.find(s=>s.id===currentSessionId);
   const entry={id:currentSessionId,title:previous?.renamed?previous.title:previous?.title&&previous.title!=='新对话'?previous.title:first?.text.trim().slice(0,80)||'新对话',renamed:!!previous?.renamed,pinned:!!previous?.pinned,updated:Date.now(),rows,draft:input.value.slice(0,12000),scrollTop:messages.scrollTop};
-  const next=[entry,...sessions.filter(s=>s.id!==entry.id)];if(persistArchive(next)){sessions=next;for(const id of liveSessions.keys())if(!sessions.some(s=>s.id===id))liveSessions.delete(id);}else if(!closed&&!drawerOpen)feedback(historyWarning);
+  const next=[entry,...sessions.filter(s=>s.id!==entry.id)];if(persistArchive(next)){sessions=next;for(const id of liveSessions.keys())if(!sessions.some(s=>s.id===id))liveSessions.delete(id);return true;}if(!closed&&!drawerOpen)feedback(historyWarning);return false;
  }
  function restoreRows(rows){for(const row of rows||[]){if(!row||typeof row.type!=='string')continue;try{
   if(row.type==='message'&&['user','ai'].includes(row.role)){const n=bubble(row.role,String(row.text||''));if(row.role==='user'&&Array.isArray(row.attachments))displaySent(n,row.attachments.slice(0,3));}
@@ -582,8 +582,8 @@
   if(activePick){feedback('请先完成附件选择');return;}
   if(busy||pending||fileCallbacks.size){feedback('本轮任务完成后再切换对话');return;}
   if(id&&id===currentSessionId){closeDrawer();if(query)requestAnimationFrame(()=>locateHistory(query));return;}
-  clearTimeout(draftTimer);saveSession();const oldId=currentSessionId,oldRows=sessions.find(s=>s.id===oldId);
-  if(staged.length)attachmentDrafts.set(oldId,staged);else attachmentDrafts.delete(oldId);if(oldRows)liveSessions.set(oldId,{nodes:[...messages.children],history:history.slice(),scrollTop:messages.scrollTop});
+  clearTimeout(draftTimer);if(!saveSession()){feedback(historyWarning);return;}const oldId=currentSessionId,oldRows=sessions.find(s=>s.id===oldId);
+  if(staged.length)attachmentDrafts.set(oldId,staged);else attachmentDrafts.delete(oldId);if(oldRows){liveSessions.delete(oldId);liveSessions.set(oldId,{nodes:[...messages.children],history:history.slice(),scrollTop:messages.scrollTop});while(liveSessions.size>4)liveSessions.delete(liveSessions.keys().next().value);}
   restoringSession=true;closeMenu();closeReader();clearEdit(true);cfgPanel.hidden=true;runtime.clear();turn=null;lastWriteReceipt=null;discardPreview();messages.replaceChildren();
   const saved=sessions.find(s=>s.id===id),live=saved&&liveSessions.get(id);currentSessionId=saved?saved.id:newSession().id;
   if(live){messages.append(...live.nodes);history=live.history.slice();for(const n of live.nodes){const m=searchMeta.get(n);if(m)runtime.remember(m.result.rows);}}
@@ -630,7 +630,7 @@
  providerBtn.addEventListener('pointerleave',()=>{if(providerHold){providerBlocked=true;clearProviderHold();}});
  providerBtn.addEventListener('contextmenu',e=>{e.preventDefault();if(!providerBlocked){providerBlocked=true;clearProviderHold();settings();}});
  providerBtn.addEventListener('keydown',e=>{if((e.shiftKey&&e.key==='F10')||(e.altKey&&e.key==='Enter')){e.preventDefault();settings();}});
- function providerTap(){if(providerBlocked){providerBlocked=false;return;}switchProvider();}
+ function providerTap(){if(providerBlocked){providerBlocked=false;return;}switchProvider();paintAttachments();}
  window.NexaAgent={send,settings,providerTap,onOpen,onClose,back,richMenu(id){const box=messages.querySelector('[data-rich-id="'+Number(id)+'"]');if(box)messageActions(box);}};
  initHistory();
 
