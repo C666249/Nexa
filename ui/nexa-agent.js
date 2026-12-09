@@ -65,7 +65,7 @@
  const reduceMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
  // New output grows in real layout from the previous message's bottom edge.
  // Never scale text, animate the already-existing chat, or replay when data changes.
- function arrive(node){if(closed||!follow||manualScroll||node.matches('.ai-chat__msg--user')||reduceMotion()||!node.animate)return;node.classList.add('agent-arriving');requestAnimationFrame(()=>{if(!node.isConnected)return;const h=node.getBoundingClientRect().height;if(h<1){node.classList.remove('agent-arriving');return;}const anim=node.animate([{maxHeight:'0px',opacity:0,clipPath:'inset(0 0 100% 0)'},{maxHeight:h+'px',opacity:1,clipPath:'inset(0)'}],{duration:Math.min(430,230+h*.35),easing:'cubic-bezier(.18,.78,.24,1)',fill:'none'});let ticking=true;const tick=()=>{if(ticking&&node.isConnected){scroll();requestAnimationFrame(tick);}};tick();const end=()=>{ticking=false;node.classList.remove('agent-arriving');scroll();};anim.onfinish=end;anim.oncancel=end;});}
+ function arrive(node){if(closed||restoringSession||!follow||manualScroll||node.matches('.ai-chat__msg--user')||reduceMotion()||!node.animate)return;node.classList.add('agent-arriving');requestAnimationFrame(()=>{if(!node.isConnected)return;const h=node.getBoundingClientRect().height;if(h<1){node.classList.remove('agent-arriving');return;}const anim=node.animate([{maxHeight:'0px',opacity:0,clipPath:'inset(0 0 100% 0)'},{maxHeight:h+'px',opacity:1,clipPath:'inset(0)'}],{duration:Math.min(430,230+h*.35),easing:'cubic-bezier(.18,.78,.24,1)',fill:'none'});let ticking=true;const tick=()=>{if(ticking&&node.isConnected){scroll();requestAnimationFrame(tick);}};tick();const end=()=>{ticking=false;node.classList.remove('agent-arriving');scroll();};anim.onfinish=end;anim.oncancel=end;});}
  const additions=new MutationObserver(records=>{for(const r of records)for(const node of r.addedNodes){if(node.nodeType===1&&node.parentNode===messages&&!node.matches('.nexa-agent-status,.nexa-agent-trace,.agent-stream-preview'))arrive(node);}});
  additions.observe(messages,{childList:true});
  let preview=null,previewRaw='',previewFrame=0,previewPending='';
@@ -139,18 +139,27 @@
   setBusy(true);choiceForm(form,answers=>{const row=candidates[Number(answers[0].selected[0])];if(row&&token===generation&&!closed)openRecord(row);},()=>{if(!closed)setBusy(false);});
  }
  // Local file generation is distinct from user-initiated opening, sharing and saving.
- let fileSeq=0;const fileCallbacks=new Map();
+ let fileSeq=0;const fileCallbacks=new Map(),artifactMeta=new WeakMap(),searchMeta=new WeakMap(),visualMeta=new WeakMap();
+ function fileAction(meta,mode){if(!meta.file?.id){feedback('文件尚未生成');return;}try{const status=AndroidBridge.agentFileAction(meta.file.id,mode);if(status!=='ok')feedback('操作未完成：'+status);}catch(e){feedback('文件操作失败');}}
+ function fileControls(actions,meta){actions.replaceChildren(button('预览',()=>openReader(meta)),button('保存',()=>fileAction(meta,'save'),true),button('分享',()=>fileAction(meta,'share')));}
+ function restoreFile(meta){
+  const p=panel(meta.file?.name||meta.title+'.'+meta.format,meta.file?'已生成 · '+Math.max(1,Math.round(meta.file.size/1024))+' KB · '+meta.format.toUpperCase():'历史文档 · 正文预览');
+  p.classList.add('nexa-agent-file');const icon=document.createElement('div');icon.className='nexa-agent-file-icon';icon.textContent=meta.format.toUpperCase();icon.dataset.format=meta.format;p.prepend(icon);
+  artifactMeta.set(p,meta);const actions=document.createElement('div');actions.className='nexa-agent-controls';p.append(actions);
+  if(meta.file)fileControls(actions,meta);else actions.append(button('预览',()=>openReader(meta)));
+  return p;
+ }
  window.__nexaAgentFileResult=(id,result)=>{const cb=fileCallbacks.get(id);if(cb){fileCallbacks.delete(id);cb(result);}};
  function fileCard(title,format,content){
-  const p=panel(title+'.'+format,'正在生成实际文件…');p.classList.add('nexa-agent-file');const icon=document.createElement('div');icon.className='nexa-agent-file-icon';icon.textContent=format.toUpperCase();icon.dataset.format=format;p.prepend(icon);
+  const meta={title,format,content,file:null};
+  const p=panel(title+'.'+format,'正在生成实际文件…');artifactMeta.set(p,meta);p.classList.add('nexa-agent-file');const icon=document.createElement('div');icon.className='nexa-agent-file-icon';icon.textContent=format.toUpperCase();icon.dataset.format=format;p.prepend(icon);
   const line=p.querySelector('p'),actions=document.createElement('div');actions.className='nexa-agent-controls';p.append(actions);
   if(typeof window.AndroidBridge?.createAgentFile!=='function'){line.textContent='此宿主未接入原生文件导出';return;}
   const id='artifact_'+Date.now()+'_'+(++fileSeq);
   const timer=setTimeout(()=>{if(fileCallbacks.delete(id))line.textContent='文件生成响应超时，请重试。';},60000);
   fileCallbacks.set(id,r=>{clearTimeout(timer);if(!r?.ok){line.textContent=r?.error||'生成失败';return;}
    p.classList.add('file-ready');p.querySelector('strong').textContent=r.name;line.textContent='已生成 · '+Math.max(1,Math.round(r.size/1024))+' KB · '+r.format.toUpperCase();
-   const act=mode=>{try{const status=AndroidBridge.agentFileAction(r.id,mode);if(status!=='ok')feedback('操作未完成：'+status);}catch(e){feedback('文件操作失败');}};
-   actions.append(button('打开',()=>act('open')),button('保存',()=>act('save'),true),button('分享',()=>act('share')));if(!closed)scroll();
+   meta.file={id:r.id,name:r.name,size:r.size};fileControls(actions,meta);saveSession();if(!closed)scroll();
   });
   try{AndroidBridge.createAgentFile(id,JSON.stringify({title,format,content}));}catch(e){clearTimeout(timer);fileCallbacks.delete(id);line.textContent='无法启动文件生成';}
   scroll();
@@ -162,7 +171,7 @@
  function visual(b){
   const block=NexaAgentOutput.renderVisual(b,outputHooks);
   const note=document.createElement('small');note.className='fmv-output-note';note.textContent='模型整理的内容 · 以原始资料为准';block.append(note);
-  messages.append(block);scroll();return block;
+  visualMeta.set(block,b);messages.append(block);scroll();return block;
  }
  let turn=null;
  function startTurn(text){turn={text,reads:new Map(),stats:new Map(),visuals:new Set(),success:0,trace:null,steps:[]};}
@@ -250,13 +259,13 @@
   const intermediate=/思维导图|脑图|总结|整理|报告|导出|生成|分析/.test(turn?.text||'');
   const p=intermediate?document.createElement('details'):panel(label,'');
   if(intermediate){p.className='nexa-agent-search-result';const h=document.createElement('summary');h.textContent=label+' · '+result.total+' 项';p.append(h);messages.append(p);}
-  addPagedRecords(p,name,a,result);
+  searchMeta.set(p,{name,a,result});addPagedRecords(p,name,a,result);
   scroll();
  }
  function statusText(text){if(statusNode)statusNode.querySelector('span:last-child').textContent=text;}
  function setBusy(on,text){
   busy=on;sendBtn.disabled=on;providerBtn.disabled=on;
-  if(!on){statusNode?.remove();statusNode=null;discardPreview();scroll();return;}
+  if(!on){statusNode?.remove();statusNode=null;discardPreview();saveSession();scroll();return;}
   if(!text){statusNode?.remove();statusNode=null;return;}
   if(!statusNode){statusNode=document.createElement('div');statusNode.className='nexa-agent-status';statusNode.setAttribute('role','status');const grid=document.createElement('span');grid.className='fmv-agent-grid';grid.setAttribute('aria-hidden','true');
    const order=[0,1,2,5,8,7,6,3];for(let i=0;i<9;i++){const d=document.createElement('i');const index=order.indexOf(i);if(index<0)d.className='center';else d.style.setProperty('--step',String(index));grid.append(d);}statusNode.append(grid,document.createElement('span'));messages.append(statusNode);}
@@ -332,7 +341,7 @@
   if(busy||closed)return;const text=input.value.trim();if(!text)return;
   if(text.length>12000){bubble('ai','单条消息太长，请分段发送。');return;}
   const stats=text==='统计笔记使用'?{period:'today'}:NexaAgentOutput.statsIntent(text);const cfg=config();if(!stats&&!cfg.key){bubble('ai','请长按右上角模型名称，配置有效的 '+providerBtn.textContent+' API Key。');cfgPanel.hidden=false;modelSelect.value=cfg.name;loadChoices();return;}
-  lastWriteReceipt=null;cfgPanel.hidden=true;closeMenu();clearEdit();const keepIme=document.activeElement===input;input.value='';if(keepIme)input.focus({preventScroll:true});bubble('user',text);history.push({role:'user',content:text});if(history.length>48)history=history.slice(-32);startTurn(text);const token=++generation;if(stats){setBusy(true,'读取最新本地笔记访问记录…');try{trace('读取最新本地笔记访问记录');const r=runtime.read('note_activity',stats);if(!r.ok)throw Error(r.message||'统计失败');turn.success++;showStats('note_activity',stats,r);recordResult('note_activity',r);trace('统计完成');}catch(e){trace('统计未完成 · '+e.message);}setBusy(false);return;}loop(cfg,token);
+  lastWriteReceipt=null;cfgPanel.hidden=true;closeMenu();clearEdit();const keepIme=document.activeElement===input;input.value='';if(keepIme)input.focus({preventScroll:true});bubble('user',text);history.push({role:'user',content:text});if(history.length>48)history=history.slice(-32);startTurn(text);saveSession();const token=++generation;if(stats){setBusy(true,'读取最新本地笔记访问记录…');try{trace('读取最新本地笔记访问记录');const r=runtime.read('note_activity',stats);if(!r.ok)throw Error(r.message||'统计失败');turn.success++;showStats('note_activity',stats,r);recordResult('note_activity',r);trace('统计完成');}catch(e){trace('统计未完成 · '+e.message);}setBusy(false);return;}loop(cfg,token);
  }
  bubble('ai','你好，我可以查询、创建和整理 Todo、Note 与主题。你可以先说“列出未完成待办”，也可以直接描述你要完成的操作。写入前我会展示具体对象，请你确认。');
  // UI lifetime is separate from tool execution and supports rapid reversal.
@@ -371,22 +380,136 @@
  messages.addEventListener('contextmenu',e=>{const b=e.target.closest('.ai-chat__msg--user .ai-chat__bubble');if(b){e.preventDefault();cancelPress();messageActions(b);}});
  modal.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target))closeMenu();},true);
  window.visualViewport?.addEventListener('resize',closeMenu);
- grab.addEventListener('pointerdown',e=>{if(closed||e.button!==0||e.isPrimary===false)return;closeMenu();drag={id:e.pointerId,y:e.clientY,last:e.clientY,t:performance.now(),dy:0,v:0};grab.setPointerCapture?.(e.pointerId);sheet.classList.add('agent-dragging');e.preventDefault();});
- grab.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const t=performance.now(),raw=e.clientY-drag.y;drag.dy=raw<0?-Math.min(12,-raw*.15):raw;drag.v=(e.clientY-drag.last)/Math.max(8,t-drag.t);drag.last=e.clientY;drag.t=t;sheet.style.setProperty('--agent-drag',drag.dy+'px');e.preventDefault();});
- function endDrag(e,cancel){if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;sheet.classList.remove('agent-dragging');if(!cancel&&(d.dy>Math.min(148,sheet.offsetHeight*.25)||(d.dy>28&&d.v>.7&&performance.now()-d.t<100)))closeAiChat();else sheet.style.setProperty('--agent-drag','0px');}
+ // FMV continuity: a single persistent sheet; only height/clip geometry changes.
+ const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+ let lastGrabTap=0,preferredHeight=null,returnHeight=null,fullSheet=false,resizeFrame=0;
+ function availableHeight(){const h=parseFloat(modal.style.getPropertyValue('--ai-available-height'));return Number.isFinite(h)&&h>0?h:Math.max(190,window.innerHeight-8);}
+ function minSheetHeight(){return Math.min(availableHeight(),Math.max(220,Math.min(310,availableHeight()*.42)));}
+ function setSheetHeight(value,full=false){fullSheet=full;preferredHeight=full?null:value;modal.classList.toggle('agent-full',full);modal.style.setProperty('--agent-preferred-height',full?'100vh':value==null?'78vh':Math.round(value)+'px');}
+ function toggleFull(){if(closed)return;const pin=atBottom();if(fullSheet){setSheetHeight(returnHeight,false);returnHeight=null;}else{returnHeight=preferredHeight;setSheetHeight(null,true);}if(pin)scroll(true);}
+ function applyDragHeight(d){setSheetHeight(d.height,false);if(d.pin)messages.scrollTop=messages.scrollHeight;}
+ grab.setAttribute('role','button');grab.tabIndex=0;grab.setAttribute('aria-label','双击切换全屏，拖动调整高度');
+ grab.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleFull();}});
+ grab.addEventListener('pointerdown',e=>{
+  if(closed||e.button!==0||e.isPrimary===false||readerOpen||drawerOpen)return;
+  closeMenu();drag={id:e.pointerId,y:e.clientY,last:e.clientY,t:performance.now(),start:sheet.getBoundingClientRect().height,height:sheet.getBoundingClientRect().height,v:0,moved:false,pin:atBottom(),wasFull:fullSheet,oldPreferred:preferredHeight};
+  grab.setPointerCapture?.(e.pointerId);sheet.classList.add('agent-dragging');e.preventDefault();
+ });
+ grab.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId)return;const d=drag,t=performance.now(),dy=e.clientY-d.y;
+  if(Math.abs(dy)>6)d.moved=true;if(!d.moved)return;
+  const dt=Math.max(8,t-d.t);d.v=d.v*.45+(d.last-e.clientY)/dt*.55;d.last=e.clientY;d.t=t;
+  d.height=clamp(d.start-dy,minSheetHeight(),availableHeight());
+  if(!resizeFrame)resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;if(drag===d)applyDragHeight(d);});e.preventDefault();
+ });
+ function endDrag(e,cancel){
+  if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;if(resizeFrame)cancelAnimationFrame(resizeFrame);resizeFrame=0;
+  if(d.moved)applyDragHeight(d);
+  // Flush the current geometry before enabling the bounded ease-out settle.
+  void sheet.offsetHeight;sheet.classList.remove('agent-dragging');
+  if(cancel){setSheetHeight(d.oldPreferred,d.wasFull);lastGrabTap=0;return;}
+  if(!d.moved){const now=performance.now();if(lastGrabTap&&now-lastGrabTap<320){lastGrabTap=0;toggleFull();}else lastGrabTap=now;return;}
+  lastGrabTap=0;const v=performance.now()-d.t<100?d.v:0,max=availableHeight();
+  const target=clamp(d.height+clamp(v*42,-32,32),minSheetHeight(),max);
+  if(target>=max-10){if(!d.wasFull)returnHeight=d.oldPreferred;setSheetHeight(null,true);}else setSheetHeight(target,false);
+  if(d.pin)scroll(true);
+ }
  grab.addEventListener('pointerup',e=>endDrag(e,false));grab.addEventListener('pointercancel',e=>endDrag(e,true));
+ // Agent-owned local document preview: reuse the sanitized Markdown renderer, not the Note editor.
+ let readerOpen=false,drawerOpen=false,readerMeta=null;
+ const reader=document.createElement('section');reader.className='nexa-agent-reader';reader.setAttribute('role','dialog');reader.setAttribute('aria-label','文档预览');reader.setAttribute('aria-hidden','true');reader.inert=true;
+ const readerHeader=document.createElement('header'),readerTitle=document.createElement('strong'),readerHint=document.createElement('small');
+ const readerBack=button('返回',()=>closeReader()),readerBody=document.createElement('article'),readerActions=document.createElement('footer');
+ readerHeader.append(readerBack,readerTitle);readerBody.className='nexa-agent-reader-body';reader.append(readerHeader,readerHint,readerBody,readerActions);sheet.append(reader);
+ function openReader(meta){
+  closeMenu();closeDrawer();readerMeta=meta;readerTitle.textContent=meta.file?.name||meta.title+'.'+meta.format;readerBody.replaceChildren();readerActions.replaceChildren();
+  const format=String(meta.format).toLowerCase(),content=String(meta.content||'');
+  readerHint.textContent=['docx','pdf','html'].includes(format)?'正文预览 · 导出后的分页、版式可能不同':format.toUpperCase()+' · 本地预览';
+  if(format==='png'&&/^[A-Za-z0-9+/=]+$/.test(content)){const img=document.createElement('img');img.src='data:image/png;base64,'+content;img.alt=meta.title;readerBody.append(img);}
+  else if(['md','docx','pdf','html'].includes(format)){window.NexaAgentRich.preview(readerBody,content);}
+  else{const pre=document.createElement('pre');pre.textContent=content||'没有可预览的正文';readerBody.append(pre);}
+  if(meta.file){readerActions.append(button('保存文件',()=>fileAction(meta,'save'),true),button('分享',()=>fileAction(meta,'share')),button('其他应用打开',()=>fileAction(meta,'open')));}
+  readerBody.scrollTop=0;input.blur();readerOpen=true;reader.inert=false;reader.setAttribute('aria-hidden','false');reader.classList.add('is-open');readerBack.focus({preventScroll:true});
+ }
+ function closeReader(){if(!readerOpen)return;readerOpen=false;readerMeta=null;reader.inert=true;reader.setAttribute('aria-hidden','true');reader.classList.remove('is-open');}
+ // History is local only, bounded, semantic and non-executable. Live DOM keeps its
+ // existing controls; restored archives are rebuilt from data, never from stored HTML.
+ const HISTORY_KEY='nexa_agent_conversations_v1',MAX_SESSIONS=20,MAX_HISTORY_BYTES=1800000;
+ let sessions=[],currentSessionId='',restoringSession=false;const liveSessions=new Map();
+ function newSession(){return {id:Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9),title:'新对话',updated:Date.now(),rows:[]};}
+ function loadSessions(){try{const raw=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');return Array.isArray(raw)?raw.filter(s=>s&&typeof s.id==='string'&&Array.isArray(s.rows)).slice(0,MAX_SESSIONS):[];}catch(_){return [];}}
+ function snapshotRows(){return [...messages.children].filter(n=>!n.matches('.nexa-agent-status,.agent-stream-preview')).slice(-100).map(n=>{
+  const box=n.querySelector('.ai-chat__bubble');if(box)return {type:'message',role:n.classList.contains('ai-chat__msg--user')?'user':'ai',text:String(box.dataset.raw||box.textContent).slice(0,50000)};
+  const art=artifactMeta.get(n);if(art)return {type:'file',meta:{...art,content:String(art.content||'').length<=180000?art.content:''}};
+  const search=searchMeta.get(n);if(search)return {type:'search',data:search};
+  const visual=visualMeta.get(n);if(visual)return {type:'visual',data:visual};
+  return {type:'text',text:String(n.innerText||n.textContent||'').slice(0,10000)};
+ });}
+ function saveSession(){
+  if(restoringSession||!currentSessionId)return;const rows=snapshotRows(),first=rows.find(r=>r.type==='message'&&r.role==='user');
+  if(!first)return;
+  const entry={id:currentSessionId,title:first.text.trim().slice(0,80)||'新对话',updated:Date.now(),rows,scrollTop:messages.scrollTop};
+  sessions=[entry,...sessions.filter(s=>s.id!==entry.id)].slice(0,MAX_SESSIONS);
+  for(const id of liveSessions.keys())if(!sessions.some(s=>s.id===id))liveSessions.delete(id);
+  try{let raw=JSON.stringify(sessions);while(raw.length>MAX_HISTORY_BYTES&&sessions.length>1){sessions.pop();raw=JSON.stringify(sessions);}if(raw.length<=MAX_HISTORY_BYTES)localStorage.setItem(HISTORY_KEY,raw);}catch(_){}
+ }
+ function restoreRows(rows){for(const row of rows||[]){if(!row||typeof row.type!=='string')continue;try{
+  if(row.type==='message'&&['user','ai'].includes(row.role))bubble(row.role,String(row.text||''));
+  else if(row.type==='file'&&row.meta&&['docx','pdf','html','md','json','txt','csv','png'].includes(row.meta.format))restoreFile(row.meta);
+  else if(row.type==='search'&&row.data?.result?.rows&&['search_notes','search_todos','list_topics'].includes(row.data.name)){runtime.remember(row.data.result.rows);showRead(row.data.name,row.data.a,row.data.result);}
+  else if(row.type==='visual'&&row.data)visual(row.data);
+  else if(row.type==='text'&&row.text){const block=document.createElement('div');block.className='nexa-agent-history-text';block.textContent=String(row.text);messages.append(block);}
+ }catch(_){/* A corrupt historical block does not break the conversation. */}}}
+ const drawerLayer=document.createElement('div');drawerLayer.className='nexa-agent-history-layer';drawerLayer.inert=true;drawerLayer.setAttribute('aria-hidden','true');
+ const drawerShade=document.createElement('button');drawerShade.type='button';drawerShade.className='nexa-agent-history-shade';drawerShade.setAttribute('aria-label','关闭历史');drawerShade.onclick=()=>closeDrawer();
+ const drawer=document.createElement('aside');drawer.className='nexa-agent-history';drawer.setAttribute('aria-label','对话历史');
+ const drawerHead=document.createElement('header'),drawerHeading=document.createElement('strong');drawerHeading.textContent='对话历史';
+ const drawerClose=button('关闭',()=>closeDrawer()),newChat=button('新建对话',()=>switchSession(null),true),historyList=document.createElement('div');historyList.className='nexa-agent-history-list';
+ drawerHead.append(drawerHeading,drawerClose);drawer.append(drawerHead,newChat,historyList);drawerLayer.append(drawerShade,drawer);sheet.append(drawerLayer);
+ function paintHistory(){historyList.replaceChildren();for(const [i,s] of sessions.entries()){const b=button('',()=>switchSession(s.id));b.className='nexa-agent-history-item';b.style.setProperty('--history-delay',Math.min(i*35,175)+'ms');b.setAttribute('aria-current',String(s.id===currentSessionId));const title=document.createElement('span');title.textContent=s.title;const time=document.createElement('small');time.textContent=new Date(s.updated).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});b.append(title,time);historyList.append(b);}if(!sessions.length){const empty=document.createElement('p');empty.textContent='暂无历史对话';historyList.append(empty);}}
+ function openDrawer(){if(closed||readerOpen||drawerOpen)return;closeMenu();saveSession();paintHistory();input.blur();drawerOpen=true;drawerLayer.inert=false;drawerLayer.setAttribute('aria-hidden','false');drawerLayer.classList.add('is-open');}
+ function closeDrawer(){if(!drawerOpen)return;drawerOpen=false;drawerLayer.inert=true;drawerLayer.setAttribute('aria-hidden','true');drawerLayer.classList.remove('is-open');}
+ function switchSession(id){
+  if(busy||pending||fileCallbacks.size){feedback('本轮任务完成后再切换对话');return;}
+  if(id&&id===currentSessionId){closeDrawer();return;}
+  saveSession();const oldId=currentSessionId,oldRows=sessions.find(s=>s.id===oldId);
+  if(oldRows)liveSessions.set(oldId,{nodes:[...messages.children],history:history.slice(),scrollTop:messages.scrollTop});
+  restoringSession=true;closeMenu();closeReader();clearEdit(true);cfgPanel.hidden=true;runtime.clear();turn=null;lastWriteReceipt=null;discardPreview();messages.replaceChildren();
+  const saved=sessions.find(s=>s.id===id),live=saved&&liveSessions.get(id);currentSessionId=saved?saved.id:newSession().id;
+  if(live){messages.append(...live.nodes);history=live.history.slice();for(const n of live.nodes){const m=searchMeta.get(n);if(m)runtime.remember(m.result.rows);}}
+  else if(saved){history=saved.rows.filter(r=>r.type==='message').map(r=>({role:r.role==='user'?'user':'assistant',content:String(r.text)})).slice(-32);restoreRows(saved.rows);}
+  else{history=[];bubble('ai','你好，我可以查询、创建和整理 Todo、Note 与主题。你想处理什么？');}
+  closeDrawer();requestAnimationFrame(()=>{messages.scrollTop=live?.scrollTop??saved?.scrollTop??0;follow=atBottom();restoringSession=false;});
+ }
+ title.setAttribute('role','button');title.tabIndex=0;title.setAttribute('aria-label','打开对话历史');title.addEventListener('click',openDrawer);title.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openDrawer();}});
+ // FMV intent lock: rightward horizontal travel owns the drawer; vertical scroll,
+ // selectable text and the five-item result carousel keep their own gesture owners.
+ let sideGesture=null,blockSideClick=0;
+ sheet.addEventListener('touchstart',e=>{
+  if(closed||drawerOpen||readerOpen||e.touches.length!==1||e.target.closest('.nexa-agent-page-viewport,.ai-chat__suggestions,.ai-chat__input-row,.nexa-agent-grab,.nexa-agent-settings,button,input,textarea,a,pre,table,svg,.fmv-agent-output')){sideGesture=null;return;}
+  const t=e.touches[0];sideGesture={x:t.clientX,y:t.clientY,t:performance.now(),axis:null};
+ },{passive:true});
+ sheet.addEventListener('touchmove',e=>{
+  const g=sideGesture;if(!g||e.touches.length!==1)return;const t=e.touches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;
+  if(!g.axis&&Math.max(Math.abs(dx),Math.abs(dy))>12)g.axis=dx>0&&dx>Math.abs(dy)*1.35&&performance.now()-g.t<280&&window.getSelection()?.isCollapsed!==false?'x':'y';
+  if(g.axis==='x'&&e.cancelable)e.preventDefault();
+ },{passive:false});
+ sheet.addEventListener('touchend',e=>{const g=sideGesture;sideGesture=null;if(!g||g.axis!=='x'||!e.changedTouches.length)return;const t=e.changedTouches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;if(dx>52&&dx>Math.abs(dy)*1.35){blockSideClick=performance.now()+350;openDrawer();}},{passive:true});
+ sheet.addEventListener('touchcancel',()=>{sideGesture=null;},{passive:true});
+ sheet.addEventListener('click',e=>{if(performance.now()<blockSideClick){e.preventDefault();e.stopImmediatePropagation();}},true);
+ function initHistory(){sessions=loadSessions();const saved=sessions[0];currentSessionId=newSession().id;if(saved)switchSession(saved.id);}
  function onOpen(){if(!closed)return;closed=false;++lifecycle;clearTimeout(hideTimer);previousFocus=document.activeElement;
   modal.classList.add('active');modal.setAttribute('aria-hidden','false');document.body.classList.add('nexa-agent-visible');
   sheet.style.setProperty('--agent-drag','0px');void sheet.offsetWidth;modal.classList.add('agent-open');sheet.focus({preventScroll:true});window.NexaAgentRich?.start();}
  function onClose(afterClose){
-  if(closed)return;closed=true;discardPreview();window.NexaAgentRich?.stop();const token=++lifecycle;generation++;aborter?.abort();aborter=null;if(pending)pending.cancel();setBusy(false);
+  if(closed)return;closeReader();closeDrawer();closed=true;discardPreview();window.NexaAgentRich?.stop();const token=++lifecycle;generation++;aborter?.abort();aborter=null;if(pending)pending.cancel();setBusy(false);
   closeMenu();clearEdit();cfgPanel.hidden=true;keyInput.value='';clearTimeout(noticeTimer);notice.classList.remove('visible');
   if(modal.contains(document.activeElement))document.activeElement.blur();
   drag=null;sheet.classList.remove('agent-dragging');modal.classList.remove('agent-open');
   const finish=()=>{if(token!==lifecycle||!closed)return;modal.classList.remove('active');modal.setAttribute('aria-hidden','true');document.body.classList.remove('nexa-agent-visible');sheet.style.setProperty('--agent-drag','0px');modal.style.setProperty('--ai-ime-space','0px');modal.classList.remove('ai-ime-visible');if(previousFocus?.isConnected&&document.activeElement===document.body&&!modal.contains(previousFocus))previousFocus.focus?.({preventScroll:true});previousFocus=null;if(typeof afterClose==='function')afterClose();};
   if(reduce())finish();else hideTimer=setTimeout(finish,360);
  }
- function back(){if(menu){closeMenu();return;}if(!cfgPanel.hidden){cfgPanel.hidden=true;keyInput.value='';return;}onClose();}
+ function back(){if(readerOpen){closeReader();return;}if(drawerOpen){closeDrawer();return;}if(menu){closeMenu();return;}if(!cfgPanel.hidden){cfgPanel.hidden=true;keyInput.value='';return;}onClose();}
  modal.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();back();return;}if(e.key!=='Tab')return;const els=[...modal.querySelectorAll('button,input,[tabindex="0"]')].filter(el=>!el.disabled&&el.getClientRects().length&&!el.closest('[hidden]'));if(!els.length)return;const first=els[0],last=els.at(-1);if(e.shiftKey&&(document.activeElement===first||document.activeElement===sheet)){e.preventDefault();last.focus();}else if(!e.shiftKey&&(document.activeElement===last||document.activeElement===sheet)){e.preventDefault();first.focus();}});
  // Study Hub provider interaction: tap toggles, long press opens settings.
  let providerHold=null,providerBlocked=false;
@@ -399,4 +522,5 @@
  providerBtn.addEventListener('keydown',e=>{if((e.shiftKey&&e.key==='F10')||(e.altKey&&e.key==='Enter')){e.preventDefault();settings();}});
  function providerTap(){if(providerBlocked){providerBlocked=false;return;}switchProvider();}
  window.NexaAgent={send,settings,providerTap,onOpen,onClose,back,richMenu(id){const box=messages.querySelector('[data-rich-id="'+Number(id)+'"]');if(box)messageActions(box);}};
+ initHistory();
 })();

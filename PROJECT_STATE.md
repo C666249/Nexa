@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.69 (versionCode 75)
+
+- Agent internal safe document reader (Markdown/source preview for PDF/DOCX/HTML; plain text/JSON/CSV and PNG), save/share/external-open remain explicit. Local bounded conversation history, switch/new session, semantic archives and live DOM reuse; no replay of tool writes. Title and direction-locked right swipe open a growing history drawer; excludes vertical scrolling, selection and existing pagers. Double-tap grip toggles full height, continuous drag with bounded velocity settle; retain same sheet/message nodes, IME cap and explicit close button. FMV continuous-motion, mobile-porting and ledger intent-lock references. No Note editor or signer changes. Device acceptance pending.
+
 ## Stable 1.0.68 (versionCode 74)
 
 - Note initial IME selection reveal uses the actual intersection of body bounds, visible format-bar top and visual viewport, plus 44 CSS px of native handle clearance. Anchor the press in content coordinates; allow only the already-armed opening correction to wait for asynchronous native selection. Reset on note transitions. No typing or selection-handle tracking scroll, storage or signing changes. Device acceptance pending.
