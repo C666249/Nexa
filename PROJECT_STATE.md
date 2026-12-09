@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.80 (versionCode 86)
+
+- Replace outdated onboarding with Nexa Guide v2: 3 optional basics (five-tab navigation, create/state sandbox, two-finger Agent practice) and six on-demand guide modules. Warm Nexa style, no actual business writes or model requests. Contextual non-modal tips for real route/editor/Agent/history/attachment/drag and supported existing calendar/reminder hooks; max three per runtime, 30-second cooldown, later/seen/off/reset, no tips while editing/IME/modal/intro. Old user onboarding skip preserved, existing data detected to avoid mandatory replay; old coach text not routed. Guide initialized after shell/Agent, old back/Help compatibility retained. Existing features, navigation, signing and data untouched. Device acceptance pending.
+
 ## Stable 1.0.79 (versionCode 85)
 
 - Keep the existing bottom navigation painted while Agent opens, drags and closes. Remove only the Agent-specific visibility:hidden rule; retain pointer-event suppression while the modal is active and its full-screen backdrop is above the nav. Keep normal Note editor navigation visibility, legacy category bar hidden, original navigation position and selected state, and existing 360ms lifecycle. No page rebuild, no data or signing changes. Source regression assertions updated to enforce visible-underlay behavior. Physical device visual acceptance pending.
