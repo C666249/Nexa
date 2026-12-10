@@ -716,18 +716,84 @@
   return hits.sort((a,b)=>a.rank-b.rank||Number(!!b.session.pinned)-Number(!!a.session.pinned)||Number(b.session.updated)-Number(a.session.updated));
  }
  function locateHistory(query){const terms=String(query).normalize('NFKC').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);if(!terms.length)return;const nodes=[...messages.children];const node=nodes.find(n=>terms.every(t=>String(n.textContent).normalize('NFKC').toLocaleLowerCase().includes(t)))||nodes.find(n=>terms.some(t=>String(n.textContent).normalize('NFKC').toLocaleLowerCase().includes(t)));if(node){node.scrollIntoView({block:'center',behavior:'auto'});node.classList.add('nexa-history-hit');setTimeout(()=>node.classList.remove('nexa-history-hit'),1400);}}
+ // FMV-DISCLOSURE-CASCADE-001: actual drawer height, bounded stagger, reverse from presentation.
+ const historyMotion=new WeakMap();
+ function animateHistoryMenu(menu,opening){
+  const previous=historyMotion.get(menu),rows=[...menu.firstElementChild.children];
+  const height=menu.getBoundingClientRect().height;
+  const states=rows.map(r=>{const style=getComputedStyle(r);return {opacity:style.opacity,transform:style.transform};});
+  if(previous){previous.height?.cancel();previous.rows.forEach(x=>x.cancel());}
+  const state={opening,height:null,rows:[]};historyMotion.set(menu,state);menu.inert=!opening;
+  const more=menu.parentElement.querySelector('.nexa-history-more');more?.setAttribute('aria-expanded',String(opening));
+  const finish=()=>{if(historyMotion.get(menu)!==state)return;menu.style.height=opening?'auto':'0px';state.height?.cancel();state.rows.forEach(x=>x.cancel());for(const r of rows){r.style.opacity=opening?'1':'0';r.style.transform=opening?'none':'translateY(-7px) scaleY(.86)';}if(!opening){historyMotion.delete(menu);menu.remove();}};
+  if(reduceMotion()||!menu.animate){finish();return;}
+  menu.style.height=height+'px';const target=opening?menu.firstElementChild.getBoundingClientRect().height:0;
+  const duration=opening?422:324;
+  state.height=menu.animate([{height:height+'px'},{height:target+'px'}],{duration,easing:opening?'cubic-bezier(.18,.82,.22,1)':'cubic-bezier(.28,.62,.30,1)',fill:'forwards'});
+  const order=opening?rows:rows.slice().reverse();
+  state.rows=order.map((r,i)=>{const from=states[rows.indexOf(r)];return r.animate([{opacity:from.opacity,transform:from.transform==='none'?'translateY(0) scaleY(1)':from.transform},{opacity:opening?1:0,transform:opening?'translateY(0) scaleY(1)':'translateY(-7px) scaleY(.86)'}],{duration:opening?245:175,delay:(opening?58:0)+i*(opening?42:32),easing:opening?'cubic-bezier(.18,.86,.25,1)':'cubic-bezier(.36,0,.70,.34)',fill:'both'});});
+  state.height.onfinish=finish;
+ }
+ function dismissHistoryMenus(except=null){for(const m of historyList.querySelectorAll('.nexa-history-manage'))if(m!==except&&historyMotion.get(m)?.opening!==false)animateHistoryMenu(m,false);}
+ let historyRename=null,historyRevealTimer=0,historyRevealFrame=0;
+ function revealHistoryCaret(smooth=false){
+  const edit=historyRename?.edit;if(!edit?.isConnected||document.activeElement!==edit)return;
+  const row=edit.getBoundingClientRect(),bounds=historyList.getBoundingClientRect(),vv=window.visualViewport;
+  const bottom=Math.min(bounds.bottom,vv?vv.offsetTop+vv.height:bounds.bottom)-12,top=Math.max(bounds.top,vv?.offsetTop||0)+8;
+  const delta=row.bottom>bottom?row.bottom-bottom:row.top<top?row.top-top:0;
+  if(Math.abs(delta)<2)return;const target=Math.max(0,historyList.scrollTop+delta);
+  if(smooth&&!reduceMotion())historyList.scrollTo({top:target,behavior:'smooth'});else historyList.scrollTop=target;
+ }
+ function scheduleHistoryCaret(){
+  if(!historyRename)return;clearTimeout(historyRevealTimer);if(historyRevealFrame)cancelAnimationFrame(historyRevealFrame);
+  historyRevealTimer=setTimeout(()=>{historyRevealFrame=requestAnimationFrame(()=>{historyRevealFrame=0;revealHistoryCaret(true);});},70);
+ }
+ // Note editor's reflow-first geometry rule, also triggered by native IME resizing the sheet.
+ if(typeof ResizeObserver==='function')new ResizeObserver(scheduleHistoryCaret).observe(historyList);
+ window.visualViewport?.addEventListener('resize',scheduleHistoryCaret);
+ window.visualViewport?.addEventListener('scroll',scheduleHistoryCaret);
+ function finishHistoryRename(commit=true){
+  const state=historyRename;if(!state)return;historyRename=null;clearTimeout(historyRevealTimer);if(historyRevealFrame)cancelAnimationFrame(historyRevealFrame);historyRevealFrame=0;
+  const {edit,host,b,sessionId}=state,current=sessions.find(x=>x.id===sessionId),value=edit.value.trim();
+  if(commit&&current&&value&&value!==current.title){
+   const next=sessions.map(x=>x.id===sessionId?{...x,title:value,renamed:true}:x);
+   if(persistArchive(next))sessions=next;else feedback(historyWarning);
+  }else if(commit&&!value)feedback('名称不能为空，已保留原名称');
+  const saved=sessions.find(x=>x.id===sessionId)||current;
+  if(saved){b.firstElementChild.textContent=(saved.pinned?'置顶 · ':'')+saved.title;host.querySelector('.nexa-history-more')?.setAttribute('aria-label','管理会话 '+saved.title);}
+  edit.remove();b.hidden=false;host.classList.remove('history-renaming');
+ }
+ function beginHistoryRename(s,host){
+  finishHistoryRename(true);dismissHistoryMenus();const current=sessions.find(x=>x.id===s.id);if(!current)return;
+  const b=host.querySelector('.nexa-agent-history-item'),edit=document.createElement('input');
+  edit.type='text';edit.className='nexa-history-inline-title';edit.maxLength=80;edit.value=current.title;edit.autocomplete='off';edit.setAttribute('aria-label','编辑会话名称');edit.setAttribute('enterkeyhint','done');
+  host.classList.add('history-renaming');b.hidden=true;b.after(edit);historyRename={edit,host,b,sessionId:s.id};
+  edit.addEventListener('blur',()=>{if(historyRename?.edit===edit)finishHistoryRename(true);});
+  edit.addEventListener('keydown',e=>{if(e.isComposing||e.keyCode===229)return;if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();e.stopPropagation();finishHistoryRename(e.key==='Enter');}});
+  // Focus synchronously inside the click so Android opens its actual keyboard.
+  edit.focus({preventScroll:true});try{edit.setSelectionRange(edit.value.length,edit.value.length);}catch(_){}scheduleHistoryCaret();
+ }
  function historyActions(s,host){
-  if(host.querySelector('.nexa-history-manage')){host.querySelector('.nexa-history-manage').remove();return;}
-  const m=document.createElement('div');m.className='nexa-history-manage';
+  finishHistoryRename(true);s=sessions.find(x=>x.id===s.id)||s;
+  const existing=host.querySelector('.nexa-history-manage');
+  if(existing){const opening=historyMotion.get(existing)?.opening===false;if(opening)dismissHistoryMenus(existing);animateHistoryMenu(existing,opening);return;}
+  dismissHistoryMenus();
+  const m=document.createElement('div');m.className='nexa-history-manage';const body=document.createElement('div');body.className='nexa-history-manage-body';m.append(body);
   const apply=next=>{if(persistArchive(next)){sessions=next;paintHistory(false);}else feedback(historyWarning);};
-  m.append(button(s.pinned?'取消置顶':'置顶',()=>apply(sessions.map(x=>x.id===s.id?{...x,pinned:!x.pinned}:x))),button('重命名',()=>{m.replaceChildren();const edit=document.createElement('input');edit.value=s.title;edit.maxLength=80;edit.setAttribute('aria-label','会话名称');m.append(edit,button('保存',()=>{const value=edit.value.trim();if(value)apply(sessions.map(x=>x.id===s.id?{...x,title:value,renamed:true}:x));}),button('取消',()=>m.remove()));edit.focus();}),button('删除',()=>{if(s.id===currentSessionId){feedback('请先切换至其他会话');return;}m.replaceChildren();const label=document.createElement('span');label.textContent='确认删除这条会话？';m.append(label,button('删除',()=>{if(busy||activePick||fileCallbacks.size){feedback('任务结束后再删除');return;}const next=sessions.filter(x=>x.id!==s.id);if(persistArchive(next)){sessions=next;liveSessions.delete(s.id);attachmentDrafts.delete(s.id);paintHistory(false);}else feedback(historyWarning);}),button('取消',()=>m.remove()));}));host.append(m);
+  function action(label,fn,danger=false){const b=button(label,fn);b.className='nexa-history-menu-action';if(danger)b.classList.add('danger');b.style.opacity='0';b.style.transform='translateY(-7px) scaleY(.86)';return b;}
+  const remove=()=>{if(s.id===currentSessionId){feedback('请先切换至其他会话');return;}if(busy||activePick||fileCallbacks.size){feedback('任务结束后再删除');return;}
+   const confirmLabel=document.createElement('div');confirmLabel.className='nexa-history-confirm-label';confirmLabel.textContent='确认删除这条会话？';
+   const confirmRow=document.createElement('div');confirmRow.className='nexa-history-confirm-row';confirmRow.append(button('取消',()=>animateHistoryMenu(m,false)),button('确认删除',()=>{if(s.id===currentSessionId||busy||activePick||fileCallbacks.size){feedback('请先结束任务并切换会话');return;}const next=sessions.filter(x=>x.id!==s.id);if(persistArchive(next)){sessions=next;liveSessions.delete(s.id);attachmentDrafts.delete(s.id);paintHistory(false);}else feedback(historyWarning);}));
+   const prev=historyMotion.get(m),height=m.getBoundingClientRect().height;prev?.height?.cancel();prev?.rows.forEach(x=>x.cancel());m.style.height=height+'px';body.replaceChildren(confirmLabel,confirmRow);animateHistoryMenu(m,true);
+  };
+  body.append(action(s.pinned?'取消置顶':'置顶',()=>apply(sessions.map(x=>x.id===s.id?{...x,pinned:!x.pinned}:x))),action('重命名',()=>beginHistoryRename(s,host)),action('删除',remove,true));host.append(m);animateHistoryMenu(m,true);
  }
  function paintHistory(animate=true){
-  const q=historyInput.value.trim(),hits=historyMatches(sessions,q);historyList.replaceChildren();historyClear.hidden=!q;historyCount.textContent=historyWarning||(q?'找到 '+hits.length+' 个会话':'共 '+sessions.length+' 个会话');
+  finishHistoryRename(true);const q=historyInput.value.trim(),hits=historyMatches(sessions,q);historyList.replaceChildren();historyClear.hidden=!q;historyCount.textContent=historyWarning||(q?'找到 '+hits.length+' 个会话':'共 '+sessions.length+' 个会话');
   let i=0;for(const group of groupHistoryDates(hits)){const heading=document.createElement('div');heading.className='nexa-agent-history-date';heading.textContent=group.label;heading.setAttribute('role','heading');heading.setAttribute('aria-level','3');historyList.append(heading);
   for(const hit of group.hits){const s=hit.session,b=button('',()=>switchSession(s.id,q));b.className='nexa-agent-history-item';b.style.setProperty('--history-delay',animate?Math.min(i++*35,175)+'ms':'0ms');b.setAttribute('aria-current',String(s.id===currentSessionId));
    const title=document.createElement('span');title.textContent=(s.pinned?'置顶 · ':'')+s.title;b.append(title);
-   if(hit.snippet){const detail=document.createElement('span');detail.className='nexa-agent-history-snippet';detail.textContent=hit.snippet;b.append(detail);b.classList.add('has-snippet');}const item=document.createElement('div');item.className='nexa-history-wrap';const more=button('···',()=>historyActions(s,item));more.className='nexa-history-more';more.setAttribute('aria-label','管理会话 '+s.title);item.append(b,more);historyList.append(item);
+   if(hit.snippet){const detail=document.createElement('span');detail.className='nexa-agent-history-snippet';detail.textContent=hit.snippet;b.append(detail);b.classList.add('has-snippet');}const item=document.createElement('div');item.className='nexa-history-wrap';const line=document.createElement('div');line.className='nexa-history-line';line.dataset.current=String(s.id===currentSessionId);const more=button('',()=>historyActions(s,item));more.className='nexa-history-more';more.setAttribute('aria-label','管理会话 '+s.title);more.setAttribute('aria-expanded','false');more.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="19" cy="12" r="1.65"/></svg>';line.append(b,more);item.append(line);historyList.append(item);
   }}if(!hits.length){const empty=document.createElement('p');empty.textContent=q?'没有匹配的历史对话':'暂无历史对话';historyList.append(empty);}
   if(!animate)historyList.scrollTop=0;
  }
@@ -735,11 +801,11 @@
  // outer rounded clip; the drawer itself only translates, never animates a second clip.
  let drawerRetireTimer=0;
  function openDrawer(){if(closed||readerOpen||drawerOpen)return;clearTimeout(drawerRetireTimer);closeMenu();saveSession();if(!drawerLayer.classList.contains('is-present')){historyInput.value='';paintHistory();}else paintHistory(false);toggleAttachment(false);input.blur();drawerOpen=true;drawerLayer.inert=false;drawerLayer.setAttribute('aria-hidden','false');drawerLayer.classList.add('is-open','is-present');}
- function closeDrawer(){if(!drawerOpen)return;drawerOpen=false;if(document.activeElement===historyInput)historyInput.blur();drawerLayer.inert=true;drawerLayer.setAttribute('aria-hidden','true');drawerLayer.classList.remove('is-open');clearTimeout(drawerRetireTimer);drawerRetireTimer=setTimeout(()=>{if(!drawerOpen)drawerLayer.classList.remove('is-present');},reduceMotion()?0:350);}
+ function closeDrawer(){if(!drawerOpen)return;finishHistoryRename(true);dismissHistoryMenus();drawerOpen=false;if(document.activeElement===historyInput)historyInput.blur();drawerLayer.inert=true;drawerLayer.setAttribute('aria-hidden','true');drawerLayer.classList.remove('is-open');clearTimeout(drawerRetireTimer);drawerRetireTimer=setTimeout(()=>{if(!drawerOpen)drawerLayer.classList.remove('is-present');},reduceMotion()?0:350);}
  function switchSession(id,query=''){
   if(activePick){feedback('请先完成附件选择');return;}
   if(busy||pending||fileCallbacks.size){feedback('本轮任务完成后再切换对话');return;}
-  if(id&&id===currentSessionId){closeDrawer();if(query)requestAnimationFrame(()=>locateHistory(query));return;}
+  finishHistoryRename(true);if(id&&id===currentSessionId){closeDrawer();if(query)requestAnimationFrame(()=>locateHistory(query));return;}
   clearTimeout(draftTimer);if(!saveSession()){feedback(historyWarning);return;}const oldId=currentSessionId,oldRows=sessions.find(s=>s.id===oldId);
   if(staged.length)attachmentDrafts.set(oldId,staged);else attachmentDrafts.delete(oldId);if(oldRows){liveSessions.delete(oldId);liveSessions.set(oldId,{nodes:[...messages.children],history:history.slice(),scrollTop:messages.scrollTop});while(liveSessions.size>4)liveSessions.delete(liveSessions.keys().next().value);}
   restoringSession=true;closeMenu();closeReader();clearEdit(true);cfgPanel.hidden=true;runtime.clear();turn=null;lastWriteReceipt=null;discardPreview();messages.replaceChildren();

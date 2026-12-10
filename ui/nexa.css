@@ -1363,3 +1363,24 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-history-search>span{color:#858b92}
 .ai-chat-modal.nexa-agent .nexa-agent-attach-menu .nexa-agent-attach-capsule{font-size:13px;font-weight:500;letter-spacing:.09em;line-height:1.35;font-family:inherit;color:#376787}
 .ai-chat-modal.nexa-agent .nexa-agent-attach-menu .nexa-agent-attach-capsule svg{width:22px;height:22px;flex:0 0 22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* Stable 97 — full-width history row, measured cascade and in-place rename. */
+.ai-chat-modal.nexa-agent .nexa-history-line{display:flex;align-items:center;width:100%;min-width:0;min-height:42px;border-radius:9px;background:transparent}
+.ai-chat-modal.nexa-agent .nexa-history-line[data-current=true]{background:#eaf2ff;color:#245bb3}
+.ai-chat-modal.nexa-agent .nexa-history-wrap .nexa-history-line .nexa-agent-history-item{flex:1;min-width:0;width:auto;padding:9px 0 9px 8px;background:transparent;box-shadow:none;border:0}
+.ai-chat-modal.nexa-agent .nexa-history-wrap .nexa-history-line .nexa-agent-history-item[aria-current=true]{background:transparent;color:#245bb3}
+.ai-chat-modal.nexa-agent .nexa-history-line .nexa-agent-history-item[hidden]{display:none!important}
+.ai-chat-modal.nexa-agent .nexa-agent-history .nexa-history-line .nexa-history-more{position:static;display:grid;place-items:center;flex:0 0 36px;width:36px;height:42px;min-height:42px;padding:0;margin:0;border:0;border-radius:9px;background:transparent!important;box-shadow:none!important;color:#737982}
+.ai-chat-modal.nexa-agent .nexa-history-more svg{display:block;width:22px;height:22px;overflow:visible;fill:currentColor;stroke:none}
+.ai-chat-modal.nexa-agent .nexa-history-line[data-current=true] .nexa-history-more{color:#245bb3}
+.ai-chat-modal.nexa-agent .nexa-history-wrap .nexa-history-manage{display:block;height:0;overflow:hidden;margin:0;min-width:0;flex:none}
+.ai-chat-modal.nexa-agent .nexa-history-manage-body{display:flex;flex-direction:column;gap:2px;padding:3px 0 5px 14px;box-sizing:border-box}
+.ai-chat-modal.nexa-agent .nexa-agent-history .nexa-history-menu-action{display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:32px;padding:6px 10px;background:transparent;border:0;border-radius:7px;box-shadow:none;color:#464c55;font-size:13px;line-height:1.4;transform-origin:top center}
+.ai-chat-modal.nexa-agent .nexa-agent-history .nexa-history-menu-action:active{background:#eaf2ff;color:#245bb3}
+.ai-chat-modal.nexa-agent .nexa-agent-history .nexa-history-menu-action.danger{color:#b04d48}
+.ai-chat-modal.nexa-agent .nexa-history-confirm-label{font-size:12px;color:#70757c;padding:5px 8px}
+.ai-chat-modal.nexa-agent .nexa-history-confirm-row{display:flex;justify-content:flex-end;gap:5px}
+.ai-chat-modal.nexa-agent .nexa-agent-history .nexa-history-confirm-row button{min-height:30px;padding:5px 10px;font-size:12px}
+.ai-chat-modal.nexa-agent .nexa-agent-history .nexa-history-inline-title,.ai-chat-modal.nexa-agent .nexa-agent-history .nexa-history-inline-title:focus{flex:1;min-width:0;width:0;min-height:42px;box-sizing:border-box;padding:9px 0 9px 8px;margin:0;border:0!important;border-radius:0!important;background:transparent!important;outline:none!important;box-shadow:none!important;appearance:none;-webkit-appearance:none;color:#27292d;caret-color:#09b3f0;font:inherit;font-size:14px;font-weight:400;line-height:1.4}
+.ai-chat-modal.nexa-agent .history-renaming .nexa-history-line[data-current=true] .nexa-history-inline-title{color:#245bb3}
+.ai-chat-modal.nexa-agent .nexa-agent-history-list{scroll-padding-top:8px;scroll-padding-bottom:12px}

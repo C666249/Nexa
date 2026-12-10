@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.91 (versionCode 97)
+
+- Agent history: real three-circle SVG and flex-centered management control, one full-width selected-row surface. FMV disclosure cascade with measured height and sampled row presentation, 422ms opening/324ms reverse closing; menu remains mounted until collapse. Inline borderless title edit, immediate synchronous focus and native caret, Enter/blur commits validated nonempty name, Escape cancels; geometry-driven scroll reveal after native IME or viewport resize using Note editor approach. Existing archive persistence, deletion confirmation, date grouping, search and app identity retained. Device keyboard and motion acceptance pending.
+
 ## Stable 1.0.90 (versionCode 96)
 
 - Agent history is a compact borderless title list grouped by local last-updated date (M/D in current year, YYYY/M/D otherwise). Retain search, snippets, current highlight, management and pinned-first group ordering; 42px standard rows and 52px search snippet rows. Attachment capsules retain geometry and blue gradient, using new rounded pen-like SVG contours and refined typography. Preserve 14px composer inset, all existing tools and motion, fixed signing. Actual device acceptance pending.
