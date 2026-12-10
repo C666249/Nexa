@@ -269,7 +269,7 @@
  const jumpCanvas=latestButton.querySelector('.nexa-latest-orbit-canvas');
  // FMV-ORBIT-MOTION-001; geometry and material are independent. No new preference or storage key.
  function latestJumpGeometry(phase,morph){
-  return FMVOrbit.frame(phase,morph,{mode:'precession',radius:1,point:2.185,depth:.65,trailLength:.034,trailSamples:14,trailOpacity:.42});
+  return FMVOrbit.frame(phase,morph,{mode:'precession',radius:1,point:1.721,depth:.65,trailLength:.034,trailSamples:14,trailOpacity:.42});
  }
  let jumpIconFrame=0,jumpPhase=0,jumpMorph=1,jumpTarget=1,jumpLast=0,jumpFrom=1,jumpSince=0;
  function paintLatestGlyph(){

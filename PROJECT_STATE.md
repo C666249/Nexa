@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.116 (versionCode 122)
+
+- User-selected 3.8px nominal orbit dot diameter (point=1.721; 2×1.104×1.721=3.799968 logical CSS px on 24px canvas). Depth variation unchanged; theoretical diameter range 2.71–4.89px. Keep uniform slate #47596c, short tails, arrow, orbit, surface, Agent reverse close and keyboard/attachment fixes unchanged. No FMV update. Device visual acceptance pending.
+
 ## Stable 1.0.115 (versionCode 121)
 
 - Restore uniform slate #47596c orbit dots/trails matching the arrow, retain enlarged size. Explicit inverse Agent close phase keeps surface mounted 560ms, reverse child reveal, delayed shell opacity; rapid reopen cancels retirement. Plus touch tap owns touch events, rejects drag/multi-touch/cancel, suppresses compatibility click, no focus/blur. Wrapped read-only tool commands are revalidated and dispatched through existing runtime, other control replies rejected for protocol repair; prevent streaming/partial tool JSON leaks. No FMV repo changes. Device IME and animation validation pending.

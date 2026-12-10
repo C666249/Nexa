@@ -5,7 +5,7 @@ test('larger dots and clearer same-color trails stay inside the fixed icon surfa
  const style=new Function('return '+j.match(/FMVOrbitCanvas\.paint\(ctx,latestJumpGeometry\(jumpPhase,jumpMorph\),(\{[^\n]+\})\);/)[1])();
  a.equal(style.trailWidth,.68);a.equal(style.trailColor,'inherit');a.equal(style.dotColor,'#47596c');
  for(let k=0;k<120;k++){const t=k/120,before=api.frame(t,0,{point:1,trailLength:.018,trailSamples:11,trailOpacity:.25}),after=geom(t,0);a.equal(after.dots.length,3);
- for(const p of after.dots){const b=before.dots.find(q=>q.i===p.i);a.ok(Math.abs(p.r/b.r-2.185)<1e-10);a.equal(p.x,b.x);a.equal(p.y,b.y);a.equal(p.trail.length,14);a.equal(p.trailOpacity,.42);a.ok(p.x-p.r>0&&p.x+p.r<24&&p.y-p.r>0&&p.y+p.r<24);}}
+ for(const p of after.dots){const b=before.dots.find(q=>q.i===p.i);a.ok(Math.abs(p.r/b.r-1.721)<1e-10);a.equal(p.x,b.x);a.equal(p.y,b.y);a.equal(p.trail.length,14);a.equal(p.trailOpacity,.42);a.ok(p.x-p.r>0&&p.x+p.r<24&&p.y-p.r>0&&p.y+p.r<24);}}
  const done=geom(.2,1);a.equal(done.arrow,1);a.ok(done.dots.every(p=>p.opacity===0&&p.trailOpacity===0));
  const lines=[],ctx={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},arc(){},fill(){},stroke(){lines.push([this.strokeStyle,this.globalAlpha,this.lineWidth])}};
  renderer.paint(ctx,geom(.2,0),style);a.ok(lines.every(p=>style.dotColor===p[0]&&p[2]===.68));a.equal(Math.max(...lines.map(p=>p[1])),.42);
