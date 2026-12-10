@@ -1607,3 +1607,8 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .nexa-agent-latest.is-working .nexa-agent-latest-face{background:linear-gradient(150deg,#fff,#eef5f7)}
 .nexa-agent-latest-face{transition:background 260ms ease,transform 180ms cubic-bezier(.18,.78,.24,1),box-shadow 180ms ease}
 @media(prefers-reduced-motion:reduce){.nexa-agent-latest-face{transition:none!important}}
+
+/* Stable 114 — user-initiated latest control enters softly; no layout reservation. */
+.nexa-agent-latest-face{animation:nexaLatestIntentIn 340ms cubic-bezier(.18,.78,.24,1) both}
+@keyframes nexaLatestIntentIn{0%{opacity:0;transform:translateY(5px) scale(.88)}100%{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.nexa-agent-latest-face{animation:none!important}}

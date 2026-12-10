@@ -70,16 +70,34 @@
  cfgBody.append(configLabel('服务商',modelSelect),regionGroup,routeGroup,modelGroup,configLabel('API Key',keyInput),privacy,connection);cfgPanel.append(cfgHead,cfgBody,settingsActions);loadChoices();
  function config(){const name=getAiProvider()==='deepseek'?'deepseek':'agnes',r=localStorage.getItem('todo_ai_agnes_region')==='china'?'china':'international';return {name,region:r,route:localStorage.getItem('todo_ai_agnes_route')||'auto',model:NexaAgentClient.modelFor(name,localStorage.getItem('todo_ai_agnes_model')),key:localStorage.getItem(keySlot(name,r))||''};}
  let follow=true,manualScroll=false,latestEpoch=0;
+ let userAway=false,userScrollUntil=0,userUpward=false,touchIntent=null,lastScrollTop=messages.scrollTop;
  const atBottom=()=>messages.scrollHeight-messages.clientHeight-messages.scrollTop<32;
+ // Only real negative scroll displacement paired with intentional input can arm the jump affordance.
+ function nextLatestAway(away,{atEnd,upwardIntent,previousTop,top,programmatic}){
+  if(atEnd)return false;
+  return away||(!programmatic&&upwardIntent&&top<previousTop-.5);
+ }
+ function resetLatestIntent(){userAway=false;userScrollUntil=0;userUpward=false;touchIntent=null;lastScrollTop=messages.scrollTop;}
  const manual=()=>{latestEpoch++;cancelLatestMotion();manualScroll=true;follow=false;messages.classList.remove('agent-following');};
- messages.addEventListener('touchstart',manual,{passive:true});
- for(const type of ['touchend','touchcancel'])messages.addEventListener(type,()=>{manualScroll=false;follow=atBottom();},{passive:true});
- messages.addEventListener('wheel',()=>{latestEpoch++;cancelLatestMotion();follow=false;messages.classList.remove('agent-following');},{passive:true});
- messages.addEventListener('scroll',()=>{if(!manualScroll&&!messages.classList.contains('agent-following'))follow=atBottom();},{passive:true});
- let scrollFrame=0;const scroll=(force=false)=>{if(force){manualScroll=false;follow=true;}if(scrollFrame)return;scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;if(follow&&!manualScroll&&!latestMotion){messages.classList.add('agent-following');messages.scrollTop=messages.scrollHeight;requestAnimationFrame(()=>messages.classList.remove('agent-following'));}window.NexaAgentRich?.schedule();syncLatestButton();});};
+ messages.addEventListener('touchstart',e=>{if(e.touches.length!==1){touchIntent=null;return;}const p=e.touches[0];touchIntent={x:p.clientX,y:p.clientY,lastY:p.clientY,axis:null,wasFollowing:follow};lastScrollTop=messages.scrollTop;},{passive:true});
+ messages.addEventListener('touchmove',e=>{const g=touchIntent;if(!g||e.touches.length!==1)return;const p=e.touches[0],dx=p.clientX-g.x,dy=p.clientY-g.y,delta=p.clientY-g.lastY;
+  if(!g.axis){if(Math.max(Math.abs(dx),Math.abs(dy))<8)return;g.axis=Math.abs(dy)>Math.abs(dx)*1.15?'y':'x';if(g.axis==='y')manual();}
+  if(g.axis!=='y')return;if(Math.abs(delta)>.5){userUpward=delta>0;userScrollUntil=performance.now()+650;}g.lastY=p.clientY;
+ },{passive:true});
+ function endManualScroll(){const g=touchIntent;touchIntent=null;if(!g||g.axis!=='y')return;manualScroll=false;userScrollUntil=performance.now()+650;if(userAway){follow=false;return;}follow=atBottom()||g.wasFollowing;const epoch=latestEpoch;setTimeout(()=>{if(epoch===latestEpoch&&!manualScroll&&!userAway&&follow)scroll();},90);}
+ for(const type of ['touchend','touchcancel'])messages.addEventListener(type,endManualScroll,{passive:true});
+ messages.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)<=Math.abs(e.deltaX)||!e.deltaY)return;const wasFollowing=follow;latestEpoch++;cancelLatestMotion();userUpward=e.deltaY<0;userScrollUntil=performance.now()+500;lastScrollTop=messages.scrollTop;if(userUpward&&messages.scrollTop>0)follow=false;const epoch=latestEpoch;setTimeout(()=>{if(epoch!==latestEpoch||manualScroll||userAway)return;follow=atBottom()||wasFollowing;if(follow)scroll();},90);},{passive:true});
+ messages.addEventListener('scroll',()=>{
+  const top=messages.scrollTop,atEnd=atBottom(),programmatic=messages.classList.contains('agent-following')||!!latestMotion,hadAway=userAway;
+  userAway=nextLatestAway(userAway,{atEnd,upwardIntent:userUpward&&performance.now()<=userScrollUntil,previousTop:lastScrollTop,top,programmatic});
+  if(userAway){follow=false;if(!programmatic&&userUpward&&top<lastScrollTop-.5)userScrollUntil=performance.now()+650;}
+  else if(atEnd&&(hadAway||manualScroll||performance.now()<=userScrollUntil)){follow=true;userUpward=false;userScrollUntil=0;}
+  lastScrollTop=top;syncLatestButton();
+ },{passive:true});
+ let scrollFrame=0;const scroll=(force=false)=>{if(force){resetLatestIntent();manualScroll=false;follow=true;}if(scrollFrame)return;scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;if(follow&&!manualScroll&&!latestMotion){messages.classList.add('agent-following');messages.scrollTop=messages.scrollHeight;requestAnimationFrame(()=>messages.classList.remove('agent-following'));}window.NexaAgentRich?.schedule();syncLatestButton();});};
  // Entry owns the bottom until the first genuine user scroll; never restore a stale top offset.
  function jumpLatest(){
-  const epoch=++latestEpoch,id=currentSessionId;manualScroll=false;follow=true;
+  resetLatestIntent();const epoch=++latestEpoch,id=currentSessionId;manualScroll=false;follow=true;
   const pin=()=>{if(epoch!==latestEpoch||closed||id!==currentSessionId||manualScroll)return;follow=true;messages.classList.add('agent-following');messages.scrollTop=messages.scrollHeight;requestAnimationFrame(()=>messages.classList.remove('agent-following'));};
   pin();requestAnimationFrame(()=>{pin();requestAnimationFrame(pin);});setTimeout(pin,380);
  }
@@ -251,12 +269,18 @@
  const jumpDots=latestButton.querySelector('.nexa-latest-dots'),jumpDotNodes=[...jumpDots.children],jumpArrow=[...latestButton.querySelectorAll('.nexa-latest-arrow path')];
  // The 3D orbit and arrow share one persistent face; no icon replacement or layout jump.
  function latestJumpGeometry(phase,morph){
+ // Equal unit masses, G=1, classic planar figure-eight choreography. Offline RK4 samples
+ // (period 6.32591398, 192 frames, 32 integration substeps/frame). Loop closure < 4e-8.
+ // The orbit is physical; viewing tilt, size, opacity and arrow convergence are UI styling.
+ const frames=latestJumpGeometry.frames||(latestJumpGeometry.frames=[-9700,2431,9700,-2431,0,0,-9540,2572,9847,-2287,-307,-285,-9366,2708,9982,-2140,-616,-568,-9177,2840,10104,-1992,-927,-848,-8974,2965,10215,-1841,-1241,-1124,-8756,3083,10316,-1690,-1559,-1393,-8522,3193,10405,-1538,-1883,-1655,-8273,3292,10485,-1385,-2213,-1907,-8007,3379,10555,-1231,-2548,-2148,-7726,3453,10616,-1078,-2890,-2376,-7431,3512,10669,-924,-3238,-2588,-7121,3554,10712,-770,-3592,-2784,-6797,3576,10748,-616,-3951,-2961,-6462,3579,10775,-462,-4313,-3117,-6117,3560,10795,-308,-4677,-3252,-5764,3518,10806,-154,-5042,-3364,-5405,3453,10810,0,-5405,-3453,-5042,3364,10806,154,-5764,-3518,-4677,3252,10795,308,-6117,-3560,-4313,3117,10775,462,-6462,-3579,-3951,2961,10748,616,-6797,-3576,-3592,2784,10712,770,-7121,-3554,-3238,2588,10669,924,-7431,-3512,-2890,2376,10616,1078,-7726,-3453,-2548,2148,10555,1231,-8007,-3379,-2213,1907,10485,1385,-8273,-3292,-1883,1655,10405,1538,-8522,-3193,-1559,1393,10316,1690,-8756,-3083,-1241,1124,10215,1841,-8974,-2965,-927,848,10104,1992,-9177,-2840,-616,568,9982,2140,-9366,-2708,-307,285,9847,2287,-9540,-2572,0,0,9700,2431,-9700,-2431,307,-285,9540,2572,-9847,-2287,616,-568,9366,2708,-9982,-2140,927,-848,9177,2840,-10104,-1992,1241,-1124,8974,2965,-10215,-1841,1559,-1393,8756,3083,-10316,-1690,1883,-1655,8522,3193,-10405,-1538,2213,-1907,8273,3292,-10485,-1385,2548,-2148,8007,3379,-10555,-1231,2890,-2376,7726,3453,-10616,-1078,3238,-2588,7431,3512,-10669,-924,3592,-2784,7121,3554,-10712,-770,3951,-2961,6797,3576,-10748,-616,4313,-3117,6462,3579,-10775,-462,4677,-3252,6117,3560,-10795,-308,5042,-3364,5764,3518,-10806,-154,5405,-3453,5405,3453,-10810,0,5764,-3518,5042,3364,-10806,154,6117,-3560,4677,3252,-10795,308,6462,-3579,4313,3117,-10775,462,6797,-3576,3951,2961,-10748,616,7121,-3554,3592,2784,-10712,770,7431,-3512,3238,2588,-10669,924,7726,-3453,2890,2376,-10616,1078,8007,-3379,2548,2148,-10555,1231,8273,-3292,2213,1907,-10485,1385,8522,-3193,1883,1655,-10405,1538,8756,-3083,1559,1393,-10316,1690,8974,-2965,1241,1124,-10215,1841,9177,-2840,927,848,-10104,1992,9366,-2708,616,568,-9982,2140,9540,-2572,307,285,-9847,2287,9700,-2431,0,0,-9700,2431,9847,-2287,-307,-285,-9540,2572,9982,-2140,-616,-568,-9366,2708,10104,-1992,-927,-848,-9177,2840,10215,-1841,-1241,-1124,-8974,2965,10316,-1690,-1559,-1393,-8756,3083,10405,-1538,-1883,-1655,-8522,3193,10485,-1385,-2213,-1907,-8273,3292,10555,-1231,-2548,-2148,-8007,3379,10616,-1078,-2890,-2376,-7726,3453,10669,-924,-3238,-2588,-7431,3512,10712,-770,-3592,-2784,-7121,3554,10748,-616,-3951,-2961,-6797,3576,10775,-462,-4313,-3117,-6462,3579,10795,-308,-4677,-3252,-6117,3560,10806,-154,-5042,-3364,-5764,3518,10810,0,-5405,-3453,-5405,3453,10806,154,-5764,-3518,-5042,3364,10795,308,-6117,-3560,-4677,3252,10775,462,-6462,-3579,-4313,3117,10748,616,-6797,-3576,-3951,2961,10712,770,-7121,-3554,-3592,2784,10669,924,-7431,-3512,-3238,2588,10616,1078,-7726,-3453,-2890,2376,10555,1231,-8007,-3379,-2548,2148,10485,1385,-8273,-3292,-2213,1907,10405,1538,-8522,-3193,-1883,1655,10316,1690,-8756,-3083,-1559,1393,10215,1841,-8974,-2965,-1241,1124,10104,1992,-9177,-2840,-927,848,9982,2140,-9366,-2708,-616,568,9847,2287,-9540,-2572,-307,285,9700,2431,-9700,-2431,0,0,9540,2572,-9847,-2287,307,-285,9366,2708,-9982,-2140,616,-568,9177,2840,-10104,-1992,927,-848,8974,2965,-10215,-1841,1241,-1124,8756,3083,-10316,-1690,1559,-1393,8522,3193,-10405,-1538,1883,-1655,8273,3292,-10485,-1385,2213,-1907,8007,3379,-10555,-1231,2548,-2148,7726,3453,-10616,-1078,2890,-2376,7431,3512,-10669,-924,3238,-2588,7121,3554,-10712,-770,3592,-2784,6797,3576,-10748,-616,3951,-2961,6462,3579,-10775,-462,4313,-3117,6117,3560,-10795,-308,4677,-3252,5764,3518,-10806,-154,5042,-3364,5405,3453,-10810,0,5405,-3453,5042,3364,-10806,154,5764,-3518,4677,3252,-10795,308,6117,-3560,4313,3117,-10775,462,6462,-3579,3951,2961,-10748,616,6797,-3576,3592,2784,-10712,770,7121,-3554,3238,2588,-10669,924,7431,-3512,2890,2376,-10616,1078,7726,-3453,2548,2148,-10555,1231,8007,-3379,2213,1907,-10485,1385,8273,-3292,1883,1655,-10405,1538,8522,-3193,1559,1393,-10316,1690,8756,-3083,1241,1124,-10215,1841,8974,-2965,927,848,-10104,1992,9177,-2840,616,568,-9982,2140,9366,-2708,307,285,-9847,2287,9540,-2572,0,0,-9700,2431,9700,-2431,-307,-285,-9540,2572,9847,-2287,-616,-568,-9366,2708,9982,-2140,-927,-848,-9177,2840,10104,-1992,-1241,-1124,-8974,2965,10215,-1841,-1559,-1393,-8756,3083,10316,-1690,-1883,-1655,-8522,3193,10405,-1538,-2213,-1907,-8273,3292,10485,-1385,-2548,-2148,-8007,3379,10555,-1231,-2890,-2376,-7726,3453,10616,-1078,-3238,-2588,-7431,3512,10669,-924,-3592,-2784,-7121,3554,10712,-770,-3951,-2961,-6797,3576,10748,-616,-4313,-3117,-6462,3579,10775,-462,-4677,-3252,-6117,3560,10795,-308,-5042,-3364,-5764,3518,10806,-154,-5405,-3453,-5405,3453,10810,0,-5764,-3518,-5042,3364,10806,154,-6117,-3560,-4677,3252,10795,308,-6462,-3579,-4313,3117,10775,462,-6797,-3576,-3951,2961,10748,616,-7121,-3554,-3592,2784,10712,770,-7431,-3512,-3238,2588,10669,924,-7726,-3453,-2890,2376,10616,1078,-8007,-3379,-2548,2148,10555,1231,-8273,-3292,-2213,1907,10485,1385,-8522,-3193,-1883,1655,10405,1538,-8756,-3083,-1559,1393,10316,1690,-8974,-2965,-1241,1124,10215,1841,-9177,-2840,-927,848,10104,1992,-9366,-2708,-616,568,9982,2140,-9540,-2572,-307,285,9847,2287,-9700,-2431,0,0,9700,2431,-9847,-2287,307,-285,9540,2572,-9982,-2140,616,-568,9366,2708,-10104,-1992,927,-848,9177,2840,-10215,-1841,1241,-1124,8974,2965,-10316,-1690,1559,-1393,8756,3083,-10405,-1538,1883,-1655,8522,3193,-10485,-1385,2213,-1907,8273,3292,-10555,-1231,2548,-2148,8007,3379,-10616,-1078,2890,-2376,7726,3453,-10669,-924,3238,-2588,7431,3512,-10712,-770,3592,-2784,7121,3554,-10748,-616,3951,-2961,6797,3576,-10775,-462,4313,-3117,6462,3579,-10795,-308,4677,-3252,6117,3560,-10806,-154,5042,-3364,5764,3518,-10810,0,5405,-3453,5405,3453,-10806,154,5764,-3518,5042,3364,-10795,308,6117,-3560,4677,3252,-10775,462,6462,-3579,4313,3117,-10748,616,6797,-3576,3951,2961,-10712,770,7121,-3554,3592,2784,-10669,924,7431,-3512,3238,2588,-10616,1078,7726,-3453,2890,2376,-10555,1231,8007,-3379,2548,2148,-10485,1385,8273,-3292,2213,1907,-10405,1538,8522,-3193,1883,1655,-10316,1690,8756,-3083,1559,1393,-10215,1841,8974,-2965,1241,1124,-10104,1992,9177,-2840,927,848,-9982,2140,9366,-2708,616,568,-9847,2287,9540,-2572,307,285]);
  const clamp=v=>Math.max(0,Math.min(1,v)),smooth=v=>{const t=clamp(v);return t*t*(3-2*t);};
  const gather=smooth(morph/.68),arrow=smooth((morph-.48)/.52);
+ const t=((phase%1+1)%1)*192,k=Math.floor(t),u=t-k,next=(k+1)%192;
  const dots=Array.from({length:3},(_,i)=>{
-  const angle=phase*2*Math.PI+i*2*Math.PI/3-Math.PI/2,depth=(Math.sin(angle)+1)/2;
-  const perspective=1/(1-.30*(depth-.5)),orbit=5.2*(1-gather);
-  return {i,depth,x:12+Math.cos(angle)*orbit*perspective,y:12+Math.sin(angle)*orbit*.69*perspective,r:(1.13+.83*depth)*(1-.38*gather),opacity:(.43+.57*depth)*(1-gather)};
+  const a=k*6+i*2,b=next*6+i*2,px=(frames[a]+(frames[b]-frames[a])*u)/10000,py=(frames[a+1]+(frames[b+1]-frames[a+1])*u)/10000;
+  const depth=clamp(.5+.25*px+.52*py),perspective=1/(1-.28*(depth-.5)),scale=5.45*(1-gather);
+  const x=(.89*px-.42*py)*scale*perspective,y=(.42*px+.72*py)*scale*perspective;
+  return {i,depth,x:12+x,y:12+y,r:(1.18+.96*depth)*(1-.38*gather),opacity:(.38+.62*depth)*(1-gather)};
  }).sort((a,b)=>a.depth-b.depth||a.i-b.i);
  return {dots,arrow};
 }
@@ -271,7 +295,7 @@
  function tickLatestGlyph(now){
   jumpIconFrame=0;if(latestButton.hidden||document.hidden){cancelLatestGlyph();return;}
   const dt=jumpLast?Math.min(50,Math.max(0,now-jumpLast)):0;jumpLast=now;
-  if(jumpTarget===0||jumpMorph<.68)jumpPhase=(jumpPhase+dt/1650)%1;
+  if(jumpTarget===0||jumpMorph<.68)jumpPhase=(jumpPhase+dt/2900)%1;
   const u=Math.min(1,Math.max(0,(now-jumpSince)/(jumpTarget===1?480:300))),e=u*u*(3-2*u);
   jumpMorph=jumpFrom+(jumpTarget-jumpFrom)*e;paintLatestGlyph();
   if(jumpTarget===0||u<1)jumpIconFrame=requestAnimationFrame(tickLatestGlyph);else jumpLast=0;
@@ -287,7 +311,7 @@
  for(const type of ['pointerdown','mousedown'])latestButton.addEventListener(type,e=>e.preventDefault());
  let latestMotion=0;
  function cancelLatestMotion(){if(latestMotion)cancelAnimationFrame(latestMotion);latestMotion=0;messages.classList.remove('agent-following');}
- function syncLatestButton(){const wasHidden=latestButton.hidden;latestButton.hidden=closed||atBottom()||configOpen||deletingSession||readerOpen||drawerOpen||attachmentOpen;latestButton.classList.toggle('is-working',busy);const label=busy?'AI 正在工作，点击跳转到最新进度':'跳到最新消息';if(latestButton.getAttribute('aria-label')!==label){latestButton.setAttribute('aria-label',label);latestButton.title=label;}syncLatestGlyph(wasHidden);}
+ function syncLatestButton(){const wasHidden=latestButton.hidden;latestButton.hidden=closed||atBottom()||!userAway||configOpen||deletingSession||readerOpen||drawerOpen||attachmentOpen;latestButton.classList.toggle('is-working',busy);const label=busy?'AI 正在工作，点击跳转到最新进度':'跳到最新消息';if(latestButton.getAttribute('aria-label')!==label){latestButton.setAttribute('aria-label',label);latestButton.title=label;}syncLatestGlyph(wasHidden);}
  function smoothLatest(){
   cancelLatestMotion();latestEpoch++;manualScroll=false;follow=false;
   const from=messages.scrollTop,started=performance.now(),duration=Math.min(580,Math.max(260,Math.abs(messages.scrollHeight-messages.clientHeight-from)*.22));
@@ -297,7 +321,7 @@
  }
  messages.addEventListener('scroll',syncLatestButton,{passive:true});window.addEventListener('resize',syncLatestButton);
  if(typeof ResizeObserver==='function')new ResizeObserver(syncLatestButton).observe(messages);
- new MutationObserver(()=>requestAnimationFrame(syncLatestButton)).observe(messages,{childList:true,subtree:true,characterData:true});
+ new MutationObserver(()=>{if(follow&&!manualScroll&&!userAway)scroll();requestAnimationFrame(syncLatestButton);}).observe(messages,{childList:true,subtree:true,characterData:true});
  plus.className='nexa-agent-plus';plus.setAttribute('aria-label','添加图片或文件');plus.setAttribute('aria-expanded','false');plus.innerHTML='<span class="nexa-agent-plus-rotor" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>';const composer=document.createElement('div');composer.className='nexa-agent-composer';inputRow.insertBefore(composer,input);composer.append(plus,input,sendBtn);
  const attachments=document.createElement('div');attachments.className='nexa-agent-attachments';attachments.hidden=true;inputRow.before(attachments);
  const attachMenu=document.createElement('div');attachMenu.className='nexa-agent-attach-menu';attachMenu.inert=true;attachMenu.setAttribute('aria-hidden','true');inputRow.append(attachMenu);
@@ -837,7 +861,7 @@
   }
   return hits.sort((a,b)=>a.rank-b.rank||Number(!!b.session.pinned)-Number(!!a.session.pinned)||Number(b.session.updated)-Number(a.session.updated));
  }
- function locateHistory(query){latestEpoch++;cancelLatestMotion();follow=false;const terms=String(query).normalize('NFKC').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);if(!terms.length)return;const nodes=[...messages.children];const node=nodes.find(n=>terms.every(t=>String(n.textContent).normalize('NFKC').toLocaleLowerCase().includes(t)))||nodes.find(n=>terms.some(t=>String(n.textContent).normalize('NFKC').toLocaleLowerCase().includes(t)));if(node){node.scrollIntoView({block:'center',behavior:'auto'});node.classList.add('nexa-history-hit');setTimeout(()=>node.classList.remove('nexa-history-hit'),1400);}}
+ function locateHistory(query){resetLatestIntent();latestEpoch++;cancelLatestMotion();follow=false;const terms=String(query).normalize('NFKC').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);if(!terms.length)return;const nodes=[...messages.children];const node=nodes.find(n=>terms.every(t=>String(n.textContent).normalize('NFKC').toLocaleLowerCase().includes(t)))||nodes.find(n=>terms.some(t=>String(n.textContent).normalize('NFKC').toLocaleLowerCase().includes(t)));if(node){node.scrollIntoView({block:'center',behavior:'auto'});node.classList.add('nexa-history-hit');setTimeout(()=>node.classList.remove('nexa-history-hit'),1400);}}
  // FMV-DISCLOSURE-CASCADE-001: actual drawer height, bounded stagger, reverse from presentation.
  const historyMotion=new WeakMap();
  function animateHistoryMenu(menu,opening){
@@ -1025,7 +1049,7 @@
   if(!persistArchive(next)){feedback(historyWarning);return false;}
   sessions=next;liveSessions.delete(id);attachmentDrafts.delete(id);
   if(id!==currentSessionId){paintHistory(false);return true;}
-  clearTimeout(draftTimer);latestEpoch++;deletingSession=true;restoringSession=true;currentSessionId=newSession().id;
+  clearTimeout(draftTimer);latestEpoch++;resetLatestIntent();deletingSession=true;restoringSession=true;currentSessionId=newSession().id;
   closeMenu();closeReader();toggleAttachment(false);closeDrawer();runtime.clear();history=[];turn=null;lastWriteReceipt=null;discardPreview();
   input.blur();clearEdit(true);staged=[];paintAttachments();input.disabled=true;messages.inert=true;sheet.classList.add('nexa-session-dissolving');window.NexaAgentRich?.suspend();
   let frame=0,canvas=null,finished=false;
@@ -1080,7 +1104,7 @@
  function openDrawer(){if(closed||readerOpen||drawerOpen||deletingSession||configOpen)return;clearTimeout(drawerRetireTimer);closeMenu();saveSession();if(!drawerLayer.classList.contains('is-present')){historyInput.value='';paintHistory();}else paintHistory(false);toggleAttachment(false);input.blur();drawerOpen=true;drawerLayer.inert=false;drawerLayer.setAttribute('aria-hidden','false');drawerLayer.classList.add('is-open','is-present');syncLatestButton();}
  function closeDrawer(){if(!drawerOpen)return;clearHistoryPinMotion();finishHistoryRename(true);dismissHistoryMenus();drawerOpen=false;if(document.activeElement===historyInput)historyInput.blur();drawerLayer.inert=true;drawerLayer.setAttribute('aria-hidden','true');drawerLayer.classList.remove('is-open');syncLatestButton();clearTimeout(drawerRetireTimer);drawerRetireTimer=setTimeout(()=>{if(!drawerOpen)drawerLayer.classList.remove('is-present');},reduceMotion()?0:350);}
  function switchSession(id,query=''){
-  if(deletingSession||configOpen)return;cancelLatestMotion();
+  if(deletingSession||configOpen)return;resetLatestIntent();cancelLatestMotion();
   if(activePick){feedback('请先完成附件选择');return;}
   if(busy||pending||fileCallbacks.size){feedback('本轮任务完成后再切换对话');return;}
   finishHistoryRename(true);if(id&&id===currentSessionId){closeDrawer();if(query)requestAnimationFrame(()=>locateHistory(query));return;}
@@ -1114,7 +1138,7 @@
   modal.classList.add('active');modal.setAttribute('aria-hidden','false');document.body.classList.add('nexa-agent-visible');
   sheet.style.setProperty('--agent-drag','0px');void sheet.offsetWidth;modal.classList.add('agent-open');sheet.focus({preventScroll:true});jumpLatest();window.NexaAgentRich?.start();syncLatestButton();}
  function onClose(afterClose){
-  finishSessionDissolve?.();latestEpoch++;cancelLatestMotion();cancelLatestGlyph();
+  finishSessionDissolve?.();latestEpoch++;resetLatestIntent();cancelLatestMotion();cancelLatestGlyph();
   NexaAgentOutput.closeExpanded?.();
   if(closed)return;toggleAttachment(false);closeReader();closeDrawer();closed=true;discardPreview();window.NexaAgentRich?.stop();const token=++lifecycle;generation++;aborter?.abort();aborter=null;if(pending)pending.cancel();setBusy(false);
   closeMenu();clearEdit();closeConfig(true,false);keyInput.value='';clearTimeout(noticeTimer);notice.classList.remove('visible');

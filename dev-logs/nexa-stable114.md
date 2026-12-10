@@ -1,0 +1,3 @@
+# Stable 1.0.108 / 114
+
+Three-body geometry: equal masses, G=1; initial positions (-.97000436,.24308753), (.97000436,-.24308753), (0,0); velocities (.466203685,.43236573), same, and (-.93240737,-.86473146). Period 6.32591398. RK4 offline 6144 steps, 192 position samples quantized to 1e-4, periodic closure 3.8959460046950056e-8. UI interpolation, tilted projection, depth styling and 2.9s playback; not a live chaotic simulation. Button visibility is gated by actual vertical user scroll-away displacement; stream growth cannot arm it. Reset on entry, session navigation, bottom, explicit jump. Existing app identity, signing, inline green nine-grid/time and math unchanged. Device acceptance pending.

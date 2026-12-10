@@ -1,5 +1,10 @@
 # Nexa Project State
 
+## Stable 1.0.108 (versionCode 114)
+
+- Latest-button animation samples the classic equal-mass Newtonian figure-eight three-body periodic solution (offline RK4, 192 samples, loop closure < 4e-8), projected into a tilted view with depth-dependent size/opacity. Existing gather-to-arrow transition retained.
+- Strict user intent latch: only vertical upward browsing with actual negative scroll displacement can reveal the latest button; content growth, streaming, entry pins, layout/IME and programmatic search do not arm it. Horizontal table gestures/taps do not detach follow mode. Returning or jumping to bottom resets the latch. 340ms entrance fade, reduced-motion respected. Device verification pending.
+
 ## Stable 1.0.107 (versionCode 113)
 
 - The single centered latest-message button reflects the same busy state as the composer stop control. When away from bottom, three perspective-scaled dots orbit an ellipse while working; on completion they gather and fade as the downward arrow is drawn. Tap always jumps to latest, never stops work. The inline green nine-grid timer remains unchanged. No animation frames when hidden or settled; reduced-motion shows static glyphs; other overlay surfaces suppress the control. Real device visual validation pending.

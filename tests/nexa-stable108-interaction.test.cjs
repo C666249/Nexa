@@ -11,7 +11,7 @@ test('latest entry pin is cancelled by interaction and search preserves explicit
  const from=j.indexOf(' function jumpLatest('),to=j.indexOf(' const reduceMotion=',from);
  let latestEpoch=0,manualScroll=false,follow=false,closed=false,currentSessionId='a';
  const jobs=[],messages={scrollHeight:1000,scrollTop:0,classList:{add(){},remove(){}}};
- const h=new Function('messages','requestAnimationFrame','setTimeout', 'let latestEpoch=0,manualScroll=false,follow=false,closed=false,currentSessionId="a";'+j.slice(from,to)+';return {jumpLatest,cancel(){latestEpoch++;}}')(messages,f=>jobs.push(f),f=>jobs.push(f));
+ const h=new Function('messages','requestAnimationFrame','setTimeout', 'let latestEpoch=0,manualScroll=false,follow=false,closed=false,currentSessionId="a";function resetLatestIntent(){}'+j.slice(from,to)+';return {jumpLatest,cancel(){latestEpoch++;}}')(messages,f=>jobs.push(f),f=>jobs.push(f));
  h.jumpLatest();a.equal(messages.scrollTop,1000);h.cancel();messages.scrollTop=10;while(jobs.length)jobs.shift()();a.equal(messages.scrollTop,10);
  a.match(j,/sheet\.focus\(\{preventScroll:true\}\);jumpLatest\(\)/);
  a.match(j,/if\(query\)\{locateHistory\(query\);follow=atBottom\(\);\}else jumpLatest\(\)/);
