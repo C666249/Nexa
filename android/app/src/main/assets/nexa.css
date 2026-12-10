@@ -1622,3 +1622,12 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 
 /* Stable 116 — FMV reusable orbit renderer. Existing 35px face, shadow and 48px target unchanged. */
 .ai-chat-modal.nexa-agent .nexa-agent-latest-face .nexa-latest-orbit-canvas{width:24px;height:24px;display:block;pointer-events:none}
+
+/* Stable 121: retire the Agent sheet only after the inverse reveal has finished. */
+.ai-chat-modal.nexa-agent.agent-closing:not(.agent-open) .ai-chat-modal__content{clip-path:inset(100% 0 0 0 round 26px 26px 0 0);transform:translate3d(0,calc(12px + var(--agent-drag,0px)),0);opacity:0;transition:clip-path 480ms cubic-bezier(.8,.22,.22,.84),transform 480ms cubic-bezier(.8,.22,.22,.84),opacity 130ms linear 350ms,bottom 220ms cubic-bezier(.2,.75,.25,1),height 220ms cubic-bezier(.2,.75,.25,1)!important}
+.ai-chat-modal.nexa-agent.agent-closing:not(.agent-open) .ai-chat-modal__backdrop{transition:opacity 480ms cubic-bezier(.8,.22,.22,.84)}
+.ai-chat-modal.nexa-agent.agent-closing:not(.agent-open) .ai-chat__header>span,.ai-chat-modal.nexa-agent.agent-closing:not(.agent-open) .ai-chat__header>div:not(.nexa-agent-grab),.ai-chat-modal.nexa-agent.agent-closing:not(.agent-open) .ai-chat__suggestions,.ai-chat-modal.nexa-agent.agent-closing:not(.agent-open) .ai-chat__messages,.ai-chat-modal.nexa-agent.agent-closing:not(.agent-open) .ai-chat__input-row{opacity:0;transform:translate3d(0,9px,0);transition:opacity 260ms ease 140ms,transform 340ms cubic-bezier(.76,.22,.22,.82) 65ms!important}
+.ai-chat-modal.nexa-agent.agent-closing:not(.agent-open) .ai-chat__input-row{transition-delay:0ms!important}
+@supports not (clip-path:inset(0 round 20px)){.ai-chat-modal.nexa-agent.agent-closing:not(.agent-open) .ai-chat-modal__content{transform:translate3d(0,100%,0)}}
+.ai-chat-modal.nexa-agent .nexa-agent-plus,.ai-chat-modal.nexa-agent .nexa-agent-plus *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+@media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent.agent-closing:not(.agent-open) .ai-chat-modal__content,.ai-chat-modal.nexa-agent.agent-closing:not(.agent-open) .ai-chat-modal__backdrop,.ai-chat-modal.nexa-agent.agent-closing:not(.agent-open) .ai-chat__messages,.ai-chat-modal.nexa-agent.agent-closing:not(.agent-open) .ai-chat__input-row{transition:none!important}}

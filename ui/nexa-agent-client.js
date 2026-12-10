@@ -11,7 +11,7 @@ function replyPrefix(raw){
  const match=s.match(/^\{\s*"reply"\s*:\s*"/);if(!match)return '';
  let encoded='',i=match[0].length;
  for(;i<s.length;i++){const ch=s[i];if(ch==='"')break;if(ch==='\\'){if(i+1>=s.length)break;const e=s[i+1];if(e==='u'){if(i+5>=s.length||!/^[0-9a-f]{4}$/i.test(s.slice(i+2,i+6)))break;encoded+=s.slice(i,i+6);i+=5;}else{if(!'"/\\bfnrt'.includes(e))break;encoded+=ch+e;i++;}}else{if(ch.charCodeAt(0)<32)break;encoded+=ch;}}
- try{let value=JSON.parse('"'+encoded+'"');if(/[\uD800-\uDBFF]$/.test(value))value=value.slice(0,-1);return value;}catch(_){return '';}
+ try{let value=JSON.parse('"'+encoded+'"');if(/[\uD800-\uDBFF]$/.test(value))value=value.slice(0,-1);if(/^\s*\{/.test(value)||value.trimStart().startsWith(fence))return '';return value;}catch(_){return '';}
 }
 // Plain text is display-only. Never reinterpret malformed control JSON as an executable command.
 function displayReply(raw,{partial=false}={}){
@@ -21,7 +21,7 @@ function displayReply(raw,{partial=false}={}){
   let body=s;if(body.startsWith(fence))body=body.slice(3).replace(/^json\s*/i,'').trim();
   // Accept only a single reply envelope with a missing final brace, never extra fields.
   const m=body.match(/^\{\s*"reply"\s*:\s*("(?:[^"\\\x00-\x1f]|\\.)*")\s*$/s);
-  if(m){try{const reply=JSON.parse(m[1]);if(typeof reply==='string'&&reply.trim())return {reply:reply.trim()};}catch(_){}}
+  if(m){try{const reply=JSON.parse(m[1]);if(typeof reply==='string'&&reply.trim()&&!/^\s*\{/.test(reply)&&!reply.trimStart().startsWith(fence))return {reply:reply.trim()};}catch(_){}}
   if(partial&&/^\{\s*"reply"\s*:\s*"/.test(body)&&!/"\s*,\s*"/.test(body)){
    const prefix=replyPrefix(body);if(prefix.trim())return {reply:prefix.trim(),partial:true};
   }

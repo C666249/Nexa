@@ -5,9 +5,9 @@ test('plus toggles without changing focus, text, or keyboard state',()=>{
  for(const focused of [true,false]){
   let open=false,toggles=0,focus=focused;
   const plus={disabled:false},input={blur(){focus=false;},focus(){focus=true;}};
-  new Function('plus','input','toggleAttachment','attachmentOpen',line)(plus,input,v=>{open=v;toggles++;},false);
+  new Function('plus','input','toggleAttachment','attachmentOpen','closed','plusTouchUntil',line)(plus,input,v=>{open=v;toggles++;},false,false,0);
   const e={preventDefault(){},stopPropagation(){}};plus.onclick(e);assert.equal(open,true);assert.equal(toggles,1);assert.equal(focus,focused);
-  new Function('plus','input','toggleAttachment','attachmentOpen',line)(plus,input,v=>{open=v;toggles++;},true);
+  new Function('plus','input','toggleAttachment','attachmentOpen','closed','plusTouchUntil',line)(plus,input,v=>{open=v;toggles++;},true,false,0);
   plus.onclick(e);assert.equal(open,false);assert.equal(toggles,2);assert.equal(focus,focused);
  }
  assert.doesNotMatch(line,/\.blur\(|\.focus\(/);

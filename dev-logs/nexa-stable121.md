@@ -1,0 +1,3 @@
+# Stable 1.0.115 / 121
+
+Uniform slate #47596c solid spheres and same-color trails, radius unchanged. Agent close has explicit reverse phase and delayed surface retirement; opening cancels pending retirement. Plus touch events use independent tap recognition, suppress synthetic clicks and do not focus/blur input. Wrapped valid read-only tool JSON (including todo_stats) now goes through normal validation and runtime, invalid/nested writes are rejected rather than displayed or executed; preview rejects structured control text. No changes to FMV repository, signing, map toolbar or stored data. Android gesture/IME behavior and actual model response need device validation.

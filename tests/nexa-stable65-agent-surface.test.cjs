@@ -11,8 +11,8 @@ test('Agent body overlay keeps the underlying navigation painted through reversi
  a.match(html,/\.ai-chat-modal__backdrop\s*\{\s*position:\s*absolute;\s*inset:\s*0;/);
  a.match(html,/\.ai-chat-modal\.active\s*\{\s*display:\s*block;\s*\}/);
  a.match(ui,/document\.body\.classList\.add\('nexa-agent-visible'\)/);
- a.match(ui,/if\(token!==lifecycle\|\|!closed\)return;modal\.classList\.remove\('active'\)/);
- a.match(ui,/hideTimer=setTimeout\(finish,360\)/);
+ a.match(ui,/if\(token!==lifecycle\|\|!closed\)return;modal\.classList\.remove\('active','agent-closing'\)/);
+ a.match(ui,/hideTimer=setTimeout\(finish,560\)/);
  a.match(html,/window\.NexaAgent\.onClose\(\);return/);
  a.match(html,/window\.NexaAgent\.back\(\);return 'ai-chat'/);
 });

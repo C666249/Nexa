@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.115 (versionCode 121)
+
+- Restore uniform slate #47596c orbit dots/trails matching the arrow, retain enlarged size. Explicit inverse Agent close phase keeps surface mounted 560ms, reverse child reveal, delayed shell opacity; rapid reopen cancels retirement. Plus touch tap owns touch events, rejects drag/multi-touch/cancel, suppresses compatibility click, no focus/blur. Wrapped read-only tool commands are revalidated and dispatched through existing runtime, other control replies rejected for protocol repair; prevent streaming/partial tool JSON leaks. No FMV repo changes. Device IME and animation validation pending.
+
 ## Stable 1.0.114 (versionCode 120)
 
 - Three-axis orbit material: point radius 2.185 (1.90x Stable 119), three per-sphere radial gradients purple-blue, orange-yellow, ice-blue-green; upper-left highlight, no extra halo; matching short fading trails (.034, 14 samples, .42 opacity, .68 width). Retain 24px drawing surface/35px button, original orbit, depth, dark slate arrow, scroll-intent gate and compact map toolbar. Nexa-local optional Canvas material extension only; FMV repository and pure geometry untouched. Device validation pending.
