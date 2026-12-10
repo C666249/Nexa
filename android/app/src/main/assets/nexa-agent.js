@@ -642,7 +642,7 @@
     // Keep any already-visible text while repairing; a new valid reply replaces it.
     if(turn)turn.modelRound++;
     const active=()=>token===generation&&!closed;
-    const out=await NexaAgentClient.request(cfg,{signal:controller.signal,maxTokens:4000,stream:true,messages:[...context,...repair],onRoute:(url,backup)=>{if(!active())return;requestProgress(backup?'retry':'send');requestTrace(backup?'retry':'send',(cfg.name==='deepseek'?'DeepSeek':'Agnes')+' · '+cfg.model);},onPhase:phase=>{if(!active())return;requestProgress(phase);requestTrace(phase);},onDelta:raw=>{if(!active())return;requestProgress('stream');requestTrace('stream');if(!/思维导图|脑图/.test(turn?.text||'')&&!turn?.stats.size&&!lastWriteReceipt)streamPreview(raw);}});
+    const out=await NexaAgentClient.request(cfg,{signal:controller.signal,maxTokens:4000,stream:true,messages:[...context,...repair],onRoute:(url,backup)=>{if(!active())return;requestProgress(backup?'retry':'send');requestTrace(backup?'retry':'send',(cfg.name==='deepseek'?'DeepSeek':'Agnes')+' · '+cfg.model+' · '+new URL(url).hostname);},onPhase:phase=>{if(!active())return;requestProgress(phase);requestTrace(phase);},onDelta:raw=>{if(!active())return;requestProgress('stream');requestTrace('stream');if(!/思维导图|脑图/.test(turn?.text||'')&&!turn?.stats.size&&!lastWriteReceipt)streamPreview(raw);}});
     if(!active())throw Error('已取消');
     requestProgress('validate');requestTrace('validate');
     const mapWanted=/思维导图|脑图/.test(turn?.text||'');
