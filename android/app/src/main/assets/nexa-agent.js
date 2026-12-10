@@ -780,13 +780,18 @@
   dismissHistoryMenus();
   const m=document.createElement('div');m.className='nexa-history-manage';const body=document.createElement('div');body.className='nexa-history-manage-body';m.append(body);
   const apply=next=>{if(persistArchive(next)){sessions=next;paintHistory(false);}else feedback(historyWarning);};
-  function action(label,fn,danger=false){const b=button(label,fn);b.className='nexa-history-menu-action';if(danger)b.classList.add('danger');b.style.opacity='0';b.style.transform='translateY(-7px) scaleY(.86)';return b;}
+  const menuInk={
+   pin:'<path d="M12.8 3.7 20.3 11.2Q21 12 20.2 12.8L17.7 15.3 14.4 15.1 10.5 19 5 13.5 8.9 9.6 8.7 6.3 11.2 3.8Q12 3 12.8 3.7Z"/><path d="m7.7 16.3-4.5 4.5"/>',
+   rename:'<path d="M4 20 5.1 14.5 15.7 3.9Q17.2 2.4 18.8 4L20 5.2Q21.6 6.8 20.1 8.3L9.5 18.9 4 20Z"/><path d="m13.5 6.1 4.4 4.4"/>',
+   delete:'<path d="M4.2 6.5h15.6M9 6.5V4.4Q9 3.4 10 3.4h4q1 0 1 1v2.1M6.3 6.5l1 12.9q.1 1.2 1.4 1.2h6.6q1.3 0 1.4-1.2l1-12.9M10 10v6.5M14 10v6.5"/>'
+  };
+  function action(kind,label,fn,danger=false){const b=button('',fn);b.className='nexa-history-menu-action';b.dataset.action=kind;if(danger)b.classList.add('danger');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+menuInk[kind]+'</svg>';const text=document.createElement('span');text.textContent=label;b.append(text);b.style.opacity='0';b.style.transform='translateY(-7px) scaleY(.86)';return b;}
   const remove=()=>{if(s.id===currentSessionId){feedback('请先切换至其他会话');return;}if(busy||activePick||fileCallbacks.size){feedback('任务结束后再删除');return;}
    const confirmLabel=document.createElement('div');confirmLabel.className='nexa-history-confirm-label';confirmLabel.textContent='确认删除这条会话？';
    const confirmRow=document.createElement('div');confirmRow.className='nexa-history-confirm-row';confirmRow.append(button('取消',()=>animateHistoryMenu(m,false)),button('确认删除',()=>{if(s.id===currentSessionId||busy||activePick||fileCallbacks.size){feedback('请先结束任务并切换会话');return;}const next=sessions.filter(x=>x.id!==s.id);if(persistArchive(next)){sessions=next;liveSessions.delete(s.id);attachmentDrafts.delete(s.id);paintHistory(false);}else feedback(historyWarning);}));
    const prev=historyMotion.get(m),height=m.getBoundingClientRect().height;prev?.height?.cancel();prev?.rows.forEach(x=>x.cancel());m.style.height=height+'px';body.replaceChildren(confirmLabel,confirmRow);animateHistoryMenu(m,true);
   };
-  body.append(action(s.pinned?'取消置顶':'置顶',()=>apply(sessions.map(x=>x.id===s.id?{...x,pinned:!x.pinned}:x))),action('重命名',()=>beginHistoryRename(s,host)),action('删除',remove,true));host.append(m);animateHistoryMenu(m,true);
+  body.append(action('pin',s.pinned?'取消置顶':'置顶',()=>apply(sessions.map(x=>x.id===s.id?{...x,pinned:!x.pinned}:x))),action('rename','重命名',()=>beginHistoryRename(s,host)),action('delete','删除',remove,true));host.append(m);animateHistoryMenu(m,true);
  }
  function paintHistory(animate=true){
   finishHistoryRename(true);const q=historyInput.value.trim(),hits=historyMatches(sessions,q);historyList.replaceChildren();historyClear.hidden=!q;historyCount.textContent=historyWarning||(q?'找到 '+hits.length+' 个会话':'共 '+sessions.length+' 个会话');

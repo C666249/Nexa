@@ -1384,3 +1384,22 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-history .nexa-history-inline-title,.ai-chat-modal.nexa-agent .nexa-agent-history .nexa-history-inline-title:focus{flex:1;min-width:0;width:0;min-height:42px;box-sizing:border-box;padding:9px 0 9px 8px;margin:0;border:0!important;border-radius:0!important;background:transparent!important;outline:none!important;box-shadow:none!important;appearance:none;-webkit-appearance:none;color:#27292d;caret-color:#09b3f0;font:inherit;font-size:14px;font-weight:400;line-height:1.4}
 .ai-chat-modal.nexa-agent .history-renaming .nexa-history-line[data-current=true] .nexa-history-inline-title{color:#245bb3}
 .ai-chat-modal.nexa-agent .nexa-agent-history-list{scroll-padding-top:8px;scroll-padding-bottom:12px}
+
+/* Stable 98 — borderless editorial disclosure; explicitly outrank the generic history button skin. */
+.ai-chat-modal.nexa-agent .nexa-agent-history .nexa-history-manage-body{gap:0;padding:4px 0 9px 14px;margin:0 5px;border-bottom:1px solid #e2e4e6}
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-menu-action,
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-menu-action:active,
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-menu-action:focus,
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-menu-action:focus-visible{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:36px;padding:7px 9px;margin:0;border:0!important;border-radius:0;background:transparent!important;box-shadow:none!important;outline:0!important;color:#27292d;font-size:14px;font-weight:400;line-height:1.45;text-align:left;-webkit-tap-highlight-color:transparent;appearance:none;-webkit-appearance:none;transform-origin:top center}
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-menu-action svg{width:19px;height:19px;flex:0 0 19px;display:block;fill:none;stroke:#737982;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-menu-action.danger,
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-menu-action.danger svg{color:#b04d48;stroke:currentColor}
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-menu-action:active>span,
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-menu-action:focus-visible>span{color:#245bb3}
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-menu-action.danger:active>span,
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-menu-action.danger:focus-visible>span{color:#943d39}
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-menu-action:focus-visible>span{text-decoration:underline;text-underline-offset:3px}
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-more:focus,
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-more:focus-visible{outline:0!important;box-shadow:none!important;background:transparent!important}
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-more:focus-visible svg{color:#245bb3}
+.ai-chat-modal.nexa-agent .nexa-agent-history .nexa-history-inline-title:focus-visible{outline:0!important;border:0!important;box-shadow:none!important;background:transparent!important}

@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.92 (versionCode 98)
+
+- History disclosure matches reference: three independent line SVG pin/pencil/trash icons in an integrated transparent menu, red delete, fine separator below, 36px minimum rows. Explicitly outrank generic gray history button CSS (including focus/active), no yellow/gray boxes; keyboard focus retains text indication. Preserve measured FMV cascade, in-place title editing, IME avoidance, 14px composer, package and fixed signature. Device appearance pending.
+
 ## Stable 1.0.91 (versionCode 97)
 
 - Agent history: real three-circle SVG and flex-centered management control, one full-width selected-row surface. FMV disclosure cascade with measured height and sampled row presentation, 422ms opening/324ms reverse closing; menu remains mounted until collapse. Inline borderless title edit, immediate synchronous focus and native caret, Enter/blur commits validated nonempty name, Escape cancels; geometry-driven scroll reveal after native IME or viewport resize using Note editor approach. Existing archive persistence, deletion confirmation, date grouping, search and app identity retained. Device keyboard and motion acceptance pending.
