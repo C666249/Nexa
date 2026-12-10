@@ -9,7 +9,7 @@ test('newest pin first across dates; ordinary sessions return to date grouping',
 test('pin shares SVG geometry, moves by stable ID and only after persistence',()=>{
  assert.doesNotThrow(()=>new Function(a));assert.match(a,/pin:historyPinInk/);assert.match(a,/marker.innerHTML=.*historyPinInk/);assert.match(a,/ghost.innerHTML=.*historyPinInk/);
  assert.match(a,/row.dataset.sessionId,row.getBoundingClientRect\(\)/);assert.match(a,/if\(!persistArchive\(next\)\)\{feedback\(historyWarning\);return;\}\s+sessions=next;/);assert.match(a,/paintHistory\(false,\{scrollTop:pinning\?0:scrollTop,keepPinMotion:true\}\)/);
- assert.match(a,/targetSvg=marker.querySelector\('svg'\),target=targetSvg.getBoundingClientRect\(\)/);assert.match(a,/size:historyPinSize\(targetSvg\)/);assert.match(a,/anchor.size-sourceSize/);assert.match(a,/svg.style.transform='rotate\('\+\(-45\*t\)/);assert.match(a,/body.style.fillOpacity=String\(t\)/);
+ assert.match(a,/targetSvg=marker.querySelector\('svg'\),target=targetSvg.getBoundingClientRect\(\)/);assert.match(a,/size:historyPinSize\(targetSvg\)/);assert.match(a,/anchor.size-sourceSize/);assert.match(a,/svg.style.transform='rotate\('\+\(45\*\(1-t\)\)/);assert.match(a,/historyPinFillStops\(t\)/);assert.match(a,/body.style.fillOpacity=String\(Math.min\(1,t\*5\)\)/);
  assert.match(a,/pinnedAt:previous\?\.pinned/);assert.doesNotMatch(a,/'置顶 · '/);assert.match(a,/if\(!pinning\)\{marker.style.opacity=String\(1-t\);return;\}/);assert.match(c,/nexa-history-pin-marker svg path:first-child\{fill:currentColor\}/);
  for(const p of ['nexa-agent.js','nexa-agent-core.js','nexa.css'])assert.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
 });

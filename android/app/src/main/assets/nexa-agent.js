@@ -774,8 +774,15 @@
   edit.focus({preventScroll:true});try{edit.setSelectionRange(edit.value.length,edit.value.length);}catch(_){}scheduleHistoryCaret();
  }
  // FMV-HERO-CONTINUITY-001 + FMV-LIST-LEDGER-REFLOW-001: a single shared pin and stable-ID reflow.
- const historyPinInk='<path d="M12.8 3.7 20.3 11.2Q21 12 20.2 12.8L17.7 15.3 14.4 15.1 10.5 19 5 13.5 8.9 9.6 8.7 6.3 11.2 3.8Q12 3 12.8 3.7Z"/><path d="m7.7 16.3-4.5 4.5"/>';
- function makeHistoryPin(){const marker=document.createElement('span');marker.className='nexa-history-pin-marker';marker.setAttribute('aria-hidden','true');marker.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+historyPinInk+'</svg>';return marker;}
+ const historyPinInk='<path d="M8 3H16Q17 3 17 4L16 9.5 19 13.5Q19.5 14.3 19 15.2Q18.6 16 17.5 16H6.5Q5.4 16 5 15.2Q4.5 14.3 5 13.5L8 9.5 7 4Q7 3 8 3Z"/><path d="M12 16V21"/>';
+ function makeHistoryPin(s=null,host=null){
+  const marker=document.createElement(s&&host?'button':'span');marker.className='nexa-history-pin-marker';
+  if(s&&host){marker.type='button';marker.setAttribute('aria-label','取消置顶 '+s.title);marker.onclick=e=>{e.preventDefault();e.stopPropagation();if(sessions.find(x=>x.id===s.id)?.pinned)changeHistoryPin(s,host);};}
+  else marker.setAttribute('aria-hidden','true');
+  marker.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+historyPinInk+'</svg>';return marker;
+ }
+ // The solid color grows upward in the original pin coordinate space.
+ function historyPinFillStops(t){t=Math.max(0,Math.min(1,t));const p=t*1.16-.08;return [Math.max(0,Math.min(1,p-.08)),Math.max(0,Math.min(1,p+.08))];}
  // Concurrent 620ms timeline. Stable row and pin travel together, exact SVG handoff.
  let historyPinFlight=null;
  function clearHistoryPinMotion(){const cleanup=historyPinFlight;historyPinFlight=null;cleanup?.();}
@@ -826,6 +833,7 @@
    if(sourceRect?.width>0){
     ghost=document.createElement('span');ghost.className='nexa-history-pin-flight';ghost.setAttribute('aria-hidden','true');ghost.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+historyPinInk+'</svg>';drawerLayer.append(ghost);
     svg=ghost.firstElementChild;body=svg.firstElementChild;ghost.style.color=getComputedStyle(marker).color;
+    svg.insertAdjacentHTML('beforeend','<defs><linearGradient id="nexa-history-pin-ink-flight" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="3"><stop offset="0" stop-color="currentColor"/><stop offset="0" stop-color="currentColor"/><stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>');body.style.fill='url(#nexa-history-pin-ink-flight)';
    }
   }
   function move(t){
@@ -842,7 +850,7 @@
   }
   function attach(t){
    if(!marker)return;
-   marker.style.width=(18*(pinning?t:1-t))+'px';marker.style.marginLeft=(7*(pinning?t:1-t))+'px';
+   marker.style.width=(32*(pinning?t:1-t))+'px';marker.style.marginLeft='0px';
    if(!pinning){marker.style.opacity=String(1-t);return;}
    if(!ghost||!sourceRect||!anchor){marker.style.opacity=String(t);return;}
    const target=line.getBoundingClientRect(),rootNow=drawerLayer.getBoundingClientRect();
@@ -852,7 +860,7 @@
    const y=target.top+anchor.y+(sourceY-oldRect.top-anchor.y)*(1-t)-rootNow.top;
    const size=sourceSize+(anchor.size-sourceSize)*t;
    ghost.style.transform='translate3d('+(x-size/2)+'px,'+(y-size/2)+'px,0)';ghost.style.width=size+'px';ghost.style.height=size+'px';
-   svg.style.transform='rotate('+(-45*t)+'deg)';body.style.fillOpacity=String(t);
+   svg.style.transform='rotate('+(45*(1-t))+'deg)';const stops=svg.querySelectorAll('stop'),[lo,hi]=historyPinFillStops(t);stops[1].setAttribute('offset',String(lo));stops[2].setAttribute('offset',String(hi));body.style.fillOpacity=String(Math.min(1,t*5));
   }
   function paint(p){const t=historyPinEase(p);move(t);attach(t);}
   const started=performance.now();
@@ -887,7 +895,7 @@
   let i=0;for(const group of groupHistoryDates(hits)){const heading=document.createElement('div');heading.className='nexa-agent-history-date';heading.textContent=group.label;heading.setAttribute('role','heading');heading.setAttribute('aria-level','3');historyList.append(heading);
   for(const hit of group.hits){const s=hit.session,b=button('',()=>switchSession(s.id,q));b.className='nexa-agent-history-item';b.style.setProperty('--history-delay',animate?Math.min(i++*35,175)+'ms':'0ms');b.setAttribute('aria-current',String(s.id===currentSessionId));
    const title=document.createElement('span');title.textContent=s.title;b.setAttribute('aria-label',(s.pinned?'已置顶：':'')+s.title);b.append(title);
-   if(hit.snippet){const detail=document.createElement('span');detail.className='nexa-agent-history-snippet';detail.textContent=hit.snippet;b.append(detail);b.classList.add('has-snippet');}const item=document.createElement('div');item.className='nexa-history-wrap';item.dataset.sessionId=s.id;const line=document.createElement('div');line.className='nexa-history-line';line.dataset.current=String(s.id===currentSessionId);const more=button('',()=>historyActions(s,item));more.className='nexa-history-more';more.setAttribute('aria-label','管理会话 '+s.title);more.setAttribute('aria-expanded','false');more.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="19" cy="12" r="1.65"/></svg>';line.append(b,more);if(s.pinned)line.prepend(makeHistoryPin());item.append(line);historyList.append(item);
+   if(hit.snippet){const detail=document.createElement('span');detail.className='nexa-agent-history-snippet';detail.textContent=hit.snippet;b.append(detail);b.classList.add('has-snippet');}const item=document.createElement('div');item.className='nexa-history-wrap';item.dataset.sessionId=s.id;const line=document.createElement('div');line.className='nexa-history-line';line.dataset.current=String(s.id===currentSessionId);const more=button('',()=>historyActions(s,item));more.className='nexa-history-more';more.setAttribute('aria-label','管理会话 '+s.title);more.setAttribute('aria-expanded','false');more.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="19" cy="12" r="1.65"/></svg>';line.append(b,more);if(s.pinned)line.prepend(makeHistoryPin(s,item));item.append(line);historyList.append(item);
   }}if(!hits.length){const empty=document.createElement('p');empty.textContent=q?'没有匹配的历史对话':'暂无历史对话';historyList.append(empty);}
   if(!animate)historyList.scrollTop=options.scrollTop??0;
  }

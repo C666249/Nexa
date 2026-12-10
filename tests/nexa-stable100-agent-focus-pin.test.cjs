@@ -21,7 +21,7 @@ test('pin uses original dimensions, a fixed duration and concurrent reverse menu
  const size=new Function('getComputedStyle',a.slice(sizeFrom,sizeTo)+';return historyPinSize')(()=>({width:'16px'}));
  assert.equal(size({getBoundingClientRect:()=>({width:22.627})}),16);
  assert.match(a,/curtain.append\(menu\)/);assert.match(a,/animateHistoryMenu\(menu,false\)/);assert.match(a,/function paint\(p\)\{const t=historyPinEase\(p\);move\(t\);attach\(t\);\}/);
- assert.match(a,/anchor.size-sourceSize/);assert.match(a,/marker.style.width=\(18\*\(pinning\?t:1-t\)\)/);assert.match(a,/overlap=Math.max/);
+ assert.match(a,/anchor.size-sourceSize/);assert.match(a,/marker.style.width=\(32\*\(pinning\?t:1-t\)\)/);assert.match(a,/overlap=Math.max/);
  assert.match(a,/if\(!options.keepPinMotion\)clearHistoryPinMotion/);
  assert.equal(a,fs.readFileSync('android/app/src/main/assets/nexa-agent.js','utf8'));assert.equal(c,fs.readFileSync('android/app/src/main/assets/nexa.css','utf8'));
 });

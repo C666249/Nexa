@@ -1425,3 +1425,12 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 /* Stable 101: outgoing disclosure stays visible while the row moves. */
 .ai-chat-modal.nexa-agent .nexa-agent-history.nexa-history-curtain-flight{position:absolute;right:auto;bottom:auto;max-width:none;height:auto;display:block;padding:0;background:transparent;box-shadow:none;border:0;border-radius:0;transform:none!important;transition:none!important;overflow:visible;z-index:10;pointer-events:none;visibility:visible}
 .ai-chat-modal.nexa-agent .nexa-history-curtain-flight .nexa-history-manage{display:block;overflow:hidden;margin:0;min-width:0;pointer-events:none}
+
+/* Stable 102 — symmetric upright pin, independently tappable, title-centered. */
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-menu-action[data-action=pin] svg{transform:rotate(45deg);transform-origin:center}
+.ai-chat-modal.nexa-agent .nexa-history-line .nexa-history-pin-marker,.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-pin-marker{box-sizing:border-box;display:grid;place-items:center;align-self:flex-start;flex:0 0 auto;width:32px;height:42px;min-height:0;min-width:0;margin:0;padding:0;border:0;border-radius:0;background:transparent!important;box-shadow:none!important;color:#65707b;overflow:hidden;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.ai-chat-modal.nexa-agent .nexa-history-line[data-current=true] .nexa-history-pin-marker{color:#245bb3}
+.ai-chat-modal.nexa-agent .nexa-history-line:has(.has-snippet) .nexa-history-pin-marker{height:38px}
+.ai-chat-modal.nexa-agent .nexa-history-line .nexa-history-pin-marker svg{transform:none;pointer-events:none;width:16px;height:16px;min-width:16px}
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-history-pin-marker:focus-visible svg{outline:1px solid currentColor;outline-offset:3px;border-radius:3px}
+.ai-chat-modal.nexa-agent .history-pin-transition .nexa-history-pin-marker{pointer-events:none}

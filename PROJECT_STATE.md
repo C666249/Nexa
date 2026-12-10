@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.96 (versionCode 102)
+
+- Symmetric native upright pin path (axis x=12), tilted menu icon, centered on normal title and first title line in search results. Pin fill grows upward via a soft gradient front during the existing 620ms concurrent flight, with exact final size; left 32px x 42px independent native button cancels pin without opening conversation, with accessibility label. Existing unpin fade/slot collapse, yielding, reverse menu, focus behavior and signing retained. Device acceptance pending.
+
 ## Stable 1.0.95 (versionCode 101)
 
 - Pin and history row travel concurrently over the unchanged 620ms eased timeline; relative pin displacement and stable-ID row reflow share progress, final unrotated SVG size and growing slot retained. Reverse curtain survives initial DOM reorder in a temporary layer; crossing rows retain smooth yielding. No keyboard or other tool changes. Device motion acceptance pending.
