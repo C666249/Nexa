@@ -151,7 +151,7 @@ function statsIntent(text){
 }
 function visualKey(b){if(b.type==='chart')return 'chart:'+JSON.stringify(b.data.map(x=>[x.label,x.value]).sort((a,z)=>String(a[0]).localeCompare(String(z[0]))||a[1]-z[1]));if(b.type==='table')return 'table:'+JSON.stringify([b.columns,b.rows]);return b.type+':'+JSON.stringify(b.root||b.content||b.text);}
 function enhanceTableScroll(viewport){
- viewport.classList.add('fmv-table-scroll');const sync=()=>{const max=viewport.scrollWidth-viewport.clientWidth;viewport.dataset.scrollStart=String(viewport.scrollLeft>2);viewport.dataset.scrollEnd=String(max-viewport.scrollLeft>2);};
+ viewport.classList.add('fmv-table-scroll');for(const cell of viewport.querySelectorAll('th,td')){cell.classList.toggle('fmv-cell-long',Array.from(cell.textContent||'').length>38||!!cell.querySelector('br,p,ul,ol'));}const sync=()=>{const max=viewport.scrollWidth-viewport.clientWidth;viewport.dataset.scrollStart=String(viewport.scrollLeft>2);viewport.dataset.scrollEnd=String(max-viewport.scrollLeft>2);};
  if(viewport._fmvTableScroll){viewport._fmvTableScroll();}viewport.addEventListener('scroll',sync,{passive:true});requestAnimationFrame(sync);
  const ro=typeof ResizeObserver==='function'?new ResizeObserver(()=>{if(!viewport.isConnected){ro.disconnect();return;}sync();}):null;if(ro){ro.observe(viewport);const table=viewport.querySelector('table');if(table)ro.observe(table);}
  viewport._fmvTableScroll=()=>{viewport.removeEventListener('scroll',sync);ro?.disconnect();};

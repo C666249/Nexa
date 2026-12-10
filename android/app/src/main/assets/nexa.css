@@ -1512,3 +1512,15 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap :is(th,td){border:0;border-bottom:1px solid #e1e4e8;padding:9px 12px;min-width:104px;max-width:236px;white-space:normal;word-break:normal;overflow-wrap:break-word;vertical-align:top;text-align:left}
 .ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap :is(th,td):first-child{min-width:76px}
 .ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap th{background:transparent;color:#34383d;font-weight:650;border-bottom:1px solid #cbd0d6}
+
+/* Stable 108: compact editorial cells and a diagonal paper retirement. */
+.ai-chat-modal.nexa-agent .nexa-rich-table-wrap{margin:7px 0;max-height:none;height:auto;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain auto;touch-action:pan-x pan-y}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap table{width:max-content;min-width:100%;font-size:12.5px;line-height:1.42}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap :is(th,td){box-sizing:border-box;padding:6px 10px;min-width:100px;max-width:none;white-space:nowrap;vertical-align:middle;word-break:normal;overflow-wrap:normal;border:0;border-bottom:1px solid #e4e7e9}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap :is(th,td):first-child{min-width:80px;padding-left:4px}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap :is(th,td).fmv-cell-long{max-width:320px;min-width:220px;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap th{background:transparent;color:#30353a;font-weight:650;border-bottom:1px solid #cfd4d8}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap tbody tr:last-child td{border-bottom:0}
+.nexa-session-paper-particles{position:absolute;pointer-events:none;z-index:5;display:block}
+.ai-chat-modal.nexa-agent .nexa-session-dissolving .ai-chat__input-row{pointer-events:none}
+.ai-chat-modal.nexa-agent .nexa-session-dissolving .ai-chat__messages{overflow:hidden;pointer-events:none}

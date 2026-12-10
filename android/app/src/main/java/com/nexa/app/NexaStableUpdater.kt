@@ -59,13 +59,20 @@ internal object NexaStableUpdater {
                 val pin = trustedSigner(activity)
                 if (signer(current) != pin) throw IOException("当前安装的 Stable 签名不同，请先备份并迁移到固定签名版")
                 val release = readRelease(pin)
+                cleanOldApks(activity, version(current), release.code)
+                val reusable = cachedApk(activity, release.code).let { it.isFile && it.length() == release.size }
+                val pending = pm.packageInstaller.mySessions.any { it.appPackageName == PACKAGE }
                 finish(activity, progress) {
                     if (release.code <= version(current)) {
                         toast(activity, "当前已是最新 Stable 版本")
                     } else {
                         NexaUpdateDialog(activity, "发现 Nexa Stable ${release.name}",
-                            "下载完成后会打开 Android 安装确认。覆盖更新会保留 Stable 数据。",
-                            negative = "稍后", positive = "下载并安装", onPositive = { download(activity, release, pin) }).show()
+                            when {
+                                reusable -> "已找到上次下载的安装包，将重新校验并继续安装，无需重复下载。"
+                                pending -> "上次安装未完成。将清理旧的 Stable 安装会话并重新安装，保留应用数据。"
+                                else -> "下载完成后会打开 Android 安装确认。覆盖更新会保留 Stable 数据。"
+                            },
+                            negative = "稍后", positive = if (reusable || pending) "继续安装" else "下载并安装", onPositive = { download(activity, release, pin) }).show()
                     }
                 }
             } catch (error: Exception) {
@@ -74,6 +81,36 @@ internal object NexaStableUpdater {
                         negative = "取消", positive = "重试", onPositive = { check(activity) }).show()
                 }
             }
+        }
+    }
+
+    // Keep only a fully verified APK in private, non-backed-up storage. A cancelled
+    // Android confirmation must not force the user to fetch it again.
+    private fun updateDir(context: Context): File = File(context.noBackupFilesDir, "nexa-stable-updates").apply { mkdirs() }
+    private fun cachedApk(context: Context, code: Long): File = File(updateDir(context), "$CACHE_PREFIX$code.apk")
+    private fun cleanOldApks(context: Context, installed: Long, keep: Long? = null) {
+        updateDir(context).listFiles()?.forEach { file ->
+            val code = file.name.removePrefix(CACHE_PREFIX).removeSuffix(".apk").toLongOrNull()
+            if (file.name.startsWith(CACHE_PREFIX) && file.extension == "apk" && code != null &&
+                (code <= installed || (keep != null && code != keep))) file.delete()
+            if (file.name.startsWith("nexa-stable-part-") && file.extension == "apk") file.delete()
+        }
+    }
+    private fun apkDigest(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) { val count = input.read(buffer); if (count == -1) break; digest.update(buffer, 0, count) }
+        }
+        return hex(digest.digest())
+    }
+    private fun verifyApk(pm: PackageManager, file: File, release: Release, pin: String) {
+        if (!file.isFile || file.length() != release.size || apkDigest(file) != release.sha) throw IOException("安装包 SHA-256 校验失败")
+        val next = pm.getPackageArchiveInfo(file.path, signingFlags()) ?: throw IOException("安装包无效")
+        val current = pm.getPackageInfo(PACKAGE, signingFlags())
+        if (next.packageName != PACKAGE || version(next) != release.code || next.versionName != release.name ||
+            version(next) <= version(current) || signer(next) != pin || signer(current) != pin) {
+            throw IOException("安装包包名、版本或证书校验失败")
         }
     }
 
@@ -115,53 +152,61 @@ internal object NexaStableUpdater {
         }
         if (!busy.compareAndSet(false, true)) return
         val cancelled = AtomicBoolean()
-        val progress = NexaUpdateDialog(activity, "下载 ${release.name}", "正在下载 0.0%",
+        val progress = NexaUpdateDialog(activity, "更新 ${release.name}", "正在检查已下载的安装包…",
             negative = "取消", onNegative = { cancelled.set(true) }, progressMode = 2)
         progress.setOnCancelListener { cancelled.set(true) }
         progress.show()
         thread(name = "NexaStableDownload") {
             val installer = pm.packageInstaller
-            var apk: File? = null
+            var partial: File? = null
             var sessionId: Int? = null
             var committed = false
             try {
-                if (installer.mySessions.any { it.appPackageName == PACKAGE }) throw IOException("已有等待确认的 Stable 安装")
-                activity.cacheDir.listFiles()?.filter { it.name.startsWith(CACHE_PREFIX) && it.extension == "apk" }?.forEach { it.delete() }
-                val file = File.createTempFile(CACHE_PREFIX, ".apk", activity.cacheDir)
-                apk = file
-                val digest = MessageDigest.getInstance("SHA-256")
-                var received = 0L
-                var shown = 0
-                var nextProgressAt = 0L
-                withDownload(release.url) { input ->
-                    file.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count == -1) break
-                            if (cancelled.get()) throw IOException("下载已取消")
-                            received += count
-                            if (received > release.size) throw IOException("安装包大小不匹配")
-                            digest.update(buffer, 0, count)
-                            output.write(buffer, 0, count)
-                            val tenths = (received * 1000 / release.size).toInt()
-                            val now = android.os.SystemClock.elapsedRealtime()
-                            if (tenths != shown && (now >= nextProgressAt || tenths == 1000)) {
-                                shown = tenths
-                                nextProgressAt = now + 80
-                                val label = "${tenths / 10}.${tenths % 10}%"
-                                activity.runOnUiThread { if (progress.isShowing) { progress.setMessage("正在下载 $label"); progress.setDownloadProgress(tenths) } }
+                // Only our own package's sessions are abandoned, after an explicit install/retry tap.
+                installer.mySessions.filter { it.appPackageName == PACKAGE }.forEach { old ->
+                    runCatching { installer.abandonSession(old.sessionId) }
+                }
+                if (installer.mySessions.any { it.appPackageName == PACKAGE }) throw IOException("系统仍在结束上次安装，请再次重试")
+                val file = cachedApk(activity, release.code)
+                cleanOldApks(activity, version(pm.getPackageInfo(PACKAGE, signingFlags())), release.code)
+                val reusable = file.isFile && runCatching { verifyApk(pm, file, release, pin) }.isSuccess
+                if (!reusable) {
+                    if (file.exists() && !file.delete()) throw IOException("无法清理无效安装包")
+                    val temp = File.createTempFile("nexa-stable-part-", ".apk", updateDir(activity))
+                    partial = temp
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    var received = 0L
+                    var shown = -1
+                    var nextProgressAt = 0L
+                    withDownload(release.url) { input ->
+                        temp.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count == -1) break
+                                if (cancelled.get()) throw IOException("下载已取消")
+                                received += count
+                                if (received > release.size) throw IOException("安装包大小不匹配")
+                                digest.update(buffer, 0, count)
+                                output.write(buffer, 0, count)
+                                val tenths = (received * 1000 / release.size).toInt()
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                if (tenths != shown && (now >= nextProgressAt || tenths == 1000)) {
+                                    shown = tenths
+                                    nextProgressAt = now + 80
+                                    val label = "${tenths / 10}.${tenths % 10}%"
+                                    activity.runOnUiThread { if (progress.isShowing) { progress.setMessage("正在下载 $label"); progress.setDownloadProgress(tenths) } }
+                                }
                             }
                         }
                     }
+                    if (received != release.size || hex(digest.digest()) != release.sha) throw IOException("安装包 SHA-256 校验失败")
+                    // The final filename is published only after size/hash/package/version/signer verification.
+                    verifyApk(pm, temp, release, pin)
+                    if (!temp.renameTo(file)) throw IOException("无法保存已验证的安装包")
+                    partial = null
                 }
-                if (received != release.size || hex(digest.digest()) != release.sha) throw IOException("安装包 SHA-256 校验失败")
-                val next = pm.getPackageArchiveInfo(file.path, signingFlags()) ?: throw IOException("安装包无效")
-                val current = pm.getPackageInfo(PACKAGE, signingFlags())
-                if (next.packageName != PACKAGE || version(next) != release.code || next.versionName != release.name ||
-                    version(next) <= version(current) || signer(next) != pin || signer(current) != pin) {
-                    throw IOException("安装包包名、版本或证书校验失败")
-                }
+                activity.runOnUiThread { if (progress.isShowing) { progress.setMessage(if (reusable) "已复用安装包 · 正在准备安装…" else "安装包验证通过 · 正在准备安装…"); progress.setDownloadProgress(1000) } }
                 if (cancelled.get() || activity.isDestroyed || activity.isFinishing) throw IOException("安装已取消")
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                     setAppPackageName(PACKAGE)
@@ -178,8 +223,8 @@ internal object NexaStableUpdater {
                         }
                     }
                     if (cancelled.get()) throw IOException("安装已取消")
-                    // Android owns the staged APK. No downloaded file remains in the app or Downloads.
-                    if (!file.delete()) throw IOException("无法清理下载的安装包")
+                    // Keep the verified private APK until the installed version catches up.
+                    // Android retains its own staged copy; cancel/retry reuses our verified source.
                     val callback = Intent(activity, NexaStableInstallReceiver::class.java).setAction(RESULT)
                     val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                     session.commit(PendingIntent.getBroadcast(activity, id, callback, flags).intentSender)
@@ -193,7 +238,7 @@ internal object NexaStableUpdater {
                 }
             } finally {
                 if (!committed) sessionId?.let { runCatching { installer.abandonSession(it) } }
-                apk?.delete()
+                partial?.delete()
             }
         }
     }
@@ -337,15 +382,16 @@ class NexaStableInstallReceiver : BroadcastReceiver() {
         if (intent.action != NexaStableUpdater.RESULT || context.packageName != NexaStableUpdater.PACKAGE) return
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+            if (id < 0 || context.packageManager.packageInstaller.getSessionInfo(id)?.appPackageName != NexaStableUpdater.PACKAGE) return
             val confirmation = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
             if (confirmation != null && runCatching {
                     context.startActivity(confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.isSuccess) return
-            val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
             if (id >= 0) runCatching { context.packageManager.packageInstaller.abandonSession(id) }
         }
         if (status != PackageInstaller.STATUS_SUCCESS) {
-            Toast.makeText(context, "Stable 安装未完成，原版仍可打开", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Stable 安装未完成，原版仍可打开；再次检查更新可继续安装", Toast.LENGTH_LONG).show()
         }
     }
 }

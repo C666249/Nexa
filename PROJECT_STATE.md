@@ -1,5 +1,11 @@
 # Nexa Project State
 
+## Stable 1.0.102 (versionCode 108)
+
+- Agent Markdown and structured tables use compact natural-width rows and a horizontal-only local scroll surface; vertical travel belongs to the parent chat. Short cells remain on one line, long cells may wrap at a bounded width.
+- Open and ordinary history selection pin latest content, while explicit history search locates the match. Current conversation deletion is atomic, with a diagonal paper-fragment retirement into an unsaved new chat; motion respects reduced-motion and interruption.
+- Fixed-signature updater keeps a fully verified private APK in noBackupFilesDir, revalidates before reuse, retires only its own pending Stable install sessions on explicit retry, retains the package after cancellation and cleans obsolete versions. Device installer and motion acceptance pending.
+
 ## Stable 1.0.101 (versionCode 107)
 
 - Agent accepts safe display-only plain text and recoverable reply envelopes; malformed tools/imports remain non-executable. Preserve preview during repair and distinguish waiting promises from substantive replies.

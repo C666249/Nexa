@@ -9,7 +9,11 @@ test('Stable updater uses only its own package and release manifest', () => {
   assert.match(updater, /PACKAGE = "com\.nexa\.app"/);
   assert.match(updater, /nexa-stable-channel\/stable-update\.json/);
   assert.match(updater, /signer\(next\) != pin/);
-  assert.match(updater, /if \(!file\.delete\(\)\) throw IOException/);
+  assert.match(updater, /verifyApk\(pm, file, release, pin\)/);
+  assert.match(updater, /noBackupFilesDir/);
+  assert.match(updater, /temp\.renameTo\(file\)/);
+  assert.match(updater, /installer\.mySessions\.filter \{ it\.appPackageName == PACKAGE \}/);
+  assert.doesNotMatch(updater, /已有等待确认的 Stable 安装/);
   assert.match(updater, /received \* 1000 \/ release\.size/);
   assert.match(updater, /if \(!committed\).*abandonSession/);
   assert.match(manifest, /android\.permission\.REQUEST_INSTALL_PACKAGES/);
