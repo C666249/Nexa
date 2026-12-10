@@ -23,3 +23,11 @@ test('local reminder executes create then set with actual receipt, reuses existi
  a.equal(h.localReminderIntent('不要提醒我中午12点打印准考证',[]),null);a.match(j,/turn\?\.reminderRequired&&!turn.reminderDone/);a.match(j,/if\(localReminder\)\{runLocalReminder\(localReminder,token\);return;\}/);a.match(css,/button.nexa-agent-memory-entry:active\{background:transparent!important;box-shadow:none!important/);
  for(const p of ['nexa-agent.js','nexa-agent-core.js','nexa-agent-client.js','nexa.css'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
 });
+test('real Nexa time parser recognizes the reported noon command and refuses expired time',()=>{
+ const html=fs.readFileSync('ui/todo.html','utf8'),from=html.indexOf('function aiReminderChineseNumber('),to=html.indexOf('// ===== Regex Command Parser',from);
+ a.ok(from>=0&&to>from);
+ const FixedDate=class extends Date{constructor(...args){super(...(args.length?args:[FixedDate.now()]));}static now(){return new Date(2026,11,11,7,0,0).getTime();}};
+ const f=new Function('Date',html.slice(from,to)+';return {parseReminderRegexCommand,parseReminderTimeSpec};')(FixedDate);
+ const r=f.parseReminderRegexCommand('提醒我中午12点打准考证');a.equal(r.action,'addTodo');a.equal(r.text,'打准考证');a.equal(r.reminderTime,'中午12点');a.equal(new Date(r.reminderAt).getHours(),12);
+ a.equal(f.parseReminderTimeSpec('今天中午十二点',new Date(2026,11,11,13,0).getTime()).status,'past');
+});
