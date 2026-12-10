@@ -1,5 +1,11 @@
 # Nexa Project State
 
+## Stable 1.0.99 (versionCode 105)
+
+- Agent shows actual request/response/validation phases, current elapsed time, and at most two recent completed tool states above the composer. Full trace remains expandable. No simulated work or reasoning transcript.
+- Wait for native artifact callbacks before ending output processing; confirmed files receive a short green completion line. Failure, missing host and timeout never show success. Completion follows the correct file card across history restore.
+- Agent reply only: higher-contrast 16px type, larger headings, stronger emphasis and more paragraph space, without changing input, user messages, pin motion, native file actions, backup, or release identity.
+
 ## Stable 1.0.98 (versionCode 104)
 
 - Keep the same persistent pin and concurrent 620ms flight, and sample the retracting menu geometry before any per-frame style writes. Only moving cards are promoted to animation layers; still cards can yield opacity without redundant transforms, and idle rows are untouched. Cache the gradient stops once per flight. No changes to data, packaging, signing, cancel-pin, or attachment-keyboard behavior. On-device smoothness pending.

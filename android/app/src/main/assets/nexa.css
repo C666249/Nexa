@@ -1440,3 +1440,33 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-history-line .nexa-history-pin-marker svg{position:absolute;left:8px;top:calc(50% - 8px);transform:translate3d(0px,0px,0) rotate(0deg) scale(1);transform-origin:50% 50%;transition:none!important;animation:none!important}
 .ai-chat-modal.nexa-agent .history-pin-transition .nexa-history-wrap.pin-row-travel{z-index:11}
 .ai-chat-modal.nexa-agent .nexa-history-pin-marker:active,.ai-chat-modal.nexa-agent .nexa-history-pin-marker:focus{background:transparent!important;box-shadow:none!important}
+
+/* Stable 105 — the reply is primary; operational progress stays compact and distinct. */
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .ai-chat__bubble{color:#15181b;font-size:16px;font-weight:450;line-height:1.72;padding-block:4px}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body{font-size:inherit;line-height:inherit}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body p{margin:0 0 .78em}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body p:last-child{margin-bottom:0}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body :is(strong,b){color:#111418;font-weight:740}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body :is(h1,h2,h3,h4,h5,h6){color:#111418;font-weight:740;line-height:1.34;margin:1.03em 0 .36em}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body :is(h1,h2,h3,h4,h5,h6):first-child{margin-top:0}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body h1{font-size:1.5em}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body h2{font-size:1.32em}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body h3{font-size:1.16em}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body :is(h4,h5,h6){font-size:1.04em}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body :is(ol,ul){margin:.26em 0 .78em}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body li{margin:.23em 0}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body a{text-decoration-thickness:1px;text-underline-offset:3px}
+.ai-chat-modal.nexa-agent .nexa-agent-status{display:grid;align-self:stretch;gap:6px;padding:3px 2px;font-size:13px;color:#555d65;line-height:1.45}
+.nexa-agent-status-line{display:flex;align-items:center;gap:8px;min-width:0}
+.nexa-agent-status-line .fmv-agent-grid{flex:none}
+.nexa-agent-status-label{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.nexa-agent-status-time{flex:none;color:#69737b;white-space:nowrap;font-size:11px;font-variant-numeric:tabular-nums}
+.nexa-agent-status-steps{display:grid;gap:2px;padding-left:25px;font-size:12px;line-height:1.35;color:#637069}
+.nexa-agent-status-steps[hidden]{display:none}
+.nexa-agent-status-steps>div{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nexa-agent-status-steps>[data-state=failure]{color:#a34749}
+.ai-chat-modal.nexa-agent .nexa-agent-trace{font-size:12px;color:#626970;padding:2px}
+.ai-chat-modal.nexa-agent .nexa-agent-trace-body{font-size:12px;line-height:1.45;gap:6px}
+.ai-chat-modal.nexa-agent .nexa-agent-file>strong{font-size:14px;font-weight:700;color:#191d20}
+.nexa-agent-file-success{display:flex;align-items:center;gap:6px;align-self:flex-start;margin:-8px 0 1px;padding-left:2px;color:#176b42;font-size:13px;font-weight:650;line-height:1.4}
+.nexa-agent-file-success svg{display:block;width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}

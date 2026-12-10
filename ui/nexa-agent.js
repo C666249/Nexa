@@ -18,7 +18,7 @@
  const button=(text,fn,primary=false)=>{const b=document.createElement('button');b.type='button';b.textContent=text;if(primary)b.className='primary';b.onclick=fn;return b;};
  ['列出未完成待办','搜索我的笔记','列出所有主题','帮我创建待办','统计笔记使用','生成思维导图'].forEach(t=>{const b=button(t,()=>{input.value=t;syncComposer();input.focus();});b.className='ai-chat__chip';suggest.append(b);});
  messages.replaceChildren();
- let history=[],generation=0,busy=false,aborter=null,pending=null,closed=true,statusNode=null;
+ let history=[],generation=0,busy=false,aborter=null,pending=null,closed=true,statusNode=null,statusTimer=0;
  const cfgPanel=document.createElement('div');cfgPanel.className='nexa-agent-settings';cfgPanel.hidden=true;
  const modelSelect=document.createElement('div');modelSelect.className='nexa-agent-models';modelSelect.setAttribute('role','group');modelSelect.setAttribute('aria-label','AI 模型');
  let selectedModel='agnes';
@@ -66,7 +66,7 @@
  // New output grows in real layout from the previous message's bottom edge.
  // Never scale text, animate the already-existing chat, or replay when data changes.
  function arrive(node){if(closed||restoringSession||!follow||manualScroll||node.matches('.ai-chat__msg--user')||reduceMotion()||!node.animate)return;node.classList.add('agent-arriving');requestAnimationFrame(()=>{if(!node.isConnected)return;const h=node.getBoundingClientRect().height;if(h<1){node.classList.remove('agent-arriving');return;}const anim=node.animate([{maxHeight:'0px',opacity:0,clipPath:'inset(0 0 100% 0)'},{maxHeight:h+'px',opacity:1,clipPath:'inset(0)'}],{duration:Math.min(430,230+h*.35),easing:'cubic-bezier(.18,.78,.24,1)',fill:'none'});let ticking=true;const tick=()=>{if(ticking&&node.isConnected){scroll();requestAnimationFrame(tick);}};tick();const end=()=>{ticking=false;node.classList.remove('agent-arriving');scroll();};anim.onfinish=end;anim.oncancel=end;});}
- const additions=new MutationObserver(records=>{for(const r of records)for(const node of r.addedNodes){if(node.nodeType===1&&node.parentNode===messages&&!node.matches('.nexa-agent-status,.nexa-agent-trace,.agent-stream-preview'))arrive(node);}});
+ const additions=new MutationObserver(records=>{for(const r of records)for(const node of r.addedNodes){if(node.nodeType===1&&node.parentNode===messages&&!node.matches('.nexa-agent-status,.nexa-agent-trace,.agent-stream-preview,.nexa-agent-file-success'))arrive(node);}});
  additions.observe(messages,{childList:true});const syncSuggestions=()=>{suggest.hidden=!!messages.querySelector('.ai-chat__msg--user');};new MutationObserver(syncSuggestions).observe(messages,{childList:true});syncSuggestions();
  let preview=null,previewRaw='',previewFrame=0,previewPending='';
  function discardPreview(){if(previewFrame)cancelAnimationFrame(previewFrame);previewFrame=0;previewPending='';previewRaw='';if(preview){preview.remove();preview=null;}}
@@ -283,27 +283,41 @@
   const b=button('',fn);b.classList.add('nexa-agent-file-action');b.dataset.action=mode;b.setAttribute('aria-label',label);b.title=label;b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+shapes[mode]+'</svg>';return b;
  }
  function fileControls(actions,meta){actions.classList.add('nexa-agent-file-actions');actions.replaceChildren(fileIconButton('preview','预览',()=>openReader(meta)));if(meta.file)actions.append(fileIconButton('share','分享',()=>fileAction(meta,'share')),fileIconButton('save','下载',()=>fileAction(meta,'save')));}
+ function fileSuccess(p,format){
+  const note=document.createElement('div');note.className='nexa-agent-file-success';note.setAttribute('role','status');
+  note.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>';
+  const text=document.createElement('span');text.textContent=format==='docx'?'Word 文档已生成':'文件已生成';note.append(text);p.after(note);
+ }
  function restoreFile(meta){
   const p=panel(meta.file?.name||meta.title+'.'+meta.format,meta.file?'已生成 · '+Math.max(1,Math.round(meta.file.size/1024))+' KB · '+meta.format.toUpperCase():'历史文档 · 正文预览');
   p.classList.add('nexa-agent-file');const icon=document.createElement('div');icon.className='nexa-agent-file-icon';icon.textContent=meta.format.toUpperCase();icon.dataset.format=meta.format;p.prepend(icon);
   artifactMeta.set(p,meta);const actions=document.createElement('div');actions.className='nexa-agent-controls';p.append(actions);
-  fileControls(actions,meta);
+  fileControls(actions,meta);if(meta.file)fileSuccess(p,meta.format);
   return p;
  }
  window.__nexaAgentFileResult=(id,result)=>{const cb=fileCallbacks.get(id);if(cb){fileCallbacks.delete(id);cb(result);}};
- function fileCard(title,format,content){
-  const meta={title,format,content,file:null};
+ function fileCard(title,format,content,{track=false}={}){
+  const meta={title,format,content,file:null},owner=track?turn:null;
   const p=panel(title+'.'+format,'正在生成实际文件…');artifactMeta.set(p,meta);p.classList.add('nexa-agent-file');const icon=document.createElement('div');icon.className='nexa-agent-file-icon';icon.textContent=format.toUpperCase();icon.dataset.format=format;p.prepend(icon);
   const line=p.querySelector('p'),actions=document.createElement('div');actions.className='nexa-agent-controls';p.append(actions);
-  if(typeof window.AndroidBridge?.createAgentFile!=='function'){line.textContent='此宿主未接入原生文件导出';return;}
-  const id='artifact_'+Date.now()+'_'+(++fileSeq);
-  const timer=setTimeout(()=>{if(fileCallbacks.delete(id))line.textContent='文件生成响应超时，请重试。';},60000);
-  fileCallbacks.set(id,r=>{clearTimeout(timer);if(!r?.ok){line.textContent=r?.error||'生成失败';return;}
-   p.classList.add('file-ready');p.querySelector('strong').textContent=r.name;line.textContent='已生成 · '+Math.max(1,Math.round(r.size/1024))+' KB · '+r.format.toUpperCase();
-   meta.file={id:r.id,name:r.name,size:r.size};fileControls(actions,meta);saveSession();if(!closed)scroll();
+  const label=format==='docx'?'生成 Word 文档':'生成 '+format.toUpperCase()+' 文件';
+  if(owner){statusText('正在'+label+'…');if(statusNode!==messages.lastElementChild&&statusNode)messages.append(statusNode);}
+  const finish=owner?beginTool(label):()=>{};
+  return new Promise(resolve=>{
+   const fail=message=>{line.textContent=message;finish('failure');saveSession();if(!closed)scroll();resolve(false);};
+   if(typeof window.AndroidBridge?.createAgentFile!=='function'){fail('此宿主未接入原生文件导出');return;}
+   const id='artifact_'+Date.now()+'_'+(++fileSeq);
+   const timer=setTimeout(()=>{if(fileCallbacks.delete(id))fail('文件生成响应超时，请重试。');},60000);
+   fileCallbacks.set(id,r=>{clearTimeout(timer);
+    if(r?.ok!==true||typeof r.id!=='string'||!r.id||typeof r.name!=='string'||!r.name||!Number.isFinite(r.size)||r.size<=0||r.format!==format){
+     fail(String(r?.error||'文件未能生成').slice(0,180));return;
+    }
+    p.classList.add('file-ready');p.querySelector('strong').textContent=r.name;line.textContent=Math.max(1,Math.round(r.size/1024))+' KB · '+format.toUpperCase();
+    meta.file={id:r.id,name:r.name,size:r.size};fileControls(actions,meta);fileSuccess(p,format);if(owner)owner.success++;finish('success');saveSession();if(!closed)scroll();resolve(true);
+   });
+   try{AndroidBridge.createAgentFile(id,JSON.stringify({title,format,content}));}catch(e){clearTimeout(timer);fileCallbacks.delete(id);fail('无法启动文件生成');}
+   scroll();
   });
-  try{AndroidBridge.createAgentFile(id,JSON.stringify({title,format,content}));}catch(e){clearTimeout(timer);fileCallbacks.delete(id);line.textContent='无法启动文件生成';}
-  scroll();
  }
  const outputHooks={
   onImage:async(svg,title)=>{try{fileCard(title,'png',await NexaAgentOutput.svgPng(svg));}catch(e){feedback(e.message||'图像生成失败');}},
@@ -315,15 +329,15 @@
   visualMeta.set(block,b);messages.append(block);scroll();return block;
  }
  let turn=null;const traceMeta=new WeakMap();
- function startTurn(text){const recent=history.slice(0,-1).reverse().find(m=>m.role==='assistant');let priorReply='';try{priorReply=JSON.parse(recent?.content||'{}').reply||'';}catch(_){priorReply=recent?.content||'';}turn={text,priorReply,reads:new Map(),writes:new Set(),stats:new Map(),visuals:new Set(),success:0,trace:null,steps:[],items:[]};}
- function traceSurface(){if(!turn)return null;if(!turn.trace){const d=document.createElement('details');d.className='nexa-agent-trace';const s=document.createElement('summary'),body=document.createElement('div');body.className='nexa-agent-trace-body';d.append(s,body);messages.append(d);turn.trace=d;traceMeta.set(d,turn.items);}return turn.trace;}
- function traceSummary(d,items){const calls=items.filter(x=>x.kind==='tool'),last=items.at(-1);d.querySelector('summary').textContent=(last?.label||'工作进程')+(calls.length?' · '+calls.length+' 次工具调用':'');}
+ function startTurn(text){const recent=history.slice(0,-1).reverse().find(m=>m.role==='assistant');let priorReply='';try{priorReply=JSON.parse(recent?.content||'{}').reply||'';}catch(_){priorReply=recent?.content||'';}turn={text,priorReply,reads:new Map(),writes:new Set(),stats:new Map(),visuals:new Set(),success:0,trace:null,items:[],modelRound:0,started:performance.now(),filePending:false};}
+ function traceSurface(){if(!turn)return null;if(!turn.trace){const d=document.createElement('details');d.className='nexa-agent-trace';const s=document.createElement('summary'),body=document.createElement('div');body.className='nexa-agent-trace-body';d.append(s,body);messages.insertBefore(d,statusNode?.parentNode===messages?statusNode:null);turn.trace=d;traceMeta.set(d,turn.items);}return turn.trace;}
+ function traceSummary(d,items){const calls=items.filter(x=>x.kind==='tool'),finished=calls.filter(x=>x.state!=='running').length;d.querySelector('summary').textContent='任务进度'+(calls.length?' · '+finished+'/'+calls.length+' 个步骤已结束':'');}
  function paintTraceRow(row,item){row.className='nexa-agent-trace-entry';row.dataset.state=item.state||'phase';row.replaceChildren();if(item.kind==='tool'){const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');const path=document.createElementNS(icon.namespaceURI,'path');path.setAttribute('d',item.state==='success'?'M5 12 10 17 19 6':item.state==='failure'?'M6 6 18 18M18 6 6 18':'M12 4A8 8 0 1 1 4 12');icon.append(path);row.append(icon);}
   const label=document.createElement('span');label.textContent=item.label;row.append(label);if(item.kind==='tool'){const time=document.createElement('small');time.textContent=({running:'执行中',success:'成功',failure:'失败',cancelled:'取消',unknown:'待核验'})[item.state]+(Number.isFinite(item.ms)?' · '+(item.ms/1000).toFixed(2)+'s':'');row.append(time);}}
- function trace(text){if(!turn||turn.steps.at(-1)===text)return;turn.steps.push(text);const d=traceSurface(),item={kind:'phase',label:String(text)};turn.items.push(item);const row=document.createElement('div');paintTraceRow(row,item);d.lastElementChild.append(row);traceSummary(d,turn.items);scroll();}
- function beginTool(label){if(!turn)return ()=>{};const d=traceSurface(),items=turn.items,item={kind:'tool',label,state:'running'},row=document.createElement('div'),started=performance.now();items.push(item);paintTraceRow(row,item);d.lastElementChild.append(row);traceSummary(d,items);scroll();return state=>{if(item.state!=='running')return;item.state=state;item.ms=Math.max(0,performance.now()-started);paintTraceRow(row,item);traceSummary(d,items);scroll();};}
+ function trace(text){if(!turn||(turn.items.at(-1)?.kind==='phase'&&turn.items.at(-1)?.label===text))return;const d=traceSurface(),item={kind:'phase',label:String(text)};turn.items.push(item);const row=document.createElement('div');paintTraceRow(row,item);d.lastElementChild.append(row);traceSummary(d,turn.items);scroll();}
+ function beginTool(label){if(!turn)return ()=>{};const d=traceSurface(),owner=turn,items=turn.items,item={kind:'tool',label,state:'running'},row=document.createElement('div'),started=performance.now();items.push(item);paintTraceRow(row,item);d.lastElementChild.append(row);traceSummary(d,items);paintStatusSteps();scroll();return (state,detail)=>{if(item.state!=='running')return;item.state=state;if(detail)item.label+=' · '+detail;item.ms=Math.max(0,performance.now()-started);paintTraceRow(row,item);traceSummary(d,items);if(turn===owner)paintStatusSteps();scroll();};}
  function restoreTrace(items){if(!Array.isArray(items))return;const d=document.createElement('details');d.className='nexa-agent-trace';const s=document.createElement('summary'),body=document.createElement('div');body.className='nexa-agent-trace-body';d.append(s,body);const safe=items.slice(-80).filter(x=>x&&typeof x.label==='string'&&['phase','tool'].includes(x.kind)).map(x=>({kind:x.kind,label:x.label.slice(0,300),state:x.state==='running'?'unknown':(['success','failure','cancelled','unknown'].includes(x.state)?x.state:'unknown'),ms:Number.isFinite(x.ms)?Math.max(0,x.ms):null}));for(const item of safe){const row=document.createElement('div');paintTraceRow(row,item);body.append(row);}traceMeta.set(d,safe);traceSummary(d,safe);messages.append(d);}
- function readLabel(n){return ({note_activity:'统计笔记打开记录',todo_stats:'统计待办',read_note:'读取笔记正文',search_notes:'检索笔记',search_todos:'检索待办',list_topics:'查询主题'})[n]||'查询本地数据';}
+ function readLabel(n,args={}){if(n==='search_todos'){const scope=({todo:'未完成',pending:'未完成','in-progress':'进行中',completed:'已完成'})[args.status];if(scope)return '检索'+scope+'待办';}return ({note_activity:'统计笔记打开记录',todo_stats:'统计待办',read_note:'读取笔记正文',search_notes:'检索笔记',search_todos:'检索待办',list_topics:'查询主题'})[n]||'查询本地数据';}
  // Historical stats are semantic snapshots, never scraped DOM or replayed tool calls.
  function validStatSnapshot(name,a,r){
   if(!a||!r||r.ok!==true||!Array.isArray(r.rows)||!r.stats||!Number.isFinite(r.stats.total)||r.stats.total<0)return false;
@@ -374,10 +388,11 @@
   const refreshBtn=button('刷新',()=>{if(!busy)refresh(chosen);});refreshBtn.className='nexa-agent-stat-refresh';p.append(refreshBtn);
   if(options.legacyText)p.append(oldStatText(options.legacyText));paint(result);scroll();return p;
  }
- function renderOutput(blocks){
+ async function renderOutput(blocks,token){
   for(const b of blocks){
+   if(token!==generation||closed)break;
    if(b.type==='markdown'){const tree=/思维导图|脑图/.test(turn?.text||'')?NexaAgentOutput.treeFromReply(b.text):null;if(tree){visualOnce(tree);continue;}bubble('ai',b.text);}
-   else if(b.type==='artifact')fileCard(b.title,b.format,b.content);
+   else if(b.type==='artifact'){const owner=turn;if(owner)owner.filePending=true;try{await fileCard(b.title,b.format,b.content,{track:true});}finally{if(owner)owner.filePending=false;}}
    else visualOnce(b);
   }
  }
@@ -428,7 +443,20 @@
   searchMeta.set(p,{name,a,result});addPagedRecords(p,name,a,result);
   scroll();
  }
- function statusText(text){if(statusNode)statusNode.querySelector('span:last-child').textContent=text;}
+ function statusText(text){const label=statusNode?.querySelector('.nexa-agent-status-label');if(label&&label.textContent!==text)label.textContent=text;}
+ function paintStatusSteps(){
+  const list=statusNode?.querySelector('.nexa-agent-status-steps');if(!list)return;
+  const last=(turn?.items||[]).filter(x=>x.kind==='tool'&&x.state!=='running').slice(-2);
+  list.replaceChildren();list.hidden=!last.length;
+  for(const item of last){const row=document.createElement('div');row.dataset.state=item.state;row.textContent=({success:'✓ ',failure:'× ',cancelled:'– ',unknown:'? '})[item.state]+item.label;list.append(row);}
+ }
+ function paintStatusTime(){const clock=statusNode?.querySelector('.nexa-agent-status-time');if(!clock)return;const seconds=Math.max(0,Math.floor((performance.now()-(turn?.started??performance.now()))/1000));clock.textContent=seconds<60?seconds+' 秒':Math.floor(seconds/60)+' 分 '+(seconds%60)+' 秒';}
+ function clearStatus(){clearInterval(statusTimer);statusTimer=0;statusNode?.remove();statusNode=null;}
+ function requestProgress(stage){
+  const afterTool=turn?.items.some(x=>x.kind==='tool'&&x.state!=='running'),round=turn?.modelRound||1;
+  const labels={send:afterTool?'已把工具结果交给模型，等待回复…':'已向模型发送请求，等待响应…',retry:'正在连接备用线路…',response:'服务商已响应，正在接收结果…',reasoning:'模型正在分析，尚未返回正文…',fallback:'当前线路改用兼容响应…',stream:'正在接收模型输出…',validate:'正在校验返回内容…'};
+  statusText(labels[stage]+(round>1?' · 第 '+round+' 轮':''));
+ }
  // Stable physical button, single filled contour, continuous retargeting from sampled geometry.
  const composerInk=sendBtn.querySelector('.nexa-agent-composer-ink');
  let composerProgress=0,composerTarget=0,composerFrame=0;
@@ -445,14 +473,18 @@
  }
  input.addEventListener('input',syncComposer);input.addEventListener('focus',syncComposer);
 
- function stopTurn(){if(!busy)return;generation++;aborter?.abort();aborter=null;if(pending)pending.cancel();trace(turn?.success?'已停止 · 已完成的操作保留':'已停止当前任务');setBusy(false);}
+ function stopTurn(){if(!busy)return;generation++;aborter?.abort();aborter=null;if(pending)pending.cancel();trace(turn?.filePending?'已停止后续步骤 · 已启动的本地文件生成会继续':turn?.success?'已停止 · 已完成的操作保留':'已停止当前任务');setBusy(false);}
  function setBusy(on,text){
   busy=on;plus.disabled=on||!!activePick;if(on)toggleAttachment(false);if(!on&&turn){turn.inputParts=null;turn.inputMessage=null;}syncComposer();providerBtn.disabled=on;
-  if(!on){statusNode?.remove();statusNode=null;discardPreview();saveSession();scroll();return;}
-  if(!text){statusNode?.remove();statusNode=null;return;}
-  if(!statusNode){statusNode=document.createElement('div');statusNode.className='nexa-agent-status';statusNode.setAttribute('role','status');const grid=document.createElement('span');grid.className='fmv-agent-grid';grid.setAttribute('aria-hidden','true');
-   const order=[0,1,2,5,8,7,6,3];for(let i=0;i<9;i++){const d=document.createElement('i');const index=order.indexOf(i);if(index<0)d.className='center';else d.style.setProperty('--step',String(index));grid.append(d);}statusNode.append(grid,document.createElement('span'));messages.append(statusNode);}
-  if(statusNode!==messages.lastElementChild)messages.append(statusNode);statusText(text);statusNode.classList.toggle('awaiting-choice',/等待你的确认/.test(text));scroll();
+  if(!on){clearStatus();discardPreview();saveSession();scroll();return;}
+  if(!text){clearStatus();return;}
+  if(!statusNode){statusNode=document.createElement('div');statusNode.className='nexa-agent-status';
+   const line=document.createElement('div'),label=document.createElement('span'),clock=document.createElement('small'),steps=document.createElement('div'),grid=document.createElement('span');
+   line.className='nexa-agent-status-line';label.className='nexa-agent-status-label';label.setAttribute('role','status');clock.className='nexa-agent-status-time';clock.setAttribute('aria-hidden','true');steps.className='nexa-agent-status-steps';
+   grid.className='fmv-agent-grid';grid.setAttribute('aria-hidden','true');
+   const order=[0,1,2,5,8,7,6,3];for(let i=0;i<9;i++){const d=document.createElement('i');const index=order.indexOf(i);if(index<0)d.className='center';else d.style.setProperty('--step',String(index));grid.append(d);}
+   line.append(grid,label,clock);statusNode.append(line,steps);messages.append(statusNode);paintStatusTime();statusTimer=setInterval(paintStatusTime,1000);}
+  if(statusNode!==messages.lastElementChild)messages.append(statusNode);statusText(text);paintStatusSteps();statusNode.classList.toggle('awaiting-choice',/等待你/.test(text));scroll();
  }
  function recordResult(name,result){history.push({role:'user',source:'tool',content:compactToolResult(name,result)});saveSession();}
  async function request(cfg,token){
@@ -466,8 +498,11 @@
    for(let attempt=0;attempt<2;attempt++){
     const repair=attempt?[{role:'assistant',content:invalid.slice(0,12000)},{role:'user',content:'上一条格式或任务状态未通过校验。若尚未执行请求，请立即调用所需工具，不要只说正在处理。否则修正为合法 JSON，不要重复已完成工具。思维导图使用 output 的 mindmap；已有统计卡片只需简洁 reply。若本轮涉及附件写入，必须使用 import_selection，不可直接调用创建工具。'}]:[];
     discardPreview();
-    const out=await NexaAgentClient.request(cfg,{signal:controller.signal,maxTokens:4000,stream:true,messages:[...context,...repair],onRoute:(url,backup)=>{statusText(backup?'正在连接备用线路…':'正在等待模型响应…');},onPhase:phase=>{if(phase==='reasoning')statusText('模型正在分析…');else if(phase==='fallback')statusText('当前接口改用兼容响应…');},onDelta:raw=>{if(token!==generation||closed)return;statusText('正在接收模型响应…');if(!/思维导图|脑图/.test(turn?.text||'')&&!turn?.stats.size&&!lastWriteReceipt)streamPreview(raw);}});
-    if(token!==generation||closed)throw Error('已取消');
+    if(turn)turn.modelRound++;
+    const active=()=>token===generation&&!closed;
+    const out=await NexaAgentClient.request(cfg,{signal:controller.signal,maxTokens:4000,stream:true,messages:[...context,...repair],onRoute:(url,backup)=>{if(!active())return;requestProgress(backup?'retry':'send');trace(backup?'已向备用线路发送请求':turn?.modelRound>1?'已向模型发送第 '+turn.modelRound+' 轮请求':'已向模型发送请求');},onPhase:phase=>{if(!active())return;if(phase==='fallback')trace('已切换兼容响应');requestProgress(phase);},onDelta:raw=>{if(!active())return;requestProgress('stream');if(!/思维导图|脑图/.test(turn?.text||'')&&!turn?.stats.size&&!lastWriteReceipt)streamPreview(raw);}});
+    if(!active())throw Error('已取消');
+    requestProgress('validate');
     const mapWanted=/思维导图|脑图/.test(turn?.text||'');
     try{const v=parseReply(out.text);if(importWriteRequiresSelection(v.tool,turn?.importMode))throw Error('附件写入必须先返回 import_selection 候选供用户选择');if(v.reply&&pendingOnly(v.reply)&&!turn?.success)throw Error('仅有等待承诺，未执行任务');if(!v.reply)discardPreview();if(mapWanted&&v.reply){const tree=NexaAgentOutput.treeFromReply(v.reply);if(tree)return {output:[tree]};if(/[├└]─/.test(v.reply))throw Error('导图需结构化');}return v;}
     catch(e){discardPreview();const tree=mapWanted?NexaAgentOutput.treeFromReply(out.text):null;if(tree)return {output:[tree]};if(attempt)throw Object.assign(Error(e.message==='仅有等待承诺，未执行任务'?'模型没有调用所需工具，本轮未执行。':'模型回复格式仍未通过校验'),{format:true});invalid=out.text;trace('正在修正回复格式');}
@@ -522,16 +557,16 @@
  async function loop(cfg,token,remaining=10){
   try{
    while(remaining-->0&&token===generation&&!closed){
-    setBusy(true,'模型正在分析…');const v=await request(cfg,token);if(token!==generation||closed)return;
+    setBusy(true,'准备本轮请求…');const v=await request(cfg,token);if(token!==generation||closed)return;
     history.push({role:'assistant',content:JSON.stringify(v)});
     if(own(v,'reply')){const reply=humanReply(v.reply);if(pendingOnly(reply)&&turn?.success){trace('已有结果已展示');setBusy(false);return;}if(turn?.stats.size&&!lastWriteReceipt&&/^(?:已|共|今天|今日|近|最近|当前|本周|截至)/.test(reply)&&reply.length<95){trace('统计结果已展示');setBusy(false);return;}if(lastWriteReceipt){if(reply&&!/^(操作完成|已完成)[。！!]*$/.test(reply)){bubble('ai',reply);}}else if(reply)bubble('ai',reply);lastWriteReceipt=null;setBusy(false);return;}
-    if(own(v,'output')){renderOutput(v.output);lastWriteReceipt=null;setBusy(false);return;}
+    if(own(v,'output')){await renderOutput(v.output,token);if(token!==generation||closed)return;lastWriteReceipt=null;setBusy(false);return;}
     if(own(v,'import_selection')){try{importSelection(v.import_selection,cfg,token);return;}catch(e){recordResult('import_selection',{ok:false,message:e.message});continue;}}
     if(own(v,'clarify')){clarify(v.clarify,cfg,token,remaining);return;}
     if(v.tool==='open_target'){try{resolveOpen(v.args,cfg,token,remaining);return;}catch(e){recordResult(v.tool,{ok:false,message:e.message});continue;}}
     if(readOnly(v.tool)){try{
      const key=v.tool+JSON.stringify(v.args);if(turn?.reads.has(key)){recordResult(v.tool,turn.reads.get(key));continue;}
-     statusText(readLabel(v.tool)+'…');const finish=beginTool(readLabel(v.tool));let r;try{r=runtime.read(v.tool,v.args);finish(r.ok?'success':'failure');}catch(e){finish('failure');throw e;}turn?.reads.set(key,r);showRead(v.tool,v.args,r);recordResult(v.tool,r);
+     statusText(readLabel(v.tool,v.args)+'…');const finish=beginTool(readLabel(v.tool,v.args));let r;try{r=runtime.read(v.tool,v.args);finish(r.ok?'success':'failure',r.ok&&Number.isFinite(r.total)?r.total+' 项':'');}catch(e){finish('failure');throw e;}turn?.reads.set(key,r);if(r.ok)showRead(v.tool,v.args,r);else trace(readLabel(v.tool,v.args)+'未完成');recordResult(v.tool,r);
      if(r.ok&&turn){turn.success++;}
     }catch(e){trace(readLabel(v.tool)+'未完成');recordResult(v.tool,{ok:false,message:e.message});}}
     else{try{const key=v.tool+JSON.stringify(v.args);if(turn?.writes.has(key)){recordResult(v.tool,{ok:false,message:'本轮已尝试该写入，请勿重复执行'});continue;}const plan=runtime.prepare(v.tool,v.args);if(canAutoExecute(plan,turn?.text,turn?.priorReply)){if(executeWrite(plan,null,token))continue;setBusy(false);return;}confirmPlan(plan,cfg,token,remaining);return;}catch(e){recordResult(v.tool,{ok:false,message:e.message});}}
@@ -650,7 +685,7 @@
  function persistArchive(next){if(historyBlocked)return false;try{const raw=JSON.stringify(next);if(next.length>MAX_SESSIONS||raw.length>MAX_HISTORY_BYTES){historyWarning='历史容量已满，请删除不需要的会话；本次暂未保存';return false;}if(typeof window.AndroidBridge?.saveAgentHistory==='function'){if(!AndroidBridge.saveAgentHistory(raw))throw Error('save');}else localStorage.setItem(HISTORY_KEY,raw);historyWarning='';return true;}catch(_){historyWarning='历史保存失败，原有记录保留';return false;}}
  input.addEventListener('input',()=>{clearTimeout(draftTimer);draftTimer=setTimeout(saveSession,600);});
  window.addEventListener('pagehide',()=>{clearTimeout(draftTimer);saveSession();});
- function snapshotRows(){return [...messages.children].filter(n=>!n.matches('.nexa-agent-status,.agent-stream-preview')).map(n=>{
+ function snapshotRows(){return [...messages.children].filter(n=>!n.matches('.nexa-agent-status,.agent-stream-preview,.nexa-agent-file-success')).map(n=>{
   const box=n.querySelector('.ai-chat__bubble');if(box)return {type:'message',role:n.classList.contains('ai-chat__msg--user')?'user':'ai',text:String(box.dataset.raw||box.textContent).slice(0,50000),attachments:sentFiles.get(n)||[]};
   const receipt=receiptMeta.get(n);if(receipt)return {type:'receipt',data:receipt};
   const tr=traceMeta.get(n);if(tr)return {type:'trace',items:tr.map(x=>({...x}))};

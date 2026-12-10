@@ -43,7 +43,7 @@ async function request(cfg,options={}){
    let response=await send();
    // A provider may reject streaming explicitly. No local tools have executed at this point.
    if(stream&&[400,415,422].includes(response.status)){try{await response.body?.cancel();}catch(_){}stream=false;options.onPhase?.('fallback');arm(options.timeout||18000);response=await send();}
-   phase='body';if(!response.ok)throw httpError(response.status);arm(options.idle||45000);
+   phase='body';if(!response.ok)throw httpError(response.status);options.onPhase?.('response');arm(options.idle||45000);
    let value;
    if(stream&&/text\/event-stream/i.test(response.headers?.get?.('content-type')||'')){value=await decodeStream(response,options,arm);}
    else{const data=await response.json();if(data.error)throw Error('服务商返回错误，请检查模型及账户权限');value=data.choices?.[0]?.message?.content;}
