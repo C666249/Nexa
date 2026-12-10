@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.117 (versionCode 123)
+
+- Default-open real-time grey task trace. Model route/response/analysis-state/stream/validation are observed milestones, deduplicated per round, with breathing active dots and stroke-grown success ticks; tool counts show matches vs returned records, not claimed per-note reading. Current nine-grid and tenths-of-second clock remain, redundant two-row summary hidden. Completion waits for tick drawing then reverse-folds; historical traces stay collapsed and can be reopened. Follow only existing user-scroll intent, never show private reasoning or fake progress. Orbit 3.8px, keyboard, close animation, package identity and FMV repository unchanged. Device/CI validation pending.
+
 ## Stable 1.0.116 (versionCode 122)
 
 - User-selected 3.8px nominal orbit dot diameter (point=1.721; 2×1.104×1.721=3.799968 logical CSS px on 24px canvas). Depth variation unchanged; theoretical diameter range 2.71–4.89px. Keep uniform slate #47596c, short tails, arrow, orbit, surface, Agent reverse close and keyboard/attachment fixes unchanged. No FMV update. Device visual acceptance pending.

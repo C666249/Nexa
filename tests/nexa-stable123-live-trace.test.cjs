@@ -1,0 +1,22 @@
+const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs');
+const j=fs.readFileSync('ui/nexa-agent.js','utf8'),c=fs.readFileSync('ui/nexa.css','utf8');
+function fixture(){
+ function node(tag='div'){return {tag,namespaceURI:'svg',children:[],dataset:{},open:false,isConnected:true,append(...xs){this.children.push(...xs)},replaceChildren(...xs){this.children=xs},setAttribute(k,v){this[k]=v},querySelector(k){return this.children.find(x=>x.tag===k)},get lastElementChild(){return this.children.at(-1)},addEventListener(){},removeEventListener(){}}}
+ const turn={items:[],modelRound:1},messages={insertBefore(){},append(){}},traceMeta=new WeakMap();let clock=0;
+ const env={turn,messages,traceMeta,statusNode:null,document:{createElement:node,createElementNS:(ns,t)=>node(t)},performance:{now:()=>++clock},reduceMotion:()=>false,scroll(){},paintStatusSteps(){},follow:true,manualScroll:false,closed:false};
+ const keys=Object.keys(env),section=j.slice(j.indexOf(' function traceSurface()'),j.indexOf(' function readLabel('));
+ return {...env,...new Function(...keys,section+';return {trace,beginTool,requestTrace,finishRequestStage,restoreTrace};')(...Object.values(env))};
+}
+test('live observed phases open automatically, dedupe chunks and count only actual tools',()=>{
+ const h=fixture();h.requestTrace('send','Agnes');a.equal(h.turn.trace.open,true);a.equal(h.turn.items[0].state,'running');
+ h.requestTrace('response');h.requestTrace('reasoning');h.requestTrace('reasoning');h.requestTrace('stream');h.requestTrace('stream');h.requestTrace('validate');h.finishRequestStage('success');
+ a.equal(h.turn.items.length,5);a.ok(h.turn.items.every(i=>i.state==='success'));a.equal(h.turn.trace.querySelector('summary').textContent,'任务进度');
+ const finish=h.beginTool('检索笔记');a.equal(h.turn.items.at(-1).state,'running');finish('success','11 项匹配 · 本批返回 11 项');finish('failure');a.equal(h.turn.items.at(-1).state,'success');a.match(h.turn.items.at(-1).label,/11 项匹配/);a.match(h.turn.trace.querySelector('summary').textContent,/1\/1/);
+ h.turn.modelRound=2;h.requestTrace('send','Agnes');h.requestTrace('retry','Agnes');a.equal(h.turn.items.at(-2).state,'unknown');h.finishRequestStage('cancelled');a.equal(h.turn.items.at(-1).state,'cancelled');
+});
+test('live SVG dots breathe and completed strokes draw; history restores collapsed; real events wired',()=>{
+ const h=fixture();const finish=h.beginTool('读取笔记');const row=h.turn.trace.lastElementChild.children[0];a.equal(row.children[0].children[0].tag,'circle');finish('success');a.equal(row.children[0].children[0].pathLength,'1');
+ a.match(c,/nexaTraceBreathing 1\.65s ease-in-out infinite/);a.match(c,/stroke-dashoffset:1;animation:nexaTraceCheck/);a.match(c,/@keyframes nexaTraceCheck\{0%\{stroke-dashoffset:1\}100%\{stroke-dashoffset:0\}\}/);
+ a.match(j,/rows=\[\.\.\.body.children\]\.reverse\(\)/);a.match(j,/if\(follow&&!manualScroll&&statusNode/);a.match(j,/requestTrace\('stream'\)/);a.match(j,/requestTrace\('validate'\)/);a.match(j,/项匹配 · 本批返回/);a.match(j,/finishRequestStage\('cancelled'\)/);
+ a.match(j,/point:1\.721,depth:\.65/);for(const p of ['nexa-agent.js','nexa.css'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
+});

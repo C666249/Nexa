@@ -1,0 +1,3 @@
+# Stable 1.0.117 / 123
+
+Expose existing observed tool traces by default during the turn. Append deduplicated model request stages, preserve real elapsed time; check marks represent completed observed milestones, unknown/cancel/failure are distinct. Search matches are not individually read notes. Do not expose reasoning_content, invent intermediate activity or use fake progress. Grey rows grow in; active dots breathe; SVG pathLength=1 draws success checks; after 560ms fold bottom-to-top, manual summary click cancels auto-fold. Existing scroll ownership and 3.8px orbit untouched. FMV untouched. Device acceptance pending.
