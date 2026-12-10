@@ -1,0 +1,3 @@
+# Stable 1.0.114 / 120
+
+Increase current orbit dot radius by 1.9x (1.15 → 2.185) rather than using 1.95 as an absolute factor. Per-dot radial gradient and upper-left highlight, violet/blue, orange/yellow, icy blue/green, color-matched short tails. Orange highlight slightly lightened to #ffe4ae for contrast. Renderer adds optional gradient material with solid fallback; existing line and starlight styles remain supported. No FMV repository update, no orbit geometry, visibility, map UI, signing or storage change. Numerical bounds and mock Canvas rendering checked; physical-device appearance pending.

@@ -1,0 +1,11 @@
+const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),api=require('../ui/fmv-orbit-motion.js'),renderer=require('../ui/fmv-orbit-canvas.js');
+test('gradient balls use three distinct material stops, depth ordering and 1.9x prior radius',()=>{
+const j=fs.readFileSync('ui/nexa-agent.js','utf8'),geom=new Function('FMVOrbit',j.slice(j.indexOf('function latestJumpGeometry('),j.indexOf('let jumpIconFrame'))+';return latestJumpGeometry')(api);
+const style=new Function('return '+j.match(/FMVOrbitCanvas\.paint\(ctx,latestJumpGeometry\(jumpPhase,jumpMorph\),(\{[^\n]+\})\);/)[1])();
+a.equal(style.dotStyle,'gradient');a.deepEqual(style.dotGradients,[['#b79cff','#8b6cff','#4e8dff'],['#ffe4ae','#ffb45d','#ffd84d'],['#a9eeff','#67d8ff','#67e3b8']]);
+for(let k=0;k<960;k++){const t=k/960,old=api.frame(t,0,{point:1.15}),g=geom(t,0);for(const p of g.dots){const q=old.dots.find(v=>v.i===p.i);a.ok(Math.abs(p.r/q.r-1.9)<1e-10);a.ok(p.x-p.r>=0&&p.x+p.r<=24&&p.y-p.r>=0&&p.y+p.r<=24);}}
+const fills=[],strokes=[],gradients=[],ctx={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},arc(){},fill(){fills.push(this.fillStyle)},stroke(){strokes.push(this.strokeStyle)},createRadialGradient(...args){const stops=[];const gradient={args,stops,addColorStop(at,color){stops.push([at,color])}};gradients.push(gradient);return gradient;}};
+const g=geom(.17,0);renderer.paint(ctx,g,style);a.equal(gradients.length,3);a.equal(fills.length,3);g.dots.forEach((p,i)=>{a.deepEqual(gradients[i].stops,[[0,style.dotGradients[p.i][0]],[.44,style.dotGradients[p.i][1]],[1,style.dotGradients[p.i][2]]]);a.ok(gradients[i].args[0]<p.x&&gradients[i].args[1]<p.y);a.equal(fills[i],gradients[i]);});a.ok(strokes.every(c=>style.dotColor.includes(c)));
+fills.length=0;strokes.length=0;gradients.length=0;renderer.paint(ctx,geom(.2,1),style);a.equal(gradients.length,0);a.equal(fills.length,0);a.ok(strokes.includes('#47596c'));
+a.match(j,/latestButton.hidden=closed\|\|atBottom\(\)\|\|!userAway/);a.equal(fs.readFileSync('ui/fmv-orbit-canvas.js','utf8'),fs.readFileSync('android/app/src/main/assets/fmv-orbit-canvas.js','utf8'));
+});

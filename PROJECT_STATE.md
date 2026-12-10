@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.114 (versionCode 120)
+
+- Three-axis orbit material: point radius 2.185 (1.90x Stable 119), three per-sphere radial gradients purple-blue, orange-yellow, ice-blue-green; upper-left highlight, no extra halo; matching short fading trails (.034, 14 samples, .42 opacity, .68 width). Retain 24px drawing surface/35px button, original orbit, depth, dark slate arrow, scroll-intent gate and compact map toolbar. Nexa-local optional Canvas material extension only; FMV repository and pure geometry untouched. Device validation pending.
+
 ## Stable 1.0.113 (versionCode 119)
 
 - Nexa-only compact mind-map toolbar: five icons for layout cycle, fit, combined branch toggle, fullscreen and more. All five existing layouts remain; explicit +/- and PNG in popup; existing pinch retained. Menu closes on outside tap, Escape, system back before fullscreen; fullscreen restores viewport/controls. Layout changes reuse prior node positions. Inline fitted maps no longer own vertical scroll; zoomed maps and fullscreen retain pan. Source note, chart/table actions, orbit preset and identity unchanged. FMV repository untouched. Device acceptance pending.
