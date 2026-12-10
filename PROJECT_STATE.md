@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.90 (versionCode 96)
+
+- Agent history is a compact borderless title list grouped by local last-updated date (M/D in current year, YYYY/M/D otherwise). Retain search, snippets, current highlight, management and pinned-first group ordering; 42px standard rows and 52px search snippet rows. Attachment capsules retain geometry and blue gradient, using new rounded pen-like SVG contours and refined typography. Preserve 14px composer inset, all existing tools and motion, fixed signing. Actual device acceptance pending.
+
 ## Stable 1.0.89 (versionCode 95)
 
 - Composer outer horizontal inset changes from 8px to 14px per side by user request. Preserve 36px inlaid buttons, capsule shape, contour morph, keyboard handling, edit and tool behavior, package identity and fixed signing.

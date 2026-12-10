@@ -1,7 +1,7 @@
 /* Keyboard-aware Agent sheet and bounded model/tool loop. */
 (function(){
  'use strict';
- const {createRuntime,parseReply,systemPrompt,readOnly,canAutoExecute,composerAction,composerMorphPath,reviseImportCandidates,selectedImportCandidates,importWriteRequiresSelection,own,boundedHistory,compactToolResult,historyFromRows,historicalKnownRows}=NexaAgentCore;
+ const {createRuntime,parseReply,systemPrompt,readOnly,canAutoExecute,groupHistoryDates,composerAction,composerMorphPath,reviseImportCandidates,selectedImportCandidates,importWriteRequiresSelection,own,boundedHistory,compactToolResult,historyFromRows,historicalKnownRows}=NexaAgentCore;
  const runtime=createRuntime(NexaAgentHost),$=id=>document.getElementById(id);
  const modal=$('aiChatModal'),messages=$('aiChatMessages'),input=$('aiChatInput'),sendBtn=$('aiChatSend'),providerBtn=$('aiProviderBtn');
  if(!modal||!messages||!input||!sendBtn||!providerBtn)return;
@@ -224,8 +224,13 @@
  plus.className='nexa-agent-plus';plus.setAttribute('aria-label','添加图片或文件');plus.setAttribute('aria-expanded','false');plus.innerHTML='<span class="nexa-agent-plus-rotor" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>';const composer=document.createElement('div');composer.className='nexa-agent-composer';inputRow.insertBefore(composer,input);composer.append(plus,input,sendBtn);
  const attachments=document.createElement('div');attachments.className='nexa-agent-attachments';attachments.hidden=true;inputRow.before(attachments);
  const attachMenu=document.createElement('div');attachMenu.className='nexa-agent-attach-menu';attachMenu.inert=true;attachMenu.setAttribute('aria-hidden','true');inputRow.append(attachMenu);
- function attachmentChoice(label,kind,d){const b=button('',()=>pickAttachment(kind));b.className='nexa-agent-attach-capsule';b.dataset.kind=kind;b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';const span=document.createElement('span');span.textContent=label;b.append(span);return b;}
- attachMenu.append(attachmentChoice('图片','image','M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01'),attachmentChoice('文件','file','M7 3h7l4 4v14H7zM14 3v5h4M10 12h5M10 16h5'));
+ // Rounded, lightly asymmetric pen strokes; fixed 22px icon and original capsule metrics.
+ const attachmentInk={
+  image:'<path d="M5.2 4.8 Q11.8 4.4 18.8 4.8 Q20 4.9 20 6.3 L19.9 17.8 Q19.8 19.2 18.4 19.2 L5.4 19.1 Q4 19 4 17.6 L4.1 6.5 Q4.1 5 5.2 4.8Z"/><path d="M4.4 16.6 L8.8 12.1 Q9.3 11.6 9.8 12.1 L13 15.2 L15.5 12.8 Q16 12.3 16.5 12.9 L19.7 16.1"/><circle cx="14.8" cy="8.6" r="1.6"/>',
+  file:'<path d="M7.3 3.7 L13.4 3.7 Q14 3.7 14.4 4.2 L18.9 8.6 L18.8 19.1 Q18.7 20.4 17.4 20.4 L7.2 20.3 Q5.9 20.2 5.9 18.9 L6 5.1 Q6 3.8 7.3 3.7Z"/><path d="M13.9 4.1 L13.9 7.5 Q13.9 8.7 15.2 8.7 L18.5 8.7"/><path d="M9.1 12.1 Q12 11.9 15.5 12.1 M9.1 15.5 Q11.4 15.3 14.5 15.5"/>'
+ };
+ function attachmentChoice(label,kind){const b=button('',()=>pickAttachment(kind));b.className='nexa-agent-attach-capsule';b.dataset.kind=kind;b.setAttribute('aria-label',label);b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+attachmentInk[kind]+'</svg>';const span=document.createElement('span');span.textContent=label;b.append(span);return b;}
+ attachMenu.append(attachmentChoice('图片','image'),attachmentChoice('文件','file'));
  plus.setAttribute('aria-description','选择附件仅在本地准备，发送时才交给所选 AI 服务商。');
  // One persistent icon and menu: CSS transitions reverse from the current presentation state.
  function toggleAttachment(value){const next=!!value&&!busy&&!readerOpen&&!drawerOpen;if(next===attachmentOpen)return;attachmentOpen=next;attachMenu.inert=!next;attachMenu.setAttribute('aria-hidden',String(!next));plus.setAttribute('aria-expanded',String(next));attachMenu.classList.toggle('is-open',next);}
@@ -719,10 +724,11 @@
  }
  function paintHistory(animate=true){
   const q=historyInput.value.trim(),hits=historyMatches(sessions,q);historyList.replaceChildren();historyClear.hidden=!q;historyCount.textContent=historyWarning||(q?'找到 '+hits.length+' 个会话':'共 '+sessions.length+' 个会话');
-  for(const [i,hit] of hits.entries()){const s=hit.session,b=button('',()=>switchSession(s.id,q));b.className='nexa-agent-history-item';b.style.setProperty('--history-delay',animate?Math.min(i*35,175)+'ms':'0ms');b.setAttribute('aria-current',String(s.id===currentSessionId));
-   const title=document.createElement('span');title.textContent=(s.pinned?'置顶 · ':'')+s.title;const time=document.createElement('small');time.textContent=new Date(s.updated).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});b.append(title);
-   if(hit.snippet){const detail=document.createElement('span');detail.className='nexa-agent-history-snippet';detail.textContent=hit.snippet;b.append(detail);}b.append(time);const item=document.createElement('div');item.className='nexa-history-wrap';const more=button('···',()=>historyActions(s,item));more.className='nexa-history-more';more.setAttribute('aria-label','管理会话 '+s.title);item.append(b,more);historyList.append(item);
-  }if(!hits.length){const empty=document.createElement('p');empty.textContent=q?'没有匹配的历史对话':'暂无历史对话';historyList.append(empty);}
+  let i=0;for(const group of groupHistoryDates(hits)){const heading=document.createElement('div');heading.className='nexa-agent-history-date';heading.textContent=group.label;heading.setAttribute('role','heading');heading.setAttribute('aria-level','3');historyList.append(heading);
+  for(const hit of group.hits){const s=hit.session,b=button('',()=>switchSession(s.id,q));b.className='nexa-agent-history-item';b.style.setProperty('--history-delay',animate?Math.min(i++*35,175)+'ms':'0ms');b.setAttribute('aria-current',String(s.id===currentSessionId));
+   const title=document.createElement('span');title.textContent=(s.pinned?'置顶 · ':'')+s.title;b.append(title);
+   if(hit.snippet){const detail=document.createElement('span');detail.className='nexa-agent-history-snippet';detail.textContent=hit.snippet;b.append(detail);b.classList.add('has-snippet');}const item=document.createElement('div');item.className='nexa-history-wrap';const more=button('···',()=>historyActions(s,item));more.className='nexa-history-more';more.setAttribute('aria-label','管理会话 '+s.title);item.append(b,more);historyList.append(item);
+  }}if(!hits.length){const empty=document.createElement('p');empty.textContent=q?'没有匹配的历史对话':'暂无历史对话';historyList.append(empty);}
   if(!animate)historyList.scrollTop=0;
  }
  // Keep row surfaces alive throughout the reverse motion. The sheet alone owns the
