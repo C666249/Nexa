@@ -1524,3 +1524,33 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .nexa-session-paper-particles{position:absolute;pointer-events:none;z-index:5;display:block}
 .ai-chat-modal.nexa-agent .nexa-session-dissolving .ai-chat__input-row{pointer-events:none}
 .ai-chat-modal.nexa-agent .nexa-session-dissolving .ai-chat__messages{overflow:hidden;pointer-events:none}
+
+/* Stable 109: Study Hub inspired grid, with the compact width and scroll contract unchanged. */
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap table{border-collapse:separate;border-spacing:0;border:1px solid #dce1e7;border-radius:9px;overflow:hidden}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap :is(th,td){border-right:1px solid #e1e5ea;border-bottom:1px solid #e1e5ea;padding:6px 9px}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap :is(th,td):last-child{border-right:0}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap th{background:#eef2f7;color:#344052;border-bottom:1px solid #dce1e7}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap tbody tr:nth-child(even) td{background:#f5f7fa}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap tbody td:first-child{font-weight:600}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap :is(th,td):first-child{padding-left:9px}
+/* Model settings is a separate top layer, not a child of the chat flow. */
+.ai-chat-modal.nexa-agent .nexa-agent-config-layer{position:absolute;inset:0 0 var(--ai-ime-space,0px) 0;z-index:90;display:grid;place-items:center;padding:14px;box-sizing:border-box;isolation:isolate}
+.ai-chat-modal.nexa-agent .nexa-agent-config-layer[hidden]{display:none!important}
+.nexa-agent-config-shade{position:absolute;inset:0;background:#45404c32;-webkit-backdrop-filter:blur(12px) saturate(.85);backdrop-filter:blur(12px) saturate(.85);opacity:0;transition:opacity 220ms ease;touch-action:none}
+.nexa-agent-config-layer.is-open .nexa-agent-config-shade{opacity:1}
+.ai-chat-modal.nexa-agent .nexa-agent-config-layer .nexa-agent-settings{position:relative;z-index:1;display:flex;flex-direction:column;box-sizing:border-box;width:min(100%,390px);max-height:100%;min-height:0;margin:0;padding:18px 16px 14px;border:1px solid #ffffffb5;border-radius:23px;background:linear-gradient(140deg,#fff 0%,#f7f8fa 100%);box-shadow:0 18px 54px #29324235;overflow:hidden;animation:none!important;opacity:0;transform:translateY(12px) scale(.98);transition:opacity 220ms ease,transform 280ms cubic-bezier(.18,.78,.24,1)}
+.ai-chat-modal.nexa-agent .nexa-agent-config-layer.is-open .nexa-agent-settings{opacity:1;transform:none}
+.nexa-agent-config-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;margin-bottom:10px}
+.nexa-agent-config-head strong{font-size:17px;font-weight:650;color:#22262b}
+.ai-chat-modal.nexa-agent .nexa-agent-config-head .nexa-agent-config-close{display:grid;place-items:center;width:32px;height:32px;min-height:32px;min-width:32px;border:0;border-radius:50%;background:#eef0f3;color:#4b525b;padding:0}
+.nexa-agent-config-close svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+.nexa-agent-config-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:1px 2px 8px}
+.nexa-agent-config-group{margin:0 0 12px}.nexa-agent-config-group[hidden]{display:none!important}
+.nexa-agent-config-label{display:block;color:#58616e;font-size:11px;font-weight:600;margin-bottom:5px}
+.nexa-agent-config-layer .nexa-agent-config-row{margin-top:0}
+.ai-chat-modal.nexa-agent .nexa-agent-config-layer .nexa-agent-settings input{background:#edf0f4;box-shadow:none;border:1px solid #e1e5eb;border-radius:12px;min-height:40px;margin:0;padding:9px 11px}
+.nexa-agent-config-layer .nexa-agent-settings p{color:#727a85;font-size:11px;line-height:1.55}
+.nexa-agent-config-layer .nexa-agent-controls{display:grid;grid-template-columns:1fr 1fr;gap:7px;flex:none;padding-top:10px;border-top:1px solid #e3e6eb}
+.ai-chat-modal.nexa-agent .nexa-agent-config-layer .nexa-agent-controls button{min-height:37px;padding:7px 10px;background:#edf0f4;color:#4b5665;font-size:12px}
+.ai-chat-modal.nexa-agent .nexa-agent-config-layer .nexa-agent-controls button.primary{background:#2378c6;color:#fff}
+@media(prefers-reduced-motion:reduce){.nexa-agent-config-shade,.ai-chat-modal.nexa-agent .nexa-agent-config-layer .nexa-agent-settings{transition:none!important}}

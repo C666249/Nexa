@@ -28,6 +28,15 @@ function validateBlock(b){
   const node=(n,depth)=>{obj(n,['label','children']);if(++count>48||depth>5)fail('导图节点或层级超限');return {label:str(n.label,100),children:own(n,'children')?arr(n.children,0,12).map(x=>node(x,depth+1)):[]};};
   return {type:b.type,title:str(b.title,160),root:node(b.root,0),...(own(b,'layout')?{layout:b.layout}:{})};
  }
+ if(['cards','timeline','steps','metrics'].includes(b.type)){
+  obj(b,['type','title','items','note']);
+  const items=arr(b.items,1,b.type==='cards'?8:b.type==='metrics'?6:12).map(item=>{
+   if(b.type==='metrics'){obj(item,['label','value','unit','detail']);return {label:str(item.label,80),value:typeof item.value==='number'?number(item.value):str(item.value,48),unit:own(item,'unit')?str(item.unit,16,true):'',detail:own(item,'detail')?str(item.detail,180,true):''};}
+   if(b.type==='timeline'){obj(item,['when','title','detail']);return {when:str(item.when,60),title:str(item.title,100),detail:own(item,'detail')?str(item.detail,600,true):''};}
+   obj(item,['title','detail']);return {title:str(item.title,100),detail:str(item.detail,600,true)};
+  });
+  return {type:b.type,title:str(b.title,160),items,note:own(b,'note')?str(b.note,400,true):''};
+ }
  if(b.type==='artifact'){
   obj(b,['type','title','format','content']);if(!formats.includes(b.format))fail('不支持的文件格式');
   let content=str(b.content,18000);
@@ -38,7 +47,7 @@ function validateBlock(b){
  fail('未知输出类型');
 }
 function validateOutput(blocks){return arr(blocks,1,6).map(validateBlock);}
-const protocol='还可输出 {"output":[...]}，每次最多6块，块类型：{"type":"markdown","text":"正文"}；{"type":"chart","title":"标题","kind":"bar|line|pie","unit":"单位","data":[{"label":"标签","value":1}],"note":"数据来源"}；{"type":"table","title":"标题","columns":["列"],"rows":[["值"]]}；{"type":"mindmap","title":"标题","layout":"auto|radial|vertical|horizontal|flow","root":{"label":"中心","children":[{"label":"分支"}]}}；{"type":"artifact","title":"文件名不含扩展名","format":"docx|pdf|html|md|json|txt","content":"Markdown 正文（docx/pdf/html/md）或实际 JSON 字符串、TXT"}。仅当用户明确要求导图或知识层级确实适合可视化时使用 mindmap；概念解释优先正文，人物/理论比较优先 table 或 Markdown 表格，过程可选择 flow；不要每次都输出思维导图。选择合适的 layout：radial 为知识归纳，vertical 为分类层级，horizontal 为深层结构，flow 为顺序过程，auto 自动适配。节点简明，正文补充解释。用户要求思维导图必须使用 mindmap 块，禁止 ASCII 字符树或 Markdown 代码块代替。已有本地统计结果时不要重复生成同一数据图表。仅用户要求文件时输出 artifact，不输出任意 HTML/JS/SVG 代码；文件由宿主真实生成。真实使用统计先调用 note_activity / todo_stats，宿主已呈现真实图表，不重复编造数字；根据实际笔记生成导图或文档先检索后 read_note。用户给定数据/概念示例可用 chart/table，并明确来源。';
+const protocol='还可输出 {"output":[...]}，每次最多6块，块类型：{"type":"markdown","text":"正文"}；{"type":"chart","title":"标题","kind":"bar|line|pie","unit":"单位","data":[{"label":"标签","value":1}],"note":"数据来源"}；{"type":"table","title":"标题","columns":["列"],"rows":[["值"]]}；{"type":"mindmap","title":"标题","layout":"auto|radial|vertical|horizontal|flow","root":{"label":"中心","children":[{"label":"分支"}]}}；{"type":"cards","title":"标题","items":[{"title":"要点或方案","detail":"解释"}]}；{"type":"steps","title":"标题","items":[{"title":"动作","detail":"说明"}]}；{"type":"timeline","title":"标题","items":[{"when":"日期或阶段","title":"事件","detail":"说明"}]}；{"type":"metrics","title":"标题","items":[{"label":"指标","value":42,"unit":"项","detail":"解释"}]}；{"type":"artifact","title":"文件名不含扩展名","format":"docx|pdf|html|md|json|txt","content":"Markdown 正文（docx/pdf/html/md）或实际 JSON 字符串、TXT"}。先理解用户目的和数据结构，再从这些展示工具自主选择；没有可视化收益时只给正文，不必每轮展示组件。只有同维度多对象比较时才用 table 或 Markdown 表格；独立方案、优缺点、案例用 cards；操作指南、工作流程用 steps；有明确时间或阶段顺序的事件用 timeline；少量已知关键指标用 metrics；真实数值比较用 bar，时间趋势用 line，非负整体占比用 pie。知识层级用 mindmap，连续流程也可选 flow。可将必要的 markdown 正文与一两种真正有用的组件组合，避免重复同一内容或机械套模板。明确要求某种形式时优先遵从，不编造数据、时间或指标。选择合适的 layout：radial 为知识归纳，vertical 为分类层级，horizontal 为深层结构，flow 为顺序过程，auto 自动适配。节点简明，正文补充解释。用户要求思维导图必须使用 mindmap 块，禁止 ASCII 字符树或 Markdown 代码块代替。已有本地统计结果时不要重复生成同一数据图表。仅用户要求文件时输出 artifact，不输出任意 HTML/JS/SVG 代码；文件由宿主真实生成。真实使用统计先调用 note_activity / todo_stats，宿主已呈现真实图表，不重复编造数字；根据实际笔记生成导图或文档先检索后 read_note。用户给定数据/概念示例可用 chart/table，并明确来源。';
 const NS='http://www.w3.org/2000/svg',colors=['#8e7ba6','#759b91','#91a3c0','#c0a37f','#b6a0bb','#7b9caa'];
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;}
 function svgEl(tag,props={},text){const e=document.createElementNS(NS,tag);Object.entries(props).forEach(([k,v])=>e.setAttribute(k,String(v)));if(text!=null)e.textContent=text;return e;}
@@ -149,7 +158,7 @@ function statsIntent(text){
  const period=/(30天|三十天|本月|一个月)/.test(t)?'month':/(7天|七天|一周|这周|本周|最近几天)/.test(t)?'week':'today';
  return {period};
 }
-function visualKey(b){if(b.type==='chart')return 'chart:'+JSON.stringify(b.data.map(x=>[x.label,x.value]).sort((a,z)=>String(a[0]).localeCompare(String(z[0]))||a[1]-z[1]));if(b.type==='table')return 'table:'+JSON.stringify([b.columns,b.rows]);return b.type+':'+JSON.stringify(b.root||b.content||b.text);}
+function visualKey(b){if(b.type==='chart')return 'chart:'+JSON.stringify(b.data.map(x=>[x.label,x.value]).sort((a,z)=>String(a[0]).localeCompare(String(z[0]))||a[1]-z[1]));if(b.type==='table')return 'table:'+JSON.stringify([b.columns,b.rows]);return b.type+':'+JSON.stringify(b.root||b.items||b.content||b.text);}
 function enhanceTableScroll(viewport){
  viewport.classList.add('fmv-table-scroll');for(const cell of viewport.querySelectorAll('th,td')){cell.classList.toggle('fmv-cell-long',Array.from(cell.textContent||'').length>38||!!cell.querySelector('br,p,ul,ol'));}const sync=()=>{const max=viewport.scrollWidth-viewport.clientWidth;viewport.dataset.scrollStart=String(viewport.scrollLeft>2);viewport.dataset.scrollEnd=String(max-viewport.scrollLeft>2);};
  if(viewport._fmvTableScroll){viewport._fmvTableScroll();}viewport.addEventListener('scroll',sync,{passive:true});requestAnimationFrame(sync);
@@ -159,8 +168,19 @@ function enhanceTableScroll(viewport){
 let expandedDialog=null;
 function closeExpanded(){if(!expandedDialog?.open)return false;expandedDialog.close();return true;}
 function fitScale(w,h,vw,vh){return Math.max(.12,Math.min(1.1,(Math.max(1,vw)-8)/Math.max(1,w),(Math.max(1,vh)-8)/Math.max(1,h)));}
+function renderCollection(b){
+ const section=el('section',null,'fmv-agent-output fmv-output-collection fmv-collection-'+b.type),head=el('strong',b.title),list=el('div',null,'fmv-collection-list');section.append(head,list);
+ for(const [i,item] of b.items.entries()){
+  const row=el('article',null,'fmv-collection-item');
+  if(b.type==='metrics'){row.append(el('small',item.label,'fmv-metric-label'));const value=el('div',null,'fmv-metric-value');value.append(el('span',String(item.value)),el('small',item.unit||''));row.append(value);if(item.detail)row.append(el('p',item.detail));}
+  else if(b.type==='cards'){row.append(el('strong',item.title));if(item.detail)row.append(el('p',item.detail));}
+  else{const marker=el('span',b.type==='steps'?String(i+1):'', 'fmv-collection-marker'),body=el('div',null,'fmv-collection-body');if(b.type==='timeline')body.append(el('small',item.when,'fmv-timeline-date'));body.append(el('strong',item.title));if(item.detail)body.append(el('p',item.detail));row.append(marker,body);}
+  list.append(row);
+ }
+ if(b.note)section.append(el('small',b.note,'fmv-output-note'));return section;
+}
 function renderVisual(raw,{onImage,onTable}={}){
- const b=validateBlock(raw);if(!['chart','mindmap','table'].includes(b.type))fail('不是可视化块');
+ const b=validateBlock(raw);if(['cards','timeline','steps','metrics'].includes(b.type))return renderCollection(b);if(!['chart','mindmap','table'].includes(b.type))fail('不是可视化块');
  const root=el('section',null,'fmv-agent-output fmv-output-'+b.type),head=el('strong',b.title),viewport=el('div',null,'fmv-output-viewport'),controls=el('div',null,'fmv-output-actions');root.append(head,viewport,controls);
  const btn=(t,fn)=>{const e=el('button',t);e.type='button';e.onclick=fn;controls.append(e);return e;};
  let current=null,collapsed=new Set(),kind=b.kind,tableMode=false,zoom=1,mapMode=b.layout||'auto',autoFit=true,dialog=null;

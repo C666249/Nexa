@@ -1,5 +1,11 @@
 # Nexa Project State
 
+## Stable 1.0.103 (versionCode 109)
+
+- Both GFM and structured tables use a compact Study Hub-inspired grid: subtle horizontal/vertical lines, tinted header, alternating rows, rounded outline; horizontal-only local scrolling remains.
+- Adds bounded native DOM cards, ordered steps, timeline and metric blocks alongside existing charts, tables and adaptive mindmaps. Model selects presentation according to intent and data, with prose-only allowed; no executable model UI.
+- Model settings moved into an independent blurred, rounded overlay with explicit close/save/cancel, layered Back, focus isolation and native IME space. Chat and key storage are retained. Device verification pending.
+
 ## Stable 1.0.102 (versionCode 108)
 
 - Agent Markdown and structured tables use compact natural-width rows and a horizontal-only local scroll surface; vertical travel belongs to the parent chat. Short cells remain on one line, long cells may wrap at a bounded width.
