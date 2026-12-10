@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.110 (versionCode 116)
+
+- Replace rejected chaotic trajectory with FMV-ORBIT-MOTION-001, fixed source C666249/FMV@7e0f039e7e1b48dcccc4fdbec33a909274aec57f. Three-axis precession is the selected default; 3/5-point circles available in reusable core and FMV lab, not a new in-app settings selector. Black solid dots, brighter white tapered starlight trails with subtle contrast outline, black down arrow. Existing 35px surface/48px hit target, busy morph, inline green grid/time and strict manual-scroll visibility retained. Device acceptance pending.
+
 ## Stable 1.0.109 (versionCode 115)
 
 - Three unequal masses in 3D Newtonian encounter sequence, offline RK4, relative energy drift < 5e-8, 570 display samples, 18s loop with visual-only blend. Depth scaling, variable speed and separation, three faint colored trails. Existing arrow morph and strict manual-scroll visibility gate unchanged. Device acceptance pending.

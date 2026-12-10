@@ -1,0 +1,3 @@
+# Stable 1.0.110 / 116
+
+FMV-ORBIT-MOTION-001 v1: source pinned to https://github.com/C666249/FMV/tree/7e0f039e7e1b48dcccc4fdbec33a909274aec57f. Reuse both pure geometry and Canvas painter byte-for-byte; scripts load locally before agent. Nexa defaults to precession (9.6s), 12 trail samples, .035 phase length, .88 opacity, .76 logical stroke width, black #111111 points and arrow, white #ffffff starlight with subtle dark underlay for contrast on light background. Three approved modes retained in engine; only precession used by current button. No preference change, no updater or storage changes. Source math/renderer/intent tests; device visual acceptance pending.
