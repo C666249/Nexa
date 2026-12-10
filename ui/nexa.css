@@ -1656,14 +1656,14 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-trace .nexa-trace-header::before{content:none;display:none}
 .nexa-trace-header::-webkit-details-marker{display:none}
 .ai-chat-modal.nexa-agent .nexa-trace-header .nexa-agent-green-grid{width:14px;height:14px;flex:0 0 14px;gap:1px;align-self:center}
-.ai-chat-modal.nexa-agent .nexa-trace-header .nexa-agent-green-grid i{background:#649783;opacity:.25;border-radius:1px;transform:none;animation:none}
-.ai-chat-modal.nexa-agent .nexa-agent-trace[data-live=true] .nexa-trace-header:not(.awaiting-choice) .nexa-agent-green-grid i{animation:nexaTraceGridWave 1.4s linear infinite;animation-delay:calc(var(--step,0)*.14s - 1.4s)}
+.ai-chat-modal.nexa-agent .nexa-trace-header .nexa-agent-green-grid i{background:#269b61;opacity:.25;border-radius:1px;transform:none;animation:none}
+.ai-chat-modal.nexa-agent .nexa-agent-trace[data-live=true] .nexa-trace-header .nexa-agent-green-grid i{animation:nexaTraceGridWave 1.4s linear infinite;animation-delay:calc(var(--step,0)*.14s - 1.4s)}
 .ai-chat-modal.nexa-agent .nexa-agent-trace:not([data-live]) .nexa-trace-header .nexa-agent-green-grid i{opacity:.72}
 .ai-chat-modal.nexa-agent .nexa-trace-header .nexa-agent-status-time{font-size:12px;margin:0;white-space:nowrap}
 .nexa-trace-chevron{width:6px;height:6px;border-right:1.4px solid currentColor;border-top:1.4px solid currentColor;transform:rotate(45deg);margin:0 3px 0 5px;opacity:.65;transition:transform 220ms cubic-bezier(.18,.78,.24,1)}
 .nexa-agent-trace[open] .nexa-trace-chevron{transform:rotate(135deg)}
 .ai-chat-modal.nexa-agent .nexa-agent-trace-body{box-sizing:border-box;padding:4px 0 6px 2px}
-@keyframes nexaTraceGridWave{0%,100%{opacity:.25}35%{opacity:1}}
+@keyframes nexaTraceGridWave{0%,100%{opacity:.30}35%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-trace-header .nexa-agent-green-grid i{animation:none!important;opacity:.65}.nexa-trace-chevron{transition:none}}
 
 /* Stable 125 — expandable sidebar navigation and user-owned Markdown memory workspace. */
@@ -1686,3 +1686,16 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .nexa-memory-candidate p{font-size:13px;line-height:1.6;margin:6px 0;overflow-wrap:anywhere}
 .nexa-memory-candidate-actions{display:flex;justify-content:flex-end;gap:6px}
 .nexa-memory-editor{box-sizing:border-box;resize:none;flex:1;min-height:160px;width:100%;padding:12px;border:1px solid #cdd3d7;border-radius:12px;background:var(--agent-surface,#fbf9f6);color:var(--agent-ink,#24282d);font:13px/1.7 ui-monospace,monospace;outline:none;user-select:text;-webkit-user-select:text}
+
+/* Stable 126: anchored turn trace, independently docked decisions, visible actual memory excerpts. */
+.ai-chat-modal.nexa-agent .nexa-agent-choice-dock{position:relative;z-index:5;flex:0 1 auto;min-height:0;max-height:46%;overflow:auto;overscroll-behavior:contain;padding:4px 15px 3px;scrollbar-width:none;isolation:isolate}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-dock[hidden]{display:none!important}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-dock>.is-docked-choice{width:100%;max-width:none;box-sizing:border-box;margin:0;box-shadow:0 6px 18px #28344819;border-color:#dce4e8;animation:nexaChoiceDockIn 260ms cubic-bezier(.18,.78,.24,1) both}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-dock .nexa-agent-confirm-actions{position:sticky;bottom:0;background:var(--agent-surface,#fff);padding:8px 0 2px;z-index:1}
+@keyframes nexaChoiceDockIn{from{opacity:0;transform:translateY(10px);clip-path:inset(0 0 100% 0)}to{opacity:1;transform:none;clip-path:inset(0)}}
+.ai-chat-modal.nexa-agent .nexa-agent-trace-entry .nexa-memory-audit-toggle{display:block;border:0;background:transparent;color:#347953;font-size:11.5px;padding:3px 0;min-height:28px;text-align:left;cursor:pointer}
+.ai-chat-modal.nexa-agent .nexa-memory-audit-content{display:block;margin-top:5px;padding:8px 9px;background:#edf4ef;border-radius:9px;min-width:0;color:#4a6053}
+.ai-chat-modal.nexa-agent .nexa-memory-audit-content[hidden]{display:none}
+.ai-chat-modal.nexa-agent .nexa-memory-audit-content small{display:block;color:#597364;white-space:normal;line-height:1.5}
+.ai-chat-modal.nexa-agent .nexa-memory-audit-content pre{font:11.5px/1.6 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;max-height:230px;overflow:auto;margin:6px 0 0;user-select:text}
+@media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-agent-choice-dock>.is-docked-choice{animation:none!important}}

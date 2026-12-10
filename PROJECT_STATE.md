@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.120 (versionCode 126)
+
+- Keep one fixed trace before all turn results; remove later-round reparenting. Pending choice and confirmation cards move to independent flex dock above composer, return to chat on settlement, hide overlapping latest jump while pending. Waiting grid continues bright green animation; active elapsed excludes user waiting. Real retrieved memory excerpt exposed in trace and persisted in history, exact same text appended to normal model request; no claim of adoption. Memory v125 loader test corrected for new script. No FMV changes. Live provider/device acceptance pending.
+
 ## Stable 1.0.119 (versionCode 125)
 
 - Nexa Memory Engine v1: sidebar Memory navigation, five editable Markdown documents in an independent atomic native JSON workspace (real MD export; Web fallback localStorage). Existing sanitized rich reader, editing and candidate review. Explicit local remember command bypasses model/key requirement; opt-out controls for retrieval and local rule-based candidate discovery. Context uses bounded approved docs and related lines, no model-side autonomous writes, no secrets by common patterns, no server added. Memory context sent only when enabled; current request and built-in tool validation take precedence. No FMV changes. Device/CI validation pending.

@@ -17,6 +17,6 @@ test('live observed phases open automatically, dedupe chunks and count only actu
 test('live SVG dots breathe and completed strokes draw; history restores collapsed; real events wired',()=>{
  const h=fixture();const finish=h.beginTool('读取笔记');const row=h.turn.trace.lastElementChild.children[0];a.equal(row.children[0].children[0].tag,'circle');finish('success');a.equal(row.children[0].children[0].pathLength,'1');
  a.match(c,/nexaTraceBreathing 1\.65s ease-in-out infinite/);a.match(c,/stroke-dashoffset:1;animation:nexaTraceCheck/);a.match(c,/@keyframes nexaTraceCheck\{0%\{stroke-dashoffset:1\}100%\{stroke-dashoffset:0\}\}/);
- a.match(j,/ordered=opening\?rows:rows.slice\(\).reverse\(\)/);a.match(j,/&&follow&&!manualScroll&&d.parentNode===messages/);a.match(j,/requestTrace\('stream'\)/);a.match(j,/requestTrace\('validate'\)/);a.match(j,/项匹配 · 本批返回/);a.match(j,/finishRequestStage\('cancelled'\)/);
+ a.match(j,/ordered=opening\?rows:rows.slice\(\).reverse\(\)/);a.doesNotMatch(j,/&&follow&&!manualScroll&&d.parentNode===messages/);a.match(j,/requestTrace\('stream'\)/);a.match(j,/requestTrace\('validate'\)/);a.match(j,/项匹配 · 本批返回/);a.match(j,/finishRequestStage\('cancelled'\)/);
  a.match(j,/point:1\.721,depth:\.65/);for(const p of ['nexa-agent.js','nexa.css'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
 });

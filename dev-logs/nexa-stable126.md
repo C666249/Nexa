@@ -1,0 +1,3 @@
+# Stable 1.0.120 / 126
+
+Memory recall audit displays exact selected excerpt and count, not hidden reasoning. Same excerpt becomes a bounded reference message in normal model request; remains locally visible in saved conversation history, distinct from editable current memory. Disable recall prevents injection on later turns. Anchored trace before results; independent decision dock above input with scroll cap and settlement moves original card into history. Confirmation clock pauses while grid continues. Brighter #269b61 grid. Previous memory build test updated to include actual memory script order. FMV untouched. Provider response and physical-device UI not tested.

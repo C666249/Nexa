@@ -45,7 +45,7 @@ test('home entry, tool-result links and keyboard-aware bottom sheet are wired; A
  const shell=read('ui/nexa-shell.js'),html=read('ui/todo.html'),ui=read('ui/nexa-agent.js'),css=read('ui/nexa.css');
  assert.match(shell,/nexa-agent-entry.*data-nexa-action="ai".*data-nexa-action="search"/);
  assert.match(html,/if\(window\.NexaAgent\)\{window\.NexaAgent\.send\(event\?\.type==='click'\);return;\}/);
- assert.match(html,/<script src="nexa-agent-core\.js"><\/script>\s*<script src="nexa-agent-host\.js"><\/script>\s*<script src="nexa-agent\.js"><\/script>/);
+ assert.match(html,/<script src="nexa-agent-core\.js"><\/script>\s*<script src="nexa-agent-host\.js"><\/script>\s*<script src="nexa-agent-memory\.js"><\/script>\s*<script src="nexa-agent\.js"><\/script>/);
  assert.match(ui,/runtime\.prepare\(v\.tool,v\.args\)/);
  assert.match(ui,/确认执行/);assert.match(ui,/runtime\.execute\(plan\)/);
  assert.match(ui,/b\.dataset\['nexa'\+kind\]/);assert.match(css,/clip-path 480ms cubic-bezier\(\.16,\.78,\.20,1\)/);
