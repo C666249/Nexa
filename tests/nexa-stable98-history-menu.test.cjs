@@ -3,7 +3,8 @@ const a=fs.readFileSync('ui/nexa-agent.js','utf8'),c=fs.readFileSync('ui/nexa.cs
 test('history disclosure includes three real inline icons with original callbacks',()=>{
  assert.doesNotThrow(()=>new Function(a));
  const from=a.indexOf('  const menuInk='),to=a.indexOf('  const remove=',from);
- const action=new Function('button','document',a.slice(from,to)+';return action')((label,fn)=>({label,fn,dataset:{},style:{},classList:{add(){}},append(n){this.child=n;}}),{createElement:()=>({})});
+ const ink=a.match(/const historyPinInk='([^']+)'/)[1];
+ const action=new Function('button','document','historyPinInk',a.slice(from,to)+';return action')((label,fn)=>({label,fn,dataset:{},style:{},classList:{add(){}},append(n){this.child=n;}}),{createElement:()=>({})},ink);
  for(const [kind,label] of [['pin','置顶'],['rename','重命名'],['delete','删除']]){
   let n=0;const b=action(kind,label,()=>n++,kind==='delete');
   assert.equal(b.child.textContent,label);assert.equal(b.dataset.action,kind);assert.match(b.innerHTML,/<svg[^>]+>.*<path d=/);b.fn();assert.equal(n,1);

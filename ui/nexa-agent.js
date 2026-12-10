@@ -665,7 +665,7 @@
   if(restoringSession||!currentSessionId)return true;const rows=snapshotRows(),first=rows.find(r=>r.type==='message'&&r.role==='user');
   if(!first&&!input.value.trim()&&!sessions.some(s=>s.id===currentSessionId))return true;
   const previous=sessions.find(s=>s.id===currentSessionId);
-  const entry={id:currentSessionId,title:previous?.renamed?previous.title:previous?.title&&previous.title!=='新对话'?previous.title:first?.text.trim().slice(0,80)||'新对话',renamed:!!previous?.renamed,pinned:!!previous?.pinned,updated:Date.now(),rows,context:boundedHistory(history),draft:input.value.slice(0,12000),scrollTop:messages.scrollTop};
+  const entry={id:currentSessionId,title:previous?.renamed?previous.title:previous?.title&&previous.title!=='新对话'?previous.title:first?.text.trim().slice(0,80)||'新对话',renamed:!!previous?.renamed,pinned:!!previous?.pinned,pinnedAt:previous?.pinned?Number(previous.pinnedAt)||Number(previous.updated)||0:0,updated:Date.now(),rows,context:boundedHistory(history),draft:input.value.slice(0,12000),scrollTop:messages.scrollTop};
   const next=[entry,...sessions.filter(s=>s.id!==entry.id)];if(persistArchive(next)){sessions=next;for(const id of liveSessions.keys())if(!sessions.some(s=>s.id===id))liveSessions.delete(id);return true;}if(!closed&&!drawerOpen)feedback(historyWarning);return false;
  }
  function restoreRows(rows){for(const row of rows||[]){if(!row||typeof row.type!=='string')continue;try{
@@ -760,7 +760,7 @@
    if(persistArchive(next))sessions=next;else feedback(historyWarning);
   }else if(commit&&!value)feedback('名称不能为空，已保留原名称');
   const saved=sessions.find(x=>x.id===sessionId)||current;
-  if(saved){b.firstElementChild.textContent=(saved.pinned?'置顶 · ':'')+saved.title;host.querySelector('.nexa-history-more')?.setAttribute('aria-label','管理会话 '+saved.title);}
+  if(saved){b.firstElementChild.textContent=saved.title;b.setAttribute('aria-label',(saved.pinned?'已置顶：':'')+saved.title);host.querySelector('.nexa-history-more')?.setAttribute('aria-label','管理会话 '+saved.title);}
   edit.remove();b.hidden=false;host.classList.remove('history-renaming');
  }
  function beginHistoryRename(s,host){
@@ -773,15 +773,71 @@
   // Focus synchronously inside the click so Android opens its actual keyboard.
   edit.focus({preventScroll:true});try{edit.setSelectionRange(edit.value.length,edit.value.length);}catch(_){}scheduleHistoryCaret();
  }
+ // FMV-HERO-CONTINUITY-001 + FMV-LIST-LEDGER-REFLOW-001: a single shared pin and stable-ID reflow.
+ const historyPinInk='<path d="M12.8 3.7 20.3 11.2Q21 12 20.2 12.8L17.7 15.3 14.4 15.1 10.5 19 5 13.5 8.9 9.6 8.7 6.3 11.2 3.8Q12 3 12.8 3.7Z"/><path d="m7.7 16.3-4.5 4.5"/>';
+ function makeHistoryPin(){const marker=document.createElement('span');marker.className='nexa-history-pin-marker';marker.setAttribute('aria-hidden','true');marker.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+historyPinInk+'</svg>';return marker;}
+ let historyPinFlight=null,historyPinReflows=[];
+ function clearHistoryPinMotion(){
+  historyPinFlight?.();historyPinFlight=null;for(const anim of historyPinReflows)anim.cancel();historyPinReflows=[];
+ }
+ function captureHistoryRows(){return new Map([...historyList.querySelectorAll('.nexa-history-wrap')].map(row=>[row.dataset.sessionId,row.getBoundingClientRect()]));}
+ function animatePinnedRows(before,id){
+  const viewport=historyList.getBoundingClientRect();
+  for(const row of historyList.querySelectorAll('.nexa-history-wrap')){
+   const old=before.get(row.dataset.sessionId),now=row.getBoundingClientRect();if(!old||!row.animate)continue;
+   if(old.bottom<viewport.top&&now.bottom<viewport.top||old.top>viewport.bottom&&now.top>viewport.bottom)continue;
+   const dy=old.top-now.top;if(Math.abs(dy)<1)continue;
+   const moving=row.dataset.sessionId===id;if(moving)row.classList.add('pin-row-travel');
+   const anim=row.animate([{transform:'translate3d(0,'+dy+'px,0)'},{transform:'translate3d(0,0,0)'}],{duration:moving?620:520,easing:'cubic-bezier(.18,.82,.22,1)',fill:'both'});
+   historyPinReflows.push(anim);const finish=()=>{row.classList.remove('pin-row-travel');historyPinReflows=historyPinReflows.filter(x=>x!==anim);};anim.oncancel=finish;anim.onfinish=()=>{finish();anim.cancel();};
+  }
+ }
+ function flyHistoryPin(sourceRect,marker){
+  const ghost=document.createElement('span');ghost.className='nexa-history-pin-flight';ghost.setAttribute('aria-hidden','true');ghost.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+historyPinInk+'</svg>';drawerLayer.append(ghost);
+  const svg=ghost.firstElementChild,body=svg.firstElementChild;marker.style.opacity='0';let frame=0,done=false;
+  function cleanup(){if(done)return;done=true;cancelAnimationFrame(frame);ghost.remove();marker.style.opacity='';if(historyPinFlight===cleanup)historyPinFlight=null;}
+  historyPinFlight=cleanup;
+  const started=performance.now(),duration=620,sourceX=sourceRect.left+sourceRect.width/2,sourceY=sourceRect.top+sourceRect.height/2;
+  function paint(u){
+   if(!marker.isConnected||!drawerOpen){cleanup();return;}
+   const t=1-Math.pow(1-u,3),target=marker.querySelector('svg').getBoundingClientRect(),root=drawerLayer.getBoundingClientRect();
+   const x=sourceX+(target.left+target.width/2-sourceX)*t-root.left,y=sourceY+(target.top+target.height/2-sourceY)*t-root.top;
+   const size=sourceRect.width+(target.width-sourceRect.width)*t;
+   ghost.style.transform='translate3d('+(x-size/2)+'px,'+(y-size/2)+'px,0)';ghost.style.width=size+'px';ghost.style.height=size+'px';
+   svg.style.transform='rotate('+(-45*t)+'deg)';body.style.fillOpacity=String(t);
+  }
+  function step(now){const u=Math.min(1,Math.max(0,(now-started)/duration));paint(u);if(done)return;if(u<1)frame=requestAnimationFrame(step);else cleanup();}
+  paint(0);if(!done)frame=requestAnimationFrame(step);
+ }
+ function fadeHistoryPin(line){
+  const marker=makeHistoryPin();line.prepend(marker);
+  if(!marker.animate){marker.remove();return;}
+  const anim=marker.animate([{opacity:1,width:'18px',marginLeft:'7px'},{opacity:0,width:'0px',marginLeft:'0px'}],{duration:260,easing:'cubic-bezier(.28,.62,.30,1)',fill:'forwards'});
+  historyPinReflows.push(anim);const finish=()=>{marker.remove();historyPinReflows=historyPinReflows.filter(x=>x!==anim);};anim.oncancel=finish;anim.onfinish=()=>{finish();anim.cancel();};
+ }
+ function changeHistoryPin(s,host){
+  const current=sessions.find(x=>x.id===s.id);if(!current)return;
+  const pinning=!current.pinned,source=host.querySelector('[data-action="pin"] svg'),sourceRect=source?.getBoundingClientRect(),before=captureHistoryRows(),scrollTop=historyList.scrollTop;
+  const newest=Math.max(Date.now(),...sessions.filter(x=>x.pinned).map(x=>(Number(x.pinnedAt)||Number(x.updated)||0)+1));
+  const next=sessions.map(x=>x.id===s.id?{...x,pinned:pinning,pinnedAt:pinning?newest:0}:x);
+  if(!persistArchive(next)){feedback(historyWarning);return;}
+  sessions=next;
+  paintHistory(false,{scrollTop:pinning?0:scrollTop});
+  if(reduceMotion())return;
+  const target=[...historyList.querySelectorAll('.nexa-history-wrap')].find(r=>r.dataset.sessionId===s.id),line=target?.querySelector('.nexa-history-line');
+  if(!line)return;
+  animatePinnedRows(before,s.id);
+  if(pinning&&sourceRect?.width>0){const marker=line.querySelector('.nexa-history-pin-marker');if(marker)flyHistoryPin(sourceRect,marker);}
+  else if(!pinning)fadeHistoryPin(line);
+ }
  function historyActions(s,host){
   finishHistoryRename(true);s=sessions.find(x=>x.id===s.id)||s;
   const existing=host.querySelector('.nexa-history-manage');
   if(existing){const opening=historyMotion.get(existing)?.opening===false;if(opening)dismissHistoryMenus(existing);animateHistoryMenu(existing,opening);return;}
   dismissHistoryMenus();
   const m=document.createElement('div');m.className='nexa-history-manage';const body=document.createElement('div');body.className='nexa-history-manage-body';m.append(body);
-  const apply=next=>{if(persistArchive(next)){sessions=next;paintHistory(false);}else feedback(historyWarning);};
   const menuInk={
-   pin:'<path d="M12.8 3.7 20.3 11.2Q21 12 20.2 12.8L17.7 15.3 14.4 15.1 10.5 19 5 13.5 8.9 9.6 8.7 6.3 11.2 3.8Q12 3 12.8 3.7Z"/><path d="m7.7 16.3-4.5 4.5"/>',
+   pin:historyPinInk,
    rename:'<path d="M4 20 5.1 14.5 15.7 3.9Q17.2 2.4 18.8 4L20 5.2Q21.6 6.8 20.1 8.3L9.5 18.9 4 20Z"/><path d="m13.5 6.1 4.4 4.4"/>',
    delete:'<path d="M4.2 6.5h15.6M9 6.5V4.4Q9 3.4 10 3.4h4q1 0 1 1v2.1M6.3 6.5l1 12.9q.1 1.2 1.4 1.2h6.6q1.3 0 1.4-1.2l1-12.9M10 10v6.5M14 10v6.5"/>'
   };
@@ -791,22 +847,22 @@
    const confirmRow=document.createElement('div');confirmRow.className='nexa-history-confirm-row';confirmRow.append(button('取消',()=>animateHistoryMenu(m,false)),button('确认删除',()=>{if(s.id===currentSessionId||busy||activePick||fileCallbacks.size){feedback('请先结束任务并切换会话');return;}const next=sessions.filter(x=>x.id!==s.id);if(persistArchive(next)){sessions=next;liveSessions.delete(s.id);attachmentDrafts.delete(s.id);paintHistory(false);}else feedback(historyWarning);}));
    const prev=historyMotion.get(m),height=m.getBoundingClientRect().height;prev?.height?.cancel();prev?.rows.forEach(x=>x.cancel());m.style.height=height+'px';body.replaceChildren(confirmLabel,confirmRow);animateHistoryMenu(m,true);
   };
-  body.append(action('pin',s.pinned?'取消置顶':'置顶',()=>apply(sessions.map(x=>x.id===s.id?{...x,pinned:!x.pinned}:x))),action('rename','重命名',()=>beginHistoryRename(s,host)),action('delete','删除',remove,true));host.append(m);animateHistoryMenu(m,true);
+  body.append(action('pin',s.pinned?'取消置顶':'置顶',()=>changeHistoryPin(s,host)),action('rename','重命名',()=>beginHistoryRename(s,host)),action('delete','删除',remove,true));host.append(m);animateHistoryMenu(m,true);
  }
- function paintHistory(animate=true){
-  finishHistoryRename(true);const q=historyInput.value.trim(),hits=historyMatches(sessions,q);historyList.replaceChildren();historyClear.hidden=!q;historyCount.textContent=historyWarning||(q?'找到 '+hits.length+' 个会话':'共 '+sessions.length+' 个会话');
+ function paintHistory(animate=true,options={}){
+  clearHistoryPinMotion();finishHistoryRename(true);const q=historyInput.value.trim(),hits=historyMatches(sessions,q);historyList.replaceChildren();historyClear.hidden=!q;historyCount.textContent=historyWarning||(q?'找到 '+hits.length+' 个会话':'共 '+sessions.length+' 个会话');
   let i=0;for(const group of groupHistoryDates(hits)){const heading=document.createElement('div');heading.className='nexa-agent-history-date';heading.textContent=group.label;heading.setAttribute('role','heading');heading.setAttribute('aria-level','3');historyList.append(heading);
   for(const hit of group.hits){const s=hit.session,b=button('',()=>switchSession(s.id,q));b.className='nexa-agent-history-item';b.style.setProperty('--history-delay',animate?Math.min(i++*35,175)+'ms':'0ms');b.setAttribute('aria-current',String(s.id===currentSessionId));
-   const title=document.createElement('span');title.textContent=(s.pinned?'置顶 · ':'')+s.title;b.append(title);
-   if(hit.snippet){const detail=document.createElement('span');detail.className='nexa-agent-history-snippet';detail.textContent=hit.snippet;b.append(detail);b.classList.add('has-snippet');}const item=document.createElement('div');item.className='nexa-history-wrap';const line=document.createElement('div');line.className='nexa-history-line';line.dataset.current=String(s.id===currentSessionId);const more=button('',()=>historyActions(s,item));more.className='nexa-history-more';more.setAttribute('aria-label','管理会话 '+s.title);more.setAttribute('aria-expanded','false');more.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="19" cy="12" r="1.65"/></svg>';line.append(b,more);item.append(line);historyList.append(item);
+   const title=document.createElement('span');title.textContent=s.title;b.setAttribute('aria-label',(s.pinned?'已置顶：':'')+s.title);b.append(title);
+   if(hit.snippet){const detail=document.createElement('span');detail.className='nexa-agent-history-snippet';detail.textContent=hit.snippet;b.append(detail);b.classList.add('has-snippet');}const item=document.createElement('div');item.className='nexa-history-wrap';item.dataset.sessionId=s.id;const line=document.createElement('div');line.className='nexa-history-line';line.dataset.current=String(s.id===currentSessionId);const more=button('',()=>historyActions(s,item));more.className='nexa-history-more';more.setAttribute('aria-label','管理会话 '+s.title);more.setAttribute('aria-expanded','false');more.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="19" cy="12" r="1.65"/></svg>';line.append(b,more);if(s.pinned)line.prepend(makeHistoryPin());item.append(line);historyList.append(item);
   }}if(!hits.length){const empty=document.createElement('p');empty.textContent=q?'没有匹配的历史对话':'暂无历史对话';historyList.append(empty);}
-  if(!animate)historyList.scrollTop=0;
+  if(!animate)historyList.scrollTop=options.scrollTop??0;
  }
  // Keep row surfaces alive throughout the reverse motion. The sheet alone owns the
  // outer rounded clip; the drawer itself only translates, never animates a second clip.
  let drawerRetireTimer=0;
  function openDrawer(){if(closed||readerOpen||drawerOpen)return;clearTimeout(drawerRetireTimer);closeMenu();saveSession();if(!drawerLayer.classList.contains('is-present')){historyInput.value='';paintHistory();}else paintHistory(false);toggleAttachment(false);input.blur();drawerOpen=true;drawerLayer.inert=false;drawerLayer.setAttribute('aria-hidden','false');drawerLayer.classList.add('is-open','is-present');}
- function closeDrawer(){if(!drawerOpen)return;finishHistoryRename(true);dismissHistoryMenus();drawerOpen=false;if(document.activeElement===historyInput)historyInput.blur();drawerLayer.inert=true;drawerLayer.setAttribute('aria-hidden','true');drawerLayer.classList.remove('is-open');clearTimeout(drawerRetireTimer);drawerRetireTimer=setTimeout(()=>{if(!drawerOpen)drawerLayer.classList.remove('is-present');},reduceMotion()?0:350);}
+ function closeDrawer(){if(!drawerOpen)return;clearHistoryPinMotion();finishHistoryRename(true);dismissHistoryMenus();drawerOpen=false;if(document.activeElement===historyInput)historyInput.blur();drawerLayer.inert=true;drawerLayer.setAttribute('aria-hidden','true');drawerLayer.classList.remove('is-open');clearTimeout(drawerRetireTimer);drawerRetireTimer=setTimeout(()=>{if(!drawerOpen)drawerLayer.classList.remove('is-present');},reduceMotion()?0:350);}
  function switchSession(id,query=''){
   if(activePick){feedback('请先完成附件选择');return;}
   if(busy||pending||fileCallbacks.size){feedback('本轮任务完成后再切换对话');return;}

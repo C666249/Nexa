@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.93 (versionCode 99)
+
+- Pinned Agent history shows an upright filled SVG pin at left instead of text; real menu pin shares geometry with a 620ms continuous flight to the live moving row, rotating and filling. Stable session ID FLIP reorders rows with deceleration after successful persistence, newest pin first across dates; cancellation fades/collapses marker and returns row to date ordering. Reduced motion and flight cleanup on drawer close/repaint. Existing transparent menu, rename, search, tools and fixed signature retained. On-device motion acceptance pending.
+
 ## Stable 1.0.92 (versionCode 98)
 
 - History disclosure matches reference: three independent line SVG pin/pencil/trash icons in an integrated transparent menu, red delete, fine separator below, 36px minimum rows. Explicitly outrank generic gray history button CSS (including focus/active), no yellow/gray boxes; keyboard focus retains text indication. Preserve measured FMV cascade, in-place title editing, IME avoidance, 14px composer, package and fixed signature. Device appearance pending.
