@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.111 (versionCode 117)
+
+- User-approved final orbit palette: mist blue #587B9D, muted violet #796B9A, teal #527F77, inherited faint short tails (.018 phase, 11 samples, .25 opacity, .40 logical width), slate arrow #47596C. Restore the original low-saturation visual direction; no white starlight or dark underlay in Nexa. Keep FMV precession default, all three reusable modes in FMV, original 35px face and manual-scroll-only visibility. Device acceptance pending.
+
 ## Stable 1.0.110 (versionCode 116)
 
 - Replace rejected chaotic trajectory with FMV-ORBIT-MOTION-001, fixed source C666249/FMV@7e0f039e7e1b48dcccc4fdbec33a909274aec57f. Three-axis precession is the selected default; 3/5-point circles available in reusable core and FMV lab, not a new in-app settings selector. Black solid dots, brighter white tapered starlight trails with subtle contrast outline, black down arrow. Existing 35px surface/48px hit target, busy morph, inline green grid/time and strict manual-scroll visibility retained. Device acceptance pending.
