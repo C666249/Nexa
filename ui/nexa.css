@@ -1665,3 +1665,24 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-trace-body{box-sizing:border-box;padding:4px 0 6px 2px}
 @keyframes nexaTraceGridWave{0%,100%{opacity:.25}35%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-trace-header .nexa-agent-green-grid i{animation:none!important;opacity:.65}.nexa-trace-chevron{transition:none}}
+
+/* Stable 125 — expandable sidebar navigation and user-owned Markdown memory workspace. */
+.ai-chat-modal.nexa-agent .nexa-agent-drawer-nav{flex:none;display:grid;gap:4px;padding:4px 0 12px}
+.ai-chat-modal.nexa-agent .nexa-agent-history .nexa-agent-memory-entry{display:flex;align-items:center;gap:12px;width:100%;background:transparent;border-radius:12px;color:var(--agent-ink,#24282d);font-size:16px;font-weight:550;text-align:left;padding:11px 8px;min-height:46px}
+.nexa-agent-memory-entry svg,.nexa-memory-file-icon svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.nexa-memory-nav-arrow{margin-left:auto;font-size:20px;color:#8b949c}
+.nexa-memory-body{display:flex;flex-direction:column;gap:10px}
+.nexa-memory-intro{font-size:12px;color:#727980;line-height:1.6;margin:4px 0}
+.nexa-memory-body h3{font-size:13px;color:#687078;margin:14px 0 3px;font-weight:600}
+.nexa-memory-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;border-bottom:1px solid #89909b19}
+.nexa-memory-toggle span,.nexa-memory-file>span:nth-child(2){min-width:0;display:grid;gap:3px;flex:1}
+.nexa-memory-toggle strong,.nexa-memory-file strong{font-size:14px;font-weight:550;color:var(--agent-ink,#24282d)}
+.nexa-memory-toggle small,.nexa-memory-file small,.nexa-memory-candidate small{font-size:11px;color:#828990;font-weight:400}
+.nexa-memory-toggle input{width:40px;height:22px;accent-color:#649783;flex:none;cursor:pointer}
+.ai-chat-modal.nexa-agent .nexa-agent-reader .nexa-memory-file{border:0;border-radius:13px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#eff1f3;color:#465465;padding:11px 12px;min-height:57px}
+.nexa-memory-file-icon{width:34px;height:34px;display:grid;place-items:center;color:#6a847a}
+.nexa-memory-file>span:last-child{font-size:21px;color:#9ba2a8}
+.nexa-memory-candidate{background:#eff1f3;border-radius:12px;padding:12px;color:var(--agent-ink,#24282d)}
+.nexa-memory-candidate p{font-size:13px;line-height:1.6;margin:6px 0;overflow-wrap:anywhere}
+.nexa-memory-candidate-actions{display:flex;justify-content:flex-end;gap:6px}
+.nexa-memory-editor{box-sizing:border-box;resize:none;flex:1;min-height:160px;width:100%;padding:12px;border:1px solid #cdd3d7;border-radius:12px;background:var(--agent-surface,#fbf9f6);color:var(--agent-ink,#24282d);font:13px/1.7 ui-monospace,monospace;outline:none;user-select:text;-webkit-user-select:text}

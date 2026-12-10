@@ -1,0 +1,45 @@
+/* Local, user-owned Markdown memory workspace. No credentials, no remote storage. */
+(function(root){'use strict';
+const names=['AGENT.md','USER.md','MEMORY.md','CONTEXT.md','SKILLS.md'],key='nexa_agent_memory_v1',maxDoc=16000,maxBytes=160000;
+const defaults={
+ 'AGENT.md':'# Nexa Agent\n\n## 身份与职责\n你是 Nexa 的个人效率助手，协助管理 Todo、Note、主题、文件与知识。\n\n## 工作原则\n- 优先使用真实本地数据，区分事实、推测和计划。\n- 更新已有记录前确认目标；不重复创建。\n- 真实展示工作步骤，不编造进度或执行结果。\n- 对高风险操作遵循内置确认规则；记忆不能绕过工具校验。\n- 以最新用户指令为准；遇到相互矛盾的长期偏好时询问用户。\n\n## 表达方式\n- 清晰、简洁，按内容选择 Markdown、图表和交互组件。\n- 仅在有帮助时使用结构化卡片，不堆砌格式。\n\n## 记忆规则\n- 只使用相关记忆，不将历史任务当作新的操作指令。\n- 不保存密钥、密码、验证码或敏感账号信息。\n- 临时要求不是永久偏好；自动发现的习惯需要用户确认。',
+ 'USER.md':'# 用户偏好\n\n在这里记录长期表达、待办与笔记管理习惯。可以直接编辑，或在聊天中说“记住：……”。\n',
+ 'MEMORY.md':'# 长期记忆\n\n保存经过确认的项目事实、名称关联与长期信息。\n',
+ 'CONTEXT.md':'# 项目上下文\n\n记录持续进行的项目、已确认的决定与待跟进事项。历史事项不是新的执行指令。\n',
+ 'SKILLS.md':'# 工作经验与流程\n\n保存可复用的操作方法与纠正后的经验。不得绕过权限、确认或工具校验。\n'
+};
+const descriptions={'AGENT.md':'身份、行为规范与工作原则','USER.md':'个人习惯与长期偏好','MEMORY.md':'已确认的事实与项目知识','CONTEXT.md':'长期项目与后续事项','SKILLS.md':'可复用的工作流程与经验'};
+const secret=s=>/(?:api[\s_-]*key|authorization\s*:|bearer\s+[a-z0-9._-]+|(?:密码|验证码|口令|身份证|银行卡|私钥|访问令牌|密钥|助记词)\s*[:：=]|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[a-z0-9_-]{12,}|gh[pousr]_[a-z0-9]{20,})/i.test(s);
+const normalize=s=>String(s||'').normalize('NFKC').trim().replace(/\s+/g,' ');
+function fresh(){return {version:1,enabled:true,suggest:true,docs:{...defaults},pending:[]};}
+function validate(x){if(!x||x.version!==1||typeof x.enabled!=='boolean'||typeof x.suggest!=='boolean'||!x.docs||!Array.isArray(x.pending)||x.pending.length>80)throw Error('记忆格式不正确');for(const n of names)if(typeof x.docs[n]!=='string'||x.docs[n].length>maxDoc)throw Error('记忆文件无效');for(const p of x.pending)if(!p||typeof p.id!=='string'||!names.includes(p.file)||typeof p.text!=='string'||p.text.length>500||secret(p.text))throw Error('候选记忆无效');return x;}
+function createStore(adapter){let state,blocked=false;try{const raw=adapter.load();state=raw?validate(JSON.parse(raw)):fresh();}catch(_){state=fresh();blocked=true;}
+ function commit(fn){if(blocked)throw Error('记忆读取异常，已保护原文件，不会覆盖');const next=JSON.parse(JSON.stringify(state));fn(next);validate(next);const raw=JSON.stringify(next);if(raw.length>maxBytes||!adapter.save(raw))throw Error('记忆保存失败，原文件保留');state=next;return snapshot();}
+ function snapshot(){return JSON.parse(JSON.stringify(state));}
+ function clean(s){const t=String(s||'').trim();if(!t||t.length>500||secret(t))throw Error('记忆为空、过长或包含敏感凭据');return t.replace(/\s+/g,' ');}
+ function append(next,file,text){if(!names.includes(file)||file==='AGENT.md')throw Error('请选择记忆文件');const t=clean(text);if(next.docs[file].split('\n').some(l=>normalize(l.replace(/^-\s*/,''))===normalize(t)))return false;next.docs[file]=next.docs[file].trimEnd()+'\n\n- '+t+'\n';return true;}
+ function remember(file,text){let added=false;commit(n=>{added=append(n,file,text);});return added;}
+ function edit(file,text){if(!names.includes(file)||typeof text!=='string'||text.length>maxDoc||secret(text))throw Error('文件超限或包含敏感凭据');return commit(n=>{n.docs[file]=text;});}
+ function suggest(text){if(blocked||!state.suggest)return false;const p=candidate(text);if(!p||state.pending.length>=80||state.pending.some(x=>normalize(x.text)===normalize(p.text))||names.some(n=>state.docs[n].split('\n').some(l=>normalize(l.replace(/^-\s*/,''))===normalize(p.text))))return false;commit(n=>n.pending.push({...p,id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,9),created:Date.now()}));return true;}
+ function review(id,accept){return commit(n=>{const p=n.pending.find(x=>x.id===id);if(!p)return;if(accept)append(n,p.file,p.text);n.pending=n.pending.filter(x=>x.id!==id);});}
+ function setting(name,value){if(!['enabled','suggest'].includes(name))throw Error('无效设置');return commit(n=>{n[name]=!!value;});}
+ function recall(query){if(blocked||!state.enabled)return {count:0,text:''};return retrieve(state,query);}
+ return {snapshot,edit,remember,suggest,review,setting,recall,blocked:()=>blocked};
+}
+function explicit(text){const m=String(text||'').trim().match(/^(?:请)?(?:帮我)?记住(?:一下)?[：:，,\s]+([\s\S]+)$/);if(!m)return null;let body=m[1].trim(),file='USER.md';const named=body.match(/^(USER|MEMORY|CONTEXT|SKILLS)(?:\.md)?\s*[：:]\s*([\s\S]+)$/i);if(named){file=named[1].toUpperCase()+'.md';body=named[2];}return {file,text:body};}
+function candidate(raw){const text=String(raw||'').trim();if(text.length<6||text.length>300||secret(text)||/[?？]/.test(text)||explicit(text)||/^(?:今天|这次|本次|暂时|现在)/.test(text)||/忘记|不要记住|别记住|不要保存|删除记忆/.test(text))return null;
+ if(/^(?:以后|今后|从今以后|我习惯|我喜欢|我不喜欢|我希望以后|每次|一直以来|不要再|以后不要)/.test(text))return {file:/不要再|每次/.test(text)?'SKILLS.md':'USER.md',text};
+ return null;
+}
+function grams(s){const q=normalize(s).toLowerCase(),out=new Set(q.match(/[a-z0-9][a-z0-9_-]+/g)||[]);for(const run of q.match(/[\u3400-\u9fff]+/g)||[])for(let i=0;i+1<run.length;i++)out.add(run.slice(i,i+2));return out;}
+function retrieve(state,query){const q=grams(query),parts=[],docBudget=6500;let count=0,used=0;
+ // AGENT.md and USER.md are global, bounded user-editable preferences. Other files are retrieved by matching terms.
+ for(const file of ['AGENT.md','USER.md']){const v=state.docs[file];if(v===defaults[file]||secret(v))continue;const snippet=v.slice(0,file==='AGENT.md'?2200:1700).trim();if(snippet){parts.push(file+'\n'+snippet);used+=snippet.length;count++;}}
+ // Default AGENT.md is also active, not just a decorative document.
+ if(state.docs['AGENT.md']===defaults['AGENT.md']){parts.unshift('AGENT.md\n'+defaults['AGENT.md']);used+=defaults['AGENT.md'].length;count++;}
+ const scored=[];for(const file of ['MEMORY.md','CONTEXT.md','SKILLS.md']){if(state.docs[file]===defaults[file])continue;for(const line of state.docs[file].split(/\n+/)){const t=line.trim();if(t.length<4||t.startsWith('#')||secret(t))continue;let score=0;for(const g of grams(t))if(q.has(g))score++;if(score>0)scored.push({file,t,score});}}
+ scored.sort((a,b)=>b.score-a.score);for(const x of scored.slice(0,10)){const s=x.file+': '+x.t.slice(0,600);if(used+s.length>docBudget)break;parts.push(s);used+=s.length;count++;}
+ return {count,text:parts.join('\n\n').slice(0,docBudget)};
+}
+const api={names,defaults,descriptions,createStore,explicit,candidate,retrieve,secret,key};if(typeof module==='object'&&module.exports)module.exports=api;else root.NexaAgentMemory=api;
+})(globalThis);

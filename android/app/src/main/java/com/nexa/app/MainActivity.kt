@@ -61,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private val agentArtifacts by lazy { AgentArtifactStore(this) }
     private val agentInputs by lazy { AgentInputStore(this) }
     private val agentHistory by lazy { AgentHistoryStore(this) }
+    private val agentMemory by lazy { AgentMemoryStore(this) }
     private var agentPickId: String? = null
     private fun deliverAgentPick(id:String,result:JSONObject) = runOnUiThread {
         if(!isDestroyed&&pageReady)webView.evaluateJavascript("window.__nexaAgentPicked && window.__nexaAgentPicked("+JSONObject.quote(id)+","+result.toString()+");",null)
@@ -984,6 +985,8 @@ private fun setLauncherIcon(keyRaw: String): String {
         @JavascriptInterface fun setAgentWakeEnabled(enabled:Boolean) { agentWakeEnabled = enabled }
         @JavascriptInterface fun loadAgentHistory():String = agentHistory.load()
         @JavascriptInterface fun saveAgentHistory(raw:String):Boolean = agentHistory.save(raw)
+        @JavascriptInterface fun loadAgentMemory():String = agentMemory.load()
+        @JavascriptInterface fun saveAgentMemory(raw:String):Boolean = agentMemory.save(raw)
         @JavascriptInterface fun pickAgentInput(id:String,kind:String) {
             if(!id.matches(Regex("pick_[0-9]{1,20}_[0-9]{1,12}")))return
             runOnUiThread {

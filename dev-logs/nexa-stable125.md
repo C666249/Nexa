@@ -1,0 +1,3 @@
+# Stable 1.0.119 / 125
+
+Memory workspace under Agent history sidebar. AGENT.md, USER.md, MEMORY.md, CONTEXT.md, SKILLS.md are editable persisted Markdown documents, stored together in atomic JSON for safe commits and exported as real .md. AGENT.md is the editable instruction layer, not the full immutable protocol. User-approved long-term preference retrieval and local rule-based candidate discovery; no extra model API request. Explicit remember command local, candidates confirmed/ignored, edits validated. Common credential patterns blocked (not a general sensitive-data detector). Separate native store preserves corruption instead of overwriting. No server, no FMV changes. Device testing pending.

@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.119 (versionCode 125)
+
+- Nexa Memory Engine v1: sidebar Memory navigation, five editable Markdown documents in an independent atomic native JSON workspace (real MD export; Web fallback localStorage). Existing sanitized rich reader, editing and candidate review. Explicit local remember command bypasses model/key requirement; opt-out controls for retrieval and local rule-based candidate discovery. Context uses bounded approved docs and related lines, no model-side autonomous writes, no secrets by common patterns, no server added. Memory context sent only when enabled; current request and built-in tool validation take precedence. No FMV changes. Device/CI validation pending.
+
 ## Stable 1.0.118 (versionCode 124)
 
 - Single expandable nine-cell clock header above grey trace entries, no task-progress label. All nine cells use approved 1.4s / 0.14s phase-offset luminance wave #649783. End freezes active elapsed; curtain folds bottom-to-top and reopens top-to-bottom with stagger and interruptible height animation. Pause clock for explicit user confirmation; persist actual elapsed, legacy unknown remains unknown. 3.8px orbit, keyboard and FMV unchanged. Device validation pending.
