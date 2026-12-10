@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const a=fs.readFileSync('ui/nexa-agent.js','utf8'),c=fs.readFileSync('ui/nexa.css','utf8');
-const from=a.indexOf('function historyMatches('),to=a.indexOf('function paintHistory(',from);
+const from=a.indexOf('function historyMatches('),to=a.indexOf('function locateHistory(',from);
 const search=new Function(a.slice(from,to)+';return historyMatches')();
 const rows=[{id:'a',title:'API 设置',updated:1,rows:[{type:'message',text:'测试ＡＰＩ key'}]},{id:'b',title:'学习',updated:2,rows:[{type:'message',text:'今天讨论 api 和笔记'}]},{id:'c',title:'待办',updated:3,rows:[{type:'file',meta:{title:'英语报告'}}]}];
 test('history local title/body, case width, multiple terms and snippets',()=>{assert.deepEqual(search(rows,'API').map(x=>x.session.id),['a','b']);assert.equal(search(rows,'api 笔记')[0].session.id,'b');assert.match(search(rows,'笔记')[0].snippet,/笔记/);assert.equal(search(rows,'英语报告')[0].session.id,'c');assert.equal(search(rows,'none').length,0);assert.equal(search(rows,'').length,3);});
