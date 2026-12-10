@@ -14,3 +14,16 @@ test('single anchored trace and independently docked confirmation cards',()=>{
  a.match(j,/inputRow.before\(choiceDock\)/);a.match(j,/sync\(true\);dockChoice\(p\)/);a.match(j,/setBusy\(true,'等待你的确认'\);dockChoice\(p\)/);a.match(j,/releaseChoice\(p\);return true/);a.doesNotMatch(j,/d.parentNode===messages&&d!==messages.lastElementChild/);a.match(j,/d.append\(s,body\);messages.append\(d\)/);a.match(c,/nexa-agent-trace\[data-live=true\] .nexa-trace-header .nexa-agent-green-grid i\{animation:nexaTraceGridWave/);a.match(c,/nexa-trace-header \.nexa-agent-green-grid i\{background:#269b61/);a.match(c,/choice-dock\{[^}]*max-height:46%;overflow:auto/);
  for(const p of ['nexa-agent.js','nexa-agent-memory.js','nexa.css'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
 });
+test('actual ordinary-chat request function receives saved cross-session memory, exact audit, and disabled-mode exclusion',async()=>{
+ let raw='';const adapter={load:()=>raw,save:s=>{raw=s;return true;}};M.createStore(adapter).remember('USER.md','以后回答先给结论，再给过程');
+ const memory=M.createStore(adapter),captured=[],audits=[];
+ const source=j.slice(j.indexOf(' async function request(cfg,token)'),j.indexOf(' let lastWriteReceipt=null;'));
+ async function run(text){
+  const inputMessage={role:'user',content:text},turn={text,inputMessage,memoryRecall:null,modelRound:0,stats:new Map()};
+  const env={generation:1,closed:false,aborter:null,turn,history:[inputMessage],memory,NexaAgentMemory:M,boundedHistory:x=>x,boundedContext:(_,x)=>x,snapshotRows:()=>[],systemPrompt:()=> 'fixture system',traceMemory:x=>audits.push(x.text),trace(){},requestProgress(){},requestTrace(){},finishRequestStage(){},NexaAgentClient:{request:async(_,o)=>{captured.push(o.messages);return {text:'{"reply":"测试回复"}'};}},parseReply:JSON.parse,importWriteRequiresSelection:()=>false,pendingOnly:()=>false,discardPreview(){},lastWriteReceipt:null,AbortController:class{constructor(){this.signal={aborted:false};}}};
+  const request=new Function(...Object.keys(env),source+';return request;')(...Object.values(env));
+  a.deepEqual(await request({name:'agnes',model:'fixture'},1),{reply:'测试回复'});
+ }
+ await run('怎么提高阅读效率？');a.equal(captured[0].length,3);a.match(captured[0][1].content,/以后回答先给结论，再给过程/);a.ok(captured[0][1].content.endsWith(audits[0]));a.equal(captured[0][2].content,'怎么提高阅读效率？');
+ memory.setting('enabled',false);await run('怎么提高阅读效率？');a.equal(captured[1].length,2);a.equal(audits.length,1);a.doesNotMatch(JSON.stringify(captured[1]),/以后回答先给结论/);
+});
