@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.98 (versionCode 104)
+
+- Keep the same persistent pin and concurrent 620ms flight, and sample the retracting menu geometry before any per-frame style writes. Only moving cards are promoted to animation layers; still cards can yield opacity without redundant transforms, and idle rows are untouched. Cache the gradient stops once per flight. No changes to data, packaging, signing, cancel-pin, or attachment-keyboard behavior. On-device smoothness pending.
+
 ## Stable 1.0.97 (versionCode 103)
 
 - Fix potential final-frame pin flicker: animate the destination button's own persistent SVG, no separate flight proxy or opacity handoff, no transform reset at completion. Fixed local anchor during slot growth, same gradient retained through solid terminal state. Preserve 620ms concurrent flight, reverse menu, unpin touch target, and keyboard. Source-level continuity tests; WebView device validation pending.

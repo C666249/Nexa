@@ -1418,7 +1418,7 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-history-pin-marker{overflow:visible}
 .ai-chat-modal.nexa-agent .nexa-history-pin-marker svg{flex:none}
 .ai-chat-modal.nexa-agent .history-pin-transition .nexa-agent-history-item{transition:none!important}
-.ai-chat-modal.nexa-agent .history-pin-transition .nexa-history-wrap{will-change:transform,opacity}
+.ai-chat-modal.nexa-agent .history-pin-transition .nexa-history-wrap.pin-row-shift{will-change:transform,opacity}
 .ai-chat-modal.nexa-agent .history-pin-transition .nexa-history-wrap.pin-row-travel{background:transparent}
 .ai-chat-modal.nexa-agent .nexa-agent-plus{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 

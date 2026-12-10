@@ -801,7 +801,7 @@
   const before=captureHistoryRows(),oldLine=host.querySelector('.nexa-history-line'),menu=host.querySelector('.nexa-history-manage');
   if(!oldLine){paintHistory(false,{scrollTop:pinning?0:scrollTop});return;}
   const oldRect=oldLine.getBoundingClientRect(),root=drawerLayer.getBoundingClientRect();
-  let marker=null,svg=null,body=null,curtain=null,frame=0,done=false,moves=[],moving=null,anchor=null;
+  let marker=null,svg=null,body=null,pinStops=null,curtain=null,frame=0,done=false,moves=[],moving=null,anchor=null,curtainOpacity=null;
   // Keep the real outgoing menu alive in a temporary layer during the reflow.
   if(menu){
    const rect=menu.getBoundingClientRect();curtain=document.createElement('div');curtain.className='nexa-agent-history nexa-history-curtain-flight';curtain.setAttribute('aria-hidden','true');curtain.inert=true;
@@ -810,16 +810,21 @@
    menu.style.height=rect.height+'px';animateHistoryMenu(menu,false);
   }
   historyList.classList.add('history-pin-transition');historyList.inert=true;
-  function restoreRow(r){r.style.transform='';r.style.opacity='';r.classList.remove('pin-row-travel');}
+  function restoreRow(m){
+   if(m.dy!==0)m.row.style.transform='';
+   if(m.pinOpacity!==1)m.row.style.opacity='';
+   m.row.classList.remove('pin-row-travel','pin-row-shift');
+  }
   function cleanup(){
    if(done)return;done=true;cancelAnimationFrame(frame);if(pinning&&svg)settleHistoryPin();
    if(curtain){const state=historyMotion.get(menu);if(state){historyMotion.delete(menu);state.height?.cancel();state.rows.forEach(x=>x.cancel());}curtain.remove();}
    if(source)source.style.visibility='';if(marker){marker.style.opacity='';marker.style.width='';marker.style.marginLeft='';if(!pinning)marker.remove();}
-   for(const m of moves)restoreRow(m.row);historyList.inert=false;historyList.classList.remove('history-pin-transition');if(historyPinFlight===cleanup)historyPinFlight=null;
+   for(const m of moves)restoreRow(m);historyList.inert=false;historyList.classList.remove('history-pin-transition');if(historyPinFlight===cleanup)historyPinFlight=null;
   }
   historyPinFlight=cleanup;
   paintHistory(false,{scrollTop:pinning?0:scrollTop,keepPinMotion:true});
-  moves=[...historyList.querySelectorAll('.nexa-history-wrap')].map(row=>{const old=before.get(row.dataset.sessionId),now=row.getBoundingClientRect();return {row,now,dy:old?old.top-now.top:0};});
+  moves=[...historyList.querySelectorAll('.nexa-history-wrap')].map(row=>{const old=before.get(row.dataset.sessionId),now=row.getBoundingClientRect();const dy=old?old.top-now.top:0;return {row,now,dy,pinOpacity:1};});
+  for(const m of moves)if(m.dy!==0)m.row.classList.add('pin-row-shift');
   moving=moves.find(m=>m.row.dataset.sessionId===s.id);const line=moving?.row.querySelector('.nexa-history-line');
   if(!line){cleanup();return;}
   moving.row.classList.add('pin-row-travel');
@@ -834,26 +839,38 @@
     // Animate the actual destination SVG, not a disposable proxy. Its origin
     // stays fixed in the row even while the slot width grows.
     svg=targetSvg;body=svg.firstElementChild;
-    svg.insertAdjacentHTML('beforeend','<defs><linearGradient id="nexa-history-pin-ink-flight" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="0"><stop offset="0" stop-color="currentColor"/><stop offset="0" stop-color="currentColor"/><stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>');body.style.fill='url(#nexa-history-pin-ink-flight)';
+    svg.insertAdjacentHTML('beforeend','<defs><linearGradient id="nexa-history-pin-ink-flight" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="0"><stop offset="0" stop-color="currentColor"/><stop offset="0" stop-color="currentColor"/><stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>');body.style.fill='url(#nexa-history-pin-ink-flight)';pinStops=svg.querySelectorAll('stop');
    }else marker.style.opacity='0';
   }
   function move(t){
-   const movingTop=moving.now.top+moving.dy*(1-t),movingBottom=movingTop+moving.now.height;
+   // Measure the collapsing menu before updating any transforms or widths this frame.
+   const menuRect=curtain&&menu.isConnected?menu.getBoundingClientRect():null;
+   const remaining=1-t,movingTop=moving.now.top+moving.dy*remaining,movingBottom=movingTop+moving.now.height;
+   let cover=0;
    for(const m of moves){
-    const dy=m.dy*(1-t);m.row.style.transform='translate3d(0,'+dy+'px,0)';
-    if(m!==moving){const y=m.now.top+dy,overlap=Math.max(0,Math.min(y+m.now.height,movingBottom)-Math.max(y,movingTop));const k=Math.min(1,overlap/Math.max(1,Math.min(m.now.height,moving.now.height)));m.row.style.opacity=String(1-historyPinEase(Math.min(1,k*2)));}
+    const dy=m.dy*remaining,y=m.now.top+dy;
+    if(m.dy!==0)m.row.style.transform='translate3d(0,'+dy+'px,0)';
+    if(m!==moving){
+     const overlap=Math.max(0,Math.min(y+m.now.height,movingBottom)-Math.max(y,movingTop));
+     const k=Math.min(1,overlap/Math.max(1,Math.min(m.now.height,moving.now.height)));
+     const opacity=1-historyPinEase(Math.min(1,k*2));
+     if(opacity!==m.pinOpacity){m.row.style.opacity=opacity===1?'':String(opacity);m.pinOpacity=opacity;}
+    }
+    if(menuRect){
+     const overlap=Math.max(0,Math.min(y+m.now.height,menuRect.bottom)-Math.max(y,menuRect.top));
+     cover=Math.max(cover,overlap/Math.max(1,Math.min(m.now.height,menuRect.height)));
+    }
    }
-   if(curtain&&menu.isConnected){
-    const r=menu.getBoundingClientRect();let cover=0;
-    for(const m of moves){const y=m.now.top+m.dy*(1-t),overlap=Math.max(0,Math.min(y+m.now.height,r.bottom)-Math.max(y,r.top));cover=Math.max(cover,overlap/Math.max(1,Math.min(m.now.height,r.height)));}
-    curtain.style.opacity=String(1-historyPinEase(Math.min(1,cover*.7)));
+   if(menuRect){
+    const opacity=1-historyPinEase(Math.min(1,cover*.7));
+    if(opacity!==curtainOpacity){curtain.style.opacity=String(opacity);curtainOpacity=opacity;}
    }
   }
   function settleHistoryPin(){
    // Keep the identical SVG, gradient, compositing transform and final pixels.
    // Do not clear transform or replace the gradient at normal completion.
    svg.style.transform='translate3d(0px,0px,0) rotate(0deg) scale(1)';
-   const stops=svg.querySelectorAll('stop');stops[1].setAttribute('offset','1');stops[2].setAttribute('offset','1');body.style.fillOpacity='1';
+   pinStops[1].setAttribute('offset','1');pinStops[2].setAttribute('offset','1');body.style.fillOpacity='1';
   }
   function attach(t){
    if(!marker)return;
@@ -866,7 +883,7 @@
    const dx=(sourceX-oldRect.left-anchor.x)*(1-t),dy=(sourceY-oldRect.top-anchor.y)*(1-t);
    const size=sourceSize+(anchor.size-sourceSize)*t;
    svg.style.transform='translate3d('+dx+'px,'+dy+'px,0) rotate('+(45*(1-t))+'deg) scale('+(size/anchor.size)+')';
-   const stops=svg.querySelectorAll('stop'),[lo,hi]=historyPinFillStops(t);stops[1].setAttribute('offset',String(lo));stops[2].setAttribute('offset',String(hi));body.style.fillOpacity=String(Math.min(1,t*5));
+   const [lo,hi]=historyPinFillStops(t);pinStops[1].setAttribute('offset',String(lo));pinStops[2].setAttribute('offset',String(hi));body.style.fillOpacity=String(Math.min(1,t*5));
    if(t===1)settleHistoryPin();
   }
   function paint(p){const t=historyPinEase(p);move(t);attach(t);}
