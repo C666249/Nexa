@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.97 (versionCode 103)
+
+- Fix potential final-frame pin flicker: animate the destination button's own persistent SVG, no separate flight proxy or opacity handoff, no transform reset at completion. Fixed local anchor during slot growth, same gradient retained through solid terminal state. Preserve 620ms concurrent flight, reverse menu, unpin touch target, and keyboard. Source-level continuity tests; WebView device validation pending.
+
 ## Stable 1.0.96 (versionCode 102)
 
 - Symmetric native upright pin path (axis x=12), tilted menu icon, centered on normal title and first title line in search results. Pin fill grows upward via a soft gradient front during the existing 620ms concurrent flight, with exact final size; left 32px x 42px independent native button cancels pin without opening conversation, with accessibility label. Existing unpin fade/slot collapse, yielding, reverse menu, focus behavior and signing retained. Device acceptance pending.
