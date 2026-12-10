@@ -1,5 +1,11 @@
 # Nexa Project State
 
+## Stable 1.0.101 (versionCode 107)
+
+- Agent accepts safe display-only plain text and recoverable reply envelopes; malformed tools/imports remain non-executable. Preserve preview during repair and distinguish waiting promises from substantive replies.
+- GFM and structured tables share intrinsic column widths, horizontal scroll and edge fades; no forced mobile-width table compression. Compact 1em nine-dot status, centered.
+- Adaptive mindmap layouts (radial, vertical, horizontal, flow), compact initial fit, collapsed oversized branches, pinch/scroll/zoom, full-screen dialog and Back handling. Preserve bounded validation and node growth. Device and live-provider acceptance pending.
+
 ## Stable 1.0.100 (versionCode 106)
 
 - Clarify actual provider, configured model and route in live request traces; identify local note statistics as no model call. Test connection shows hostname and region-specific 401 guidance, never auto-rotates keys across regions/providers. Existing keys/routes unchanged; real user credentials not tested.

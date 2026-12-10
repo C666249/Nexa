@@ -1501,3 +1501,14 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-rich-code-head button{font-size:11px;border:0;background:transparent!important;color:#245bb3;box-shadow:none!important;padding:5px 8px;min-height:30px}
 .ai-chat-modal.nexa-agent .nexa-rich-code pre{margin:0;padding:10px 12px;white-space:pre;overflow:auto;background:transparent;border:0;border-radius:0;font-size:12px;line-height:1.65}
 .ai-chat-modal.nexa-agent .nexa-rich-code pre code{padding:0;background:transparent;font-size:inherit;white-space:pre;overflow-wrap:normal}
+
+/* Stable 107 — compact status and natural-width GFM tables. */
+.ai-chat-modal.nexa-agent .nexa-agent-status-line{gap:6px;align-items:center}
+.ai-chat-modal.nexa-agent .nexa-agent-status-line .fmv-agent-grid{width:1em;height:1em;flex:0 0 1em;gap:1px;align-self:center}
+.ai-chat-modal.nexa-agent .nexa-agent-status-steps{padding-left:calc(1em + 6px)}
+.ai-chat-modal.nexa-agent .nexa-rich-body,.ai-chat-modal.nexa-agent .ai-chat__msg--ai .ai-chat__bubble{min-width:0;max-width:100%}
+.ai-chat-modal.nexa-agent .nexa-rich-table-wrap{margin:10px 0;max-width:100%;min-width:0}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap table{display:table;width:max-content;min-width:100%;max-width:none;margin:0;overflow:visible;table-layout:auto;font-size:13px;line-height:1.5}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap :is(th,td){border:0;border-bottom:1px solid #e1e4e8;padding:9px 12px;min-width:104px;max-width:236px;white-space:normal;word-break:normal;overflow-wrap:break-word;vertical-align:top;text-align:left}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap :is(th,td):first-child{min-width:76px}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-table-wrap th{background:transparent;color:#34383d;font-weight:650;border-bottom:1px solid #cbd0d6}

@@ -20,13 +20,13 @@ function validateBlock(b){
  }
  if(b.type==='table'){
   obj(b,['type','title','columns','rows','note']);const columns=arr(b.columns,1,8).map(x=>str(x,80));
-  const rows=arr(b.rows,0,50).map(row=>{if(!Array.isArray(row)||row.length!==columns.length)fail('表格列数不一致');return row.map(x=>typeof x==='number'?number(x):str(x,400,true));});
+  const rows=arr(b.rows,0,50).map(row=>{if(!Array.isArray(row))fail('表格列数不一致');if(row.length>columns.length&&row.slice(columns.length).every(x=>x===''))row=row.slice(0,columns.length);if(row.length!==columns.length)fail('表格列数不一致');return row.map(x=>typeof x==='number'?number(x):str(x,400,true));});
   return {type:b.type,title:str(b.title,160),columns,rows,note:own(b,'note')?str(b.note,400,true):''};
  }
  if(b.type==='mindmap'){
-  obj(b,['type','title','root']);let count=0;
+  obj(b,['type','title','root','layout']);if(own(b,'layout')&&!['auto','radial','vertical','horizontal','flow'].includes(b.layout))fail('未知导图布局');let count=0;
   const node=(n,depth)=>{obj(n,['label','children']);if(++count>48||depth>5)fail('导图节点或层级超限');return {label:str(n.label,100),children:own(n,'children')?arr(n.children,0,12).map(x=>node(x,depth+1)):[]};};
-  return {type:b.type,title:str(b.title,160),root:node(b.root,0)};
+  return {type:b.type,title:str(b.title,160),root:node(b.root,0),...(own(b,'layout')?{layout:b.layout}:{})};
  }
  if(b.type==='artifact'){
   obj(b,['type','title','format','content']);if(!formats.includes(b.format))fail('不支持的文件格式');
@@ -38,7 +38,7 @@ function validateBlock(b){
  fail('未知输出类型');
 }
 function validateOutput(blocks){return arr(blocks,1,6).map(validateBlock);}
-const protocol='还可输出 {"output":[...]}，每次最多6块，块类型：{"type":"markdown","text":"正文"}；{"type":"chart","title":"标题","kind":"bar|line|pie","unit":"单位","data":[{"label":"标签","value":1}],"note":"数据来源"}；{"type":"table","title":"标题","columns":["列"],"rows":[["值"]]}；{"type":"mindmap","title":"标题","root":{"label":"中心","children":[{"label":"分支"}]}}；{"type":"artifact","title":"文件名不含扩展名","format":"docx|pdf|html|md|json|txt","content":"Markdown 正文（docx/pdf/html/md）或实际 JSON 字符串、TXT"}。用户要求思维导图必须使用 mindmap 块，禁止 ASCII 字符树或 Markdown 代码块代替。已有本地统计结果时不要重复生成同一数据图表。仅用户要求文件时输出 artifact，不输出任意 HTML/JS/SVG 代码；文件由宿主真实生成。真实使用统计先调用 note_activity / todo_stats，宿主已呈现真实图表，不重复编造数字；根据实际笔记生成导图或文档先检索后 read_note。用户给定数据/概念示例可用 chart/table，并明确来源。';
+const protocol='还可输出 {"output":[...]}，每次最多6块，块类型：{"type":"markdown","text":"正文"}；{"type":"chart","title":"标题","kind":"bar|line|pie","unit":"单位","data":[{"label":"标签","value":1}],"note":"数据来源"}；{"type":"table","title":"标题","columns":["列"],"rows":[["值"]]}；{"type":"mindmap","title":"标题","layout":"auto|radial|vertical|horizontal|flow","root":{"label":"中心","children":[{"label":"分支"}]}}；{"type":"artifact","title":"文件名不含扩展名","format":"docx|pdf|html|md|json|txt","content":"Markdown 正文（docx/pdf/html/md）或实际 JSON 字符串、TXT"}。仅当用户明确要求导图或知识层级确实适合可视化时使用 mindmap；概念解释优先正文，人物/理论比较优先 table 或 Markdown 表格，过程可选择 flow；不要每次都输出思维导图。选择合适的 layout：radial 为知识归纳，vertical 为分类层级，horizontal 为深层结构，flow 为顺序过程，auto 自动适配。节点简明，正文补充解释。用户要求思维导图必须使用 mindmap 块，禁止 ASCII 字符树或 Markdown 代码块代替。已有本地统计结果时不要重复生成同一数据图表。仅用户要求文件时输出 artifact，不输出任意 HTML/JS/SVG 代码；文件由宿主真实生成。真实使用统计先调用 note_activity / todo_stats，宿主已呈现真实图表，不重复编造数字；根据实际笔记生成导图或文档先检索后 read_note。用户给定数据/概念示例可用 chart/table，并明确来源。';
 const NS='http://www.w3.org/2000/svg',colors=['#8e7ba6','#759b91','#91a3c0','#c0a37f','#b6a0bb','#7b9caa'];
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;}
 function svgEl(tag,props={},text){const e=document.createElementNS(NS,tag);Object.entries(props).forEach(([k,v])=>e.setAttribute(k,String(v)));if(text!=null)e.textContent=text;return e;}
@@ -64,9 +64,48 @@ function mapLayout(root,collapsed=new Set()){
  }
  walk(root,0,'0',null,0);return {nodes,links,width:Math.max(300,depthMax*222+224),height:Math.max(88,cursor+4)};
 }
-function curve(a,b){const x=a.x+a.width,y=a.y+a.height/2,X=b.x,Y=b.y+b.height/2,m=x+(X-x)*.52;return 'M'+x+' '+y+' C'+m+' '+y+' '+m+' '+Y+' '+X+' '+Y;}
+function chooseMapLayout(b){
+ if(b.layout&&b.layout!=='auto')return b.layout;
+ const children=b.root.children||[],size=n=>1+(n.children||[]).reduce((a,x)=>a+size(x),0);
+ return children.length>=2&&children.length<=4&&size(b.root)<=20?'radial':children.length<=3?'vertical':'horizontal';
+}
+function adaptiveMapLayout(b,collapsed=new Set()){
+ const mode=chooseMapLayout(b),root=b.root;
+ if(mode==='horizontal')return mapLayout(root,collapsed);
+ const nodes=[],links=[],visible=(n,key)=>collapsed.has(key)?[]:(n.children||[]);
+ function record(n,depth,key,branch){const lines=mapLines(n.label),width=Math.max(88,Math.min(174,Math.max(...lines.map(x=>Array.from(x).reduce((a,c)=>a+(/[\x00-\x7f]/.test(c)?.55:1),0)))*13+32)),height=Math.max(depth===0?44:32,lines.length*17+16);return {node:n,depth,key,branch,x:0,y:0,width,height,lines};}
+ if(mode==='radial'){
+  const children=visible(root,'0'),left=[],right=[];children.forEach((n,i)=>(i%2?left:right).push({n,i}));
+  const r=record(root,0,'0',0);nodes.push(r);
+  function side(items,dir){const sideNodes=[],sideLinks=[];let cursor=12;
+   function walk(n,depth,key,branch,parent){const q=record(n,depth,key,branch);q.x=depth*192;sideNodes.push(q);if(parent)sideLinks.push([parent,q]);const kids=visible(n,key);
+    if(!kids.length){q.y=cursor;cursor+=q.height+12;}else{const k=kids.map((x,i)=>walk(x,depth+1,key+'.'+i,branch,q));q.y=(k[0].y+k[0].height/2+k.at(-1).y+k.at(-1).height/2)/2-q.height/2;cursor=Math.max(cursor,q.y+q.height+12);}return q;}
+   const heads=items.map(({n,i})=>walk(n,1,'0.'+i,i,null));return {dir,sideNodes,sideLinks,heads,height:Math.max(44,cursor),extent:Math.max(0,...sideNodes.map(q=>q.x+q.width))};
+  }
+  const L=side(left,-1),R=side(right,1),h=Math.max(L.height,R.height,r.height+24),cx=L.extent?L.extent:12;
+  r.x=cx;r.y=(h-r.height)/2;
+  for(const v of [L,R]){const dy=(h-v.height)/2;for(const q of v.sideNodes){q.x=v.dir<0?cx-q.x+24-q.width:cx+r.width+q.x-24;q.y+=dy;nodes.push(q);}links.push(...v.sideLinks,...v.heads.map(q=>[r,q]));}
+ }else if(mode==='flow'){
+  const r=record(root,0,'0',0);r.x=12;r.y=12;nodes.push(r);let cursor=r.y+r.height+28,previous=r;
+  visible(root,'0').forEach((n,i)=>{const key='0.'+i,q=record(n,1,key,i);q.x=12;q.y=cursor;nodes.push(q);links.push([previous,q]);previous=q;let subCursor=cursor;
+   function walk(x,depth,k,p){const z=record(x,depth,k,i);z.x=206+(depth-2)*192;z.y=subCursor;nodes.push(z);links.push([p,z]);subCursor+=z.height+12;visible(x,k).forEach((v,j)=>walk(v,depth+1,k+'.'+j,z));}
+   visible(n,key).forEach((x,j)=>walk(x,2,key+'.'+j,q));cursor=Math.max(cursor+q.height+28,subCursor+12);
+  });
+ }else{
+  const levels=[];function build(n,depth,key,branch,parent){const r=record(n,depth,key,branch);r.direction='vertical';nodes.push(r);if(parent)links.push([parent,r]);levels[depth]=Math.max(levels[depth]||0,r.height);r.kids=visible(n,key).map((x,i)=>build(x,depth+1,key+'.'+i,depth===0?i:branch,r));r.span=Math.max(r.width,r.kids.reduce((a,k)=>a+k.span,0)+Math.max(0,r.kids.length-1)*18);return r;}
+  const r=build(root,0,'0',0,null),ys=[12];for(let i=1;i<levels.length;i++)ys[i]=ys[i-1]+levels[i-1]+32;
+  function place(n,x){n.x=x+(n.span-n.width)/2;n.y=ys[n.depth];const total=n.kids.reduce((a,k)=>a+k.span,0)+Math.max(0,n.kids.length-1)*18;let pos=x+(n.span-total)/2;for(const k of n.kids){place(k,pos);pos+=k.span+18;}}
+  place(r,12);
+ }
+ const minX=Math.min(0,...nodes.map(n=>n.x-12)),minY=Math.min(0,...nodes.map(n=>n.y-12));for(const n of nodes){n.x-=minX;n.y-=minY;}
+ return {nodes,links,width:Math.max(140,...nodes.map(n=>n.x+n.width+12)),height:Math.max(88,...nodes.map(n=>n.y+n.height+12))};
+}
+function curve(a,b){
+ if(a.direction==='vertical'||Math.abs(a.x-b.x)<1){const x=a.x+a.width/2,y=a.y+a.height,X=b.x+b.width/2,Y=b.y,m=y+(Y-y)*.52;return 'M'+x+' '+y+' C'+x+' '+m+' '+X+' '+m+' '+X+' '+Y;}
+ const left=b.x+b.width/2<a.x+a.width/2,x=left?a.x:a.x+a.width,y=a.y+a.height/2,X=left?b.x+b.width:b.x,Y=b.y+b.height/2,m=x+(X-x)*.52;return 'M'+x+' '+y+' C'+m+' '+y+' '+m+' '+Y+' '+X+' '+Y;
+}
 function mapSvg(b,collapsed=new Set(),onToggle,prior){
- const layout=mapLayout(b.root,collapsed),s=svg(layout.width,layout.height),lines=[],groups=[];s.classList.add('fmv-map-svg');s.setAttribute('aria-label',b.title);
+ const layout=adaptiveMapLayout(b,collapsed),s=svg(layout.width,layout.height),lines=[],groups=[];s.classList.add('fmv-map-svg');s.setAttribute('aria-label',b.title);
  for(const [a,z] of layout.links){const path=svgEl('path',{d:curve(a,z),fill:'none',stroke:colors[z.branch%colors.length],'stroke-width':1.65,'stroke-linecap':'round',pathLength:1});s.append(path);lines.push({path,a,z});}
  for(const r of layout.nodes){
   const g=svgEl('g',{transform:'translate('+r.x+' '+r.y+')','data-node-key':r.key});const color=colors[r.branch%colors.length],main=r.depth===0,branch=r.depth===1;
@@ -80,7 +119,7 @@ function mapSvg(b,collapsed=new Set(),onToggle,prior){
  s._poses=new Map(layout.nodes.map(n=>[n.key,{...n}]));
  if(onToggle&&typeof requestAnimationFrame==='function'&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){
   const old=prior||new Map(),start=new Map(),fresh=new Set();
-  for(const n of layout.nodes){const previous=old.get(n.key);if(previous){start.set(n.key,previous);continue;}fresh.add(n.key);const pk=n.key.split('.').slice(0,-1).join('.'),parent=start.get(pk)||old.get(pk);start.set(n.key,parent?{...n,x:parent.x+parent.width,y:parent.y+(parent.height-n.height)/2}:{...n});}
+  for(const n of layout.nodes){const previous=old.get(n.key);if(previous){start.set(n.key,previous);continue;}fresh.add(n.key);const pk=n.key.split('.').slice(0,-1).join('.'),parent=start.get(pk)||old.get(pk);start.set(n.key,parent?{...n,x:parent.x+(parent.width-n.width)/2,y:parent.y+(parent.height-n.height)/2}:{...n});}
   for(const {g,r} of groups){const a=start.get(r.key);g.setAttribute('transform','translate('+a.x+' '+a.y+')');if(fresh.has(r.key))g.setAttribute('opacity','0');}
   for(const {path,a,z} of lines){path.setAttribute('d',curve(start.get(a.key),start.get(z.key)));if(fresh.has(z.key)){path.setAttribute('stroke-dasharray','1');path.setAttribute('stroke-dashoffset','1');}}
   s._poses=start;let t0;
@@ -108,17 +147,48 @@ function statsIntent(text){
  return {period};
 }
 function visualKey(b){if(b.type==='chart')return 'chart:'+JSON.stringify(b.data.map(x=>[x.label,x.value]).sort((a,z)=>String(a[0]).localeCompare(String(z[0]))||a[1]-z[1]));if(b.type==='table')return 'table:'+JSON.stringify([b.columns,b.rows]);return b.type+':'+JSON.stringify(b.root||b.content||b.text);}
+function enhanceTableScroll(viewport){
+ viewport.classList.add('fmv-table-scroll');const sync=()=>{const max=viewport.scrollWidth-viewport.clientWidth;viewport.dataset.scrollStart=String(viewport.scrollLeft>2);viewport.dataset.scrollEnd=String(max-viewport.scrollLeft>2);};
+ viewport.addEventListener('scroll',sync,{passive:true});requestAnimationFrame(sync);
+ if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(()=>{if(!viewport.isConnected){ro.disconnect();return;}sync();});ro.observe(viewport);const table=viewport.querySelector('table');if(table)ro.observe(table);}
+}
+let expandedDialog=null;
+function closeExpanded(){if(!expandedDialog?.open)return false;expandedDialog.close();return true;}
+function fitScale(w,h,vw,vh){return Math.max(.12,Math.min(1.1,(Math.max(1,vw)-8)/Math.max(1,w),(Math.max(1,vh)-8)/Math.max(1,h)));}
 function renderVisual(raw,{onImage,onTable}={}){
  const b=validateBlock(raw);if(!['chart','mindmap','table'].includes(b.type))fail('不是可视化块');
  const root=el('section',null,'fmv-agent-output fmv-output-'+b.type),head=el('strong',b.title),viewport=el('div',null,'fmv-output-viewport'),controls=el('div',null,'fmv-output-actions');root.append(head,viewport,controls);
  const btn=(t,fn)=>{const e=el('button',t);e.type='button';e.onclick=fn;controls.append(e);return e;};
- let current=null,collapsed=new Set(),kind=b.kind,tableMode=false,zoom=1;
- function tableView(columns,rows){const table=el('table'),thead=el('thead'),hr=el('tr'),tbody=el('tbody');columns.forEach(c=>hr.append(el('th',c)));thead.append(hr);table.append(thead,tbody);rows.forEach(r=>{const row=el('tr');r.forEach(c=>row.append(el('td',c)));tbody.append(row);});viewport.append(table);}
- function draw(){viewport.replaceChildren();if(b.type==='chart'){current=chartSvg({...b,kind});if(tableMode){tableView(['标签','数值'+(b.unit?'（'+b.unit+'）':'')],b.data.map(x=>[x.label,x.value]));return;}}else if(b.type==='mindmap'){const prior=current?._poses;current=mapSvg(b,collapsed,key=>{if(collapsed.has(key))collapsed.delete(key);else collapsed.add(key);draw();},prior);current.style.width=(Number(current.getAttribute('width'))*zoom)+'px';current.style.height='auto';}else{tableView(b.columns,b.rows);return;}viewport.append(current);}
+ let current=null,collapsed=new Set(),kind=b.kind,tableMode=false,zoom=1,mapMode=b.layout||'auto',autoFit=true,dialog=null;
+ const mapBlock=()=>({...b,layout:mapMode});
+ if(b.type==='mindmap'){const full=adaptiveMapLayout(mapBlock());if(full.width>750||full.height>540)collapsed=new Set(b.root.children.flatMap((n,i)=>n.children.length?['0.'+i]:[]));}
+ const resize=()=>{if(current&&b.type==='mindmap'){current.style.width=(Number(current.getAttribute('width'))*zoom)+'px';current.style.height='auto';}};
+ const fit=()=>{if(!current||b.type!=='mindmap'||!viewport.clientWidth)return;zoom=fitScale(Number(current.getAttribute('width')),Number(current.getAttribute('height')),viewport.clientWidth,dialog?.open?viewport.clientHeight:288);resize();viewport.scrollLeft=0;viewport.scrollTop=0;};
+ const zoomAt=(value,x=viewport.clientWidth/2,y=viewport.clientHeight/2)=>{const old=zoom;autoFit=false;zoom=Math.max(.12,Math.min(2.5,value));const px=(viewport.scrollLeft+x)/old,py=(viewport.scrollTop+y)/old;resize();viewport.scrollLeft=px*zoom-x;viewport.scrollTop=py*zoom-y;};
+ function tableView(columns,rows){const table=el('table'),thead=el('thead'),hr=el('tr'),tbody=el('tbody');columns.forEach(c=>hr.append(el('th',c)));thead.append(hr);table.append(thead,tbody);rows.forEach(r=>{const row=el('tr');r.forEach(c=>row.append(el('td',c)));tbody.append(row);});viewport.append(table);enhanceTableScroll(viewport);}
+ function draw(){viewport.replaceChildren();viewport.classList.remove('fmv-table-scroll');if(b.type==='chart'){current=chartSvg({...b,kind});if(tableMode){tableView(['标签','数值'+(b.unit?'（'+b.unit+'）':'')],b.data.map(x=>[x.label,x.value]));return;}}else if(b.type==='mindmap'){const prior=current?._poses;current=mapSvg(mapBlock(),collapsed,key=>{if(collapsed.has(key))collapsed.delete(key);else collapsed.add(key);draw();},prior);resize();}else{tableView(b.columns,b.rows);return;}viewport.append(current);if(b.type==='mindmap'&&autoFit)requestAnimationFrame(fit);}
  draw();
  if(b.type==='chart'){btn('切换图表',()=>{const kinds=['bar','line',...(b.data.every(p=>p.value>=0)&&b.data.some(p=>p.value>0)?['pie']:[])];kind=kinds[(kinds.indexOf(kind)+1)%kinds.length];tableMode=false;draw();});const dataBtn=btn('查看数据',()=>{tableMode=!tableMode;dataBtn.textContent=tableMode?'查看图表':'查看数据';draw();});}
- if(b.type==='mindmap'){btn('全部展开',()=>{collapsed.clear();draw();});btn('收起分支',()=>{collapsed=new Set(b.root.children.map((_,i)=>'0.'+i));draw();});const resize=()=>{if(current){current.style.width=(Number(current.getAttribute('width'))*zoom)+'px';current.style.height='auto';}};btn('−',()=>{zoom=Math.max(.5,zoom-.15);resize();});btn('+',()=>{zoom=Math.min(1.6,zoom+.15);resize();});}
- if(b.type==='chart'||b.type==='mindmap'){if(onImage)btn('生成 PNG',()=>onImage(b.type==='mindmap'?mapSvg(b,collapsed):chartSvg({...b,kind}),b.title));}
+ if(b.type==='mindmap'){
+  const layoutBtn=btn('布局',()=>{const modes=['auto','radial','vertical','horizontal','flow'];mapMode=modes[(modes.indexOf(mapMode)+1)%modes.length];layoutBtn.textContent=({auto:'自动布局',radial:'放射布局',vertical:'纵向布局',horizontal:'横向布局',flow:'流程布局'})[mapMode];current=null;autoFit=true;draw();});
+  btn('适应屏幕',()=>{autoFit=true;fit();});btn('−',()=>zoomAt(zoom/1.25));btn('+',()=>zoomAt(zoom*1.25));
+  btn('全部展开',()=>{collapsed.clear();autoFit=true;draw();});btn('收起分支',()=>{collapsed=new Set(b.root.children.map((_,i)=>'0.'+i));autoFit=true;draw();});
+  const full=btn('全屏',()=>{
+   if(dialog?.open){dialog.close();return;}if(expandedDialog?.open)expandedDialog.close();
+   dialog=el('dialog',null,'fmv-map-dialog');const title=el('strong',b.title),close=el('button','关闭');close.type='button';close.className='fmv-map-close';close.onclick=()=>dialog.close();
+   const bar=el('div',null,'fmv-map-bar');bar.append(title,close);dialog.append(bar,viewport,controls);root.append(dialog);
+   const restore=()=>{root.insertBefore(viewport,dialog);root.insertBefore(controls,dialog);dialog.remove();if(expandedDialog===dialog)expandedDialog=null;dialog=null;full.textContent='全屏';autoFit=true;requestAnimationFrame(fit);};
+   dialog.addEventListener('close',restore,{once:true});try{dialog.showModal();expandedDialog=dialog;full.textContent='退出全屏';autoFit=true;requestAnimationFrame(fit);}catch(_){restore();}
+  });
+  let pinch=null,pinchedAt=0;
+  const distance=ts=>Math.hypot(ts[0].clientX-ts[1].clientX,ts[0].clientY-ts[1].clientY);
+  viewport.addEventListener('touchstart',e=>{if(e.touches.length===2){const r=viewport.getBoundingClientRect();pinch={distance:Math.max(1,distance(e.touches)),zoom,x:(e.touches[0].clientX+e.touches[1].clientX)/2-r.left,y:(e.touches[0].clientY+e.touches[1].clientY)/2-r.top};e.preventDefault();}},{passive:false});
+  viewport.addEventListener('touchmove',e=>{if(pinch&&e.touches.length===2){e.preventDefault();zoomAt(pinch.zoom*distance(e.touches)/pinch.distance,pinch.x,pinch.y);}},{passive:false});
+  for(const event of ['touchend','touchcancel'])viewport.addEventListener(event,()=>{if(pinch){pinch=null;pinchedAt=Date.now();}},{passive:true});
+  viewport.addEventListener('click',e=>{if(Date.now()-pinchedAt<300){e.preventDefault();e.stopImmediatePropagation();}},true);
+  requestAnimationFrame(fit);
+ }
+ if(b.type==='chart'||b.type==='mindmap'){if(onImage)btn('生成 PNG',()=>onImage(b.type==='mindmap'?mapSvg(mapBlock(),collapsed):chartSvg({...b,kind}),b.title));}
  if(onTable&&(b.type==='chart'||b.type==='table'))btn('导出 CSV',()=>onTable(b));
  if(b.note)root.append(el('small',b.note,'fmv-output-note'));
  return root;
@@ -130,5 +200,5 @@ async function svgPng(s){
  const image=new Image(),url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(s)],{type:'image/svg+xml;charset=utf-8'}));
  try{await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('图像转换失败'));image.src=url;});const ctx=canvas.getContext('2d');if(!ctx)fail('画布不可用');ctx.drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/png').split(',')[1];}finally{URL.revokeObjectURL(url);}
 }
-return {formats,protocol,validateBlock,validateOutput,chartSvg,mapLayout,mapSvg,renderVisual,csvFor,svgPng,treeFromReply,statsIntent,visualKey};
+return {formats,protocol,validateBlock,validateOutput,chartSvg,mapLayout,adaptiveMapLayout,chooseMapLayout,fitScale,enhanceTableScroll,closeExpanded,mapSvg,renderVisual,csvFor,svgPng,treeFromReply,statsIntent,visualKey};
 });

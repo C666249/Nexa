@@ -38,6 +38,7 @@
   return m?{type:m[1].toUpperCase(),title:(m[2]||'').trim().slice(0,80),length:m[0].length}:null;
  }
  function decorate(body,final){
+  for(const table of body.querySelectorAll('table')){const wrap=document.createElement('div');wrap.className='nexa-rich-table-wrap fmv-table-scroll';table.before(wrap);wrap.append(table);window.NexaAgentOutput?.enhanceTableScroll(wrap);}
   for(const quote of body.querySelectorAll('blockquote')){
    const p=quote.firstElementChild,first=p?.firstChild;if(!first||first.nodeType!==3)continue;
    const meta=parseCalloutPrefix(first.nodeValue);if(!meta)continue;
@@ -61,7 +62,7 @@
  function fill(box,text,final){
   const body=document.createElement('div');body.className='nexa-rich-body';if(final){box.dataset.richId=String(++seq);box.dataset.raw=text;}
   try{if(typeof marked==='undefined')throw Error('parser missing');const tmp=document.createElement('template');tmp.innerHTML=marked.parse(text,{gfm:true});for(const child of tmp.content.childNodes)clean(child,body);}catch(_){body.textContent=text;body.style.whiteSpace='pre-wrap';}
-  decorate(body,final);box.replaceChildren(body);if(final)schedule();
+  const offsets=[...box.querySelectorAll('.fmv-table-scroll')].map(el=>el.scrollLeft);decorate(body,final);box.replaceChildren(body);body.querySelectorAll('.fmv-table-scroll').forEach((el,i)=>{if(offsets[i])el.scrollLeft=offsets[i];});if(final)schedule();
  }
  function render(box,text){fill(box,text,true);}
  function preview(box,text){fill(box,text,false);}
@@ -72,7 +73,7 @@
   const msg=messages();if(!msg)return;const viewport=msg.getBoundingClientRect(),scale=window.devicePixelRatio||1,items=[];
   for(const box of msg.querySelectorAll('[data-rich-id]')){
    if(box.closest('.agent-arriving,.agent-stream-preview'))continue;
-   const body=box.firstElementChild,r=body.getBoundingClientRect(),top=Math.max(r.top,viewport.top,0),bottom=Math.min(r.bottom,viewport.bottom,window.innerHeight);
+   const body=box.firstElementChild;if(body.querySelector('table')){body.classList.remove('native-rich-ready');continue;}const r=body.getBoundingClientRect(),top=Math.max(r.top,viewport.top,0),bottom=Math.min(r.bottom,viewport.bottom,window.innerHeight);
    if(bottom<=top||r.width<10){body.classList.remove('native-rich-ready');continue;}
    items.push({id:Number(box.dataset.richId),text:box.dataset.raw,x:r.left,y:r.top,width:r.width,clipTop:top-r.top,clipBottom:bottom-r.top,scale});
    if(items.length>=12)break;

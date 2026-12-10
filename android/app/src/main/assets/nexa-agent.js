@@ -71,13 +71,16 @@
  let preview=null,previewRaw='',previewFrame=0,previewPending='';
  function discardPreview(){if(previewFrame)cancelAnimationFrame(previewFrame);previewFrame=0;previewPending='';previewRaw='';if(preview){preview.remove();preview=null;}}
  function streamPreview(raw){
-  const text=NexaAgentClient.replyPrefix(raw);if(!text||text===previewPending||/^(?:正在|我正在|我将|我会|请稍候|请稍等)/.test(text.trim()))return;
+  const text=NexaAgentClient.replyPrefix(raw)||NexaAgentClient.displayReply(raw)?.reply;if(!text||text===previewPending||pendingOnly(text))return;
   previewPending=text;if(previewFrame)return;previewFrame=requestAnimationFrame(()=>{previewFrame=0;if(closed||!previewPending)return;
    if(!preview){preview=document.createElement('div');preview.className='ai-chat__msg ai-chat__msg--ai agent-stream-preview';const box=document.createElement('div');box.className='ai-chat__bubble';preview.append(box);messages.append(preview);}
    previewRaw=previewPending;window.NexaAgentRich?.preview(preview.firstElementChild,previewRaw);scroll();
   });
  }
- function pendingOnly(s){const t=String(s).trim();return t.length<180&&/^(?:好的[，,。！! ]*)?(?:我(?:将|会|正在|先|马上)|正在|即将|马上|请稍候|请稍等)/.test(t)&&/(?:请稍候|请稍等|稍后|马上|正在|开始|为你|为您)/.test(t)&&!/[\d]+(?:次|项|篇|条)|已完成|已生成|已创建|结果如下/.test(t);}
+ function pendingOnly(s){
+  const t=String(s).trim();if(!t||t.length>180||/[\n：:]|\d+(?:次|项|篇|条)|已完成|已生成|已创建|结果如下|可以|支持|能够|例如|包括/.test(t))return false;
+  return /^(?:好的[，,。！! ]*)?(?:(?:我)?(?:正在|马上|即将)(?:为[你您])?|(?:我)(?:将|会|先)(?:为[你您])?|请稍候|请稍等)/.test(t)&&/(?:请稍候|请稍等|稍后|马上|正在|即将|开始处理)/.test(t);
+ }
 
  function bubble(role,text){
   const reuse=role==='ai'&&preview&&String(text).startsWith(previewRaw),row=reuse?preview:document.createElement('div');
@@ -496,8 +499,8 @@
    if(turn?.pageInfo)context.splice(1,0,{role:'user',content:'本轮页面定位（正文请使用只读工具）：'+turn.pageInfo});
    let invalid='';
    for(let attempt=0;attempt<2;attempt++){
-    const repair=attempt?[{role:'assistant',content:invalid.slice(0,12000)},{role:'user',content:'上一条格式或任务状态未通过校验。若尚未执行请求，请立即调用所需工具，不要只说正在处理。否则修正为合法 JSON，不要重复已完成工具。思维导图使用 output 的 mindmap；已有统计卡片只需简洁 reply。若本轮涉及附件写入，必须使用 import_selection，不可直接调用创建工具。'}]:[];
-    discardPreview();
+    const repair=attempt?[{role:'assistant',content:invalid.slice(0,12000)},{role:'user',content:'上一条格式或任务状态未通过校验。若用户确实要求本地操作且尚未执行，请调用所需工具。普通聊天直接用 reply 提供完整自然语言。只修正协议，不要在正文解释校验错误或道歉，不要重复已完成工具。思维导图使用 output 的 mindmap；已有统计卡片只需简洁 reply。若本轮涉及附件写入，必须使用 import_selection，不可直接调用创建工具。'}]:[];
+    // Keep any already-visible text while repairing; a new valid reply replaces it.
     if(turn)turn.modelRound++;
     const active=()=>token===generation&&!closed;
     const out=await NexaAgentClient.request(cfg,{signal:controller.signal,maxTokens:4000,stream:true,messages:[...context,...repair],onRoute:(url,backup)=>{if(!active())return;requestProgress(backup?'retry':'send');trace((backup?'备用线路':turn?.modelRound>1?'第 '+turn.modelRound+' 轮请求':'已向模型发送请求')+' · '+(cfg.name==='deepseek'?'DeepSeek':'Agnes')+' · '+cfg.model+' · '+new URL(url).hostname);},onPhase:phase=>{if(!active())return;if(phase==='fallback')trace('已切换兼容响应');requestProgress(phase);},onDelta:raw=>{if(!active())return;requestProgress('stream');if(!/思维导图|脑图/.test(turn?.text||'')&&!turn?.stats.size&&!lastWriteReceipt)streamPreview(raw);}});
@@ -505,7 +508,17 @@
     requestProgress('validate');
     const mapWanted=/思维导图|脑图/.test(turn?.text||'');
     try{const v=parseReply(out.text);if(importWriteRequiresSelection(v.tool,turn?.importMode))throw Error('附件写入必须先返回 import_selection 候选供用户选择');if(v.reply&&pendingOnly(v.reply)&&!turn?.success)throw Error('仅有等待承诺，未执行任务');if(!v.reply)discardPreview();if(mapWanted&&v.reply){const tree=NexaAgentOutput.treeFromReply(v.reply);if(tree)return {output:[tree]};if(/[├└]─/.test(v.reply))throw Error('导图需结构化');}return v;}
-    catch(e){discardPreview();const tree=mapWanted?NexaAgentOutput.treeFromReply(out.text):null;if(tree)return {output:[tree]};if(attempt)throw Object.assign(Error(e.message==='仅有等待承诺，未执行任务'?'模型没有调用所需工具，本轮未执行。':'模型回复格式仍未通过校验'),{format:true});invalid=out.text;trace('正在修正回复格式');}
+    catch(e){
+     const tree=mapWanted?NexaAgentOutput.treeFromReply(out.text):null;if(tree){discardPreview();return {output:[tree]};}
+     const fallback=!mapWanted?NexaAgentClient.displayReply(out.text):null;
+     if(fallback?.reply&&!pendingOnly(fallback.reply)&&!turn?.importMode){trace('已保留普通文本回复 · 未执行额外工具');return {reply:fallback.reply};}
+     if(attempt){
+      const saved=!mapWanted&&!turn?.importMode?(NexaAgentClient.displayReply(out.text,{partial:true})||NexaAgentClient.displayReply(invalid,{partial:true})):null;
+      if(saved?.reply&&!pendingOnly(saved.reply)){trace('回复未完整通过校验 · 保留可读正文');return {reply:saved.reply+'\n\n（回复可能不完整，本次未执行额外工具。）'};}
+      throw Object.assign(Error(e.message==='仅有等待承诺，未执行任务'?'模型没有调用所需工具，本轮未执行。':'模型回复格式仍未通过校验'),{format:true});
+     }
+     invalid=out.text;trace('正在修正回复格式');
+    }
    }
   }
   finally{if(aborter===controller)aborter=null;}
@@ -981,7 +994,7 @@
  // selectable text and the five-item result carousel keep their own gesture owners.
  let sideGesture=null,blockSideClick=0;
  sheet.addEventListener('touchstart',e=>{
-  if(closed||drawerOpen||readerOpen||e.touches.length!==1||e.target.closest('.nexa-agent-page-viewport,.ai-chat__suggestions,.ai-chat__input-row,.nexa-agent-grab,.nexa-agent-settings,button,input,textarea,a,pre,table,svg,.fmv-agent-output')){sideGesture=null;return;}
+  if(closed||drawerOpen||readerOpen||e.touches.length!==1||e.target.closest('.nexa-agent-page-viewport,.ai-chat__suggestions,.ai-chat__input-row,.nexa-agent-grab,.nexa-agent-settings,button,input,textarea,a,pre,table,svg,.fmv-agent-output,.fmv-table-scroll')){sideGesture=null;return;}
   const t=e.touches[0];sideGesture={x:t.clientX,y:t.clientY,t:performance.now(),axis:null};
  },{passive:true});
  sheet.addEventListener('touchmove',e=>{
@@ -997,6 +1010,7 @@
   modal.classList.add('active');modal.setAttribute('aria-hidden','false');document.body.classList.add('nexa-agent-visible');
   sheet.style.setProperty('--agent-drag','0px');void sheet.offsetWidth;modal.classList.add('agent-open');sheet.focus({preventScroll:true});window.NexaAgentRich?.start();}
  function onClose(afterClose){
+  NexaAgentOutput.closeExpanded?.();
   if(closed)return;toggleAttachment(false);closeReader();closeDrawer();closed=true;discardPreview();window.NexaAgentRich?.stop();const token=++lifecycle;generation++;aborter?.abort();aborter=null;if(pending)pending.cancel();setBusy(false);
   closeMenu();clearEdit();cfgPanel.hidden=true;keyInput.value='';clearTimeout(noticeTimer);notice.classList.remove('visible');
   if(modal.contains(document.activeElement))document.activeElement.blur();
@@ -1004,7 +1018,7 @@
   const finish=()=>{if(token!==lifecycle||!closed)return;modal.classList.remove('active');modal.setAttribute('aria-hidden','true');document.body.classList.remove('nexa-agent-visible');sheet.style.setProperty('--agent-drag','0px');modal.style.setProperty('--ai-ime-space','0px');modal.classList.remove('ai-ime-visible');if(previousFocus?.isConnected&&document.activeElement===document.body&&!modal.contains(previousFocus))previousFocus.focus?.({preventScroll:true});previousFocus=null;if(typeof afterClose==='function')afterClose();};
   if(reduce())finish();else hideTimer=setTimeout(finish,360);
  }
- function back(){if(attachmentOpen){toggleAttachment(false);return;}if(readerOpen){closeReader();return;}if(drawerOpen){closeDrawer();return;}if(menu){closeMenu();return;}if(!cfgPanel.hidden){cfgPanel.hidden=true;keyInput.value='';return;}onClose();}
+ function back(){if(NexaAgentOutput.closeExpanded?.())return;if(attachmentOpen){toggleAttachment(false);return;}if(readerOpen){closeReader();return;}if(drawerOpen){closeDrawer();return;}if(menu){closeMenu();return;}if(!cfgPanel.hidden){cfgPanel.hidden=true;keyInput.value='';return;}onClose();}
  modal.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();back();return;}if(e.key!=='Tab')return;const els=[...modal.querySelectorAll('button,input,textarea,[tabindex="0"]')].filter(el=>!el.disabled&&el.getClientRects().length&&!el.closest('[hidden],[inert]')&&(!drawerOpen||drawer.contains(el))&&(!readerOpen||reader.contains(el)));if(!els.length)return;const first=els[0],last=els.at(-1);if(e.shiftKey&&(document.activeElement===first||document.activeElement===sheet)){e.preventDefault();last.focus();}else if(!e.shiftKey&&(document.activeElement===last||document.activeElement===sheet)){e.preventDefault();first.focus();}});
  // Study Hub provider interaction: tap toggles, long press opens settings.
  let providerHold=null,providerBlocked=false;
