@@ -9,8 +9,8 @@ test('real UTF8 SSE split across packets yields content only',async()=>{
  const result=await C.decodeStream({body:{getReader:()=>reader}},{onDelta:x=>seen.push(x)},()=>{});
  a.equal(result,'{"reply":"你好"}}');a.equal(seen.length,1);a.ok(!result.includes('hidden'));
 });
-test('local shortcut, perimeter loader and IME single owner are wired',()=>{
+test('local shortcut, green activity loader and IME single owner are wired',()=>{
  a.deepEqual(O.statsIntent('统计笔记使用'),{period:'today'});
  const j=fs.readFileSync('ui/nexa-agent.js','utf8'),r=fs.readFileSync('ui/nexa-agent-rich.js','utf8'),h=fs.readFileSync('ui/todo.html','utf8'),k=fs.readFileSync('android/app/src/main/java/com/nexa/app/MainActivity.kt','utf8');
- a.match(j,/stream:true/);a.match(j,/order=\[0,1,2,5,8,7,6,3\]/);a.match(j,/pendingOnly\(v.reply\)/);a.match(r,/imeMoving/);a.match(h,/NexaAgentRich\?\.imeStart/);a.match(k,/agentRich\.visibility = android\.view\.View\.INVISIBLE/);
+ a.match(j,/stream:true/);a.match(j,/grid\.className='nexa-agent-green-spinner'/);a.match(j,/progressDock\.prepend\(statusNode\)/);a.match(j,/pendingOnly\(v.reply\)/);a.match(r,/imeMoving/);a.match(h,/NexaAgentRich\?\.imeStart/);a.match(k,/agentRich\.visibility = android\.view\.View\.INVISIBLE/);
 });
