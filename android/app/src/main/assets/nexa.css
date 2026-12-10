@@ -1413,3 +1413,11 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-history-pin-flight svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transform-origin:center}
 .ai-chat-modal.nexa-agent .nexa-history-pin-flight svg path:first-child{fill:currentColor;fill-opacity:0}
 .ai-chat-modal.nexa-agent .nexa-history-wrap.pin-row-travel{z-index:2;background:#fafafa;border-radius:9px;will-change:transform}
+
+/* Stable 100 — exact-size pin handoff, no row entry transitions during reflow. */
+.ai-chat-modal.nexa-agent .nexa-history-pin-marker{overflow:visible}
+.ai-chat-modal.nexa-agent .nexa-history-pin-marker svg{flex:none}
+.ai-chat-modal.nexa-agent .history-pin-transition .nexa-agent-history-item{transition:none!important}
+.ai-chat-modal.nexa-agent .history-pin-transition .nexa-history-wrap{will-change:transform,opacity}
+.ai-chat-modal.nexa-agent .history-pin-transition .nexa-history-wrap.pin-row-travel{background:transparent}
+.ai-chat-modal.nexa-agent .nexa-agent-plus{touch-action:manipulation;-webkit-tap-highlight-color:transparent}

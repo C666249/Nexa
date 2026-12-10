@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.94 (versionCode 100)
+
+- Attachment plus only toggles menu: remove explicit input blur, retain pointer/mouse default suppression so open/closed IME and focus remain unchanged. Pin motion keeps 620ms total: reverse menu cascade and attach to original row during first 324ms, smooth stable-ID reflow over remaining 296ms. SVG sizing uses unrotated computed width rather than rotated bounding rect, with continuous slot growth and exact-size handoff. Crossing rows gradually yield opacity instead of hard visual occlusion; no overshoot. Unpin fades and collapses slot before reorder. Device IME and motion validation pending. Fixed identity/signing unchanged.
+
 ## Stable 1.0.93 (versionCode 99)
 
 - Pinned Agent history shows an upright filled SVG pin at left instead of text; real menu pin shares geometry with a 620ms continuous flight to the live moving row, rotating and filling. Stable session ID FLIP reorders rows with deceleration after successful persistence, newest pin first across dates; cancellation fades/collapses marker and returns row to date ordering. Reduced motion and flight cleanup on drawer close/repaint. Existing transparent menu, rename, search, tools and fixed signature retained. On-device motion acceptance pending.

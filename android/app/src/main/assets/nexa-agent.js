@@ -235,7 +235,7 @@
  // One persistent icon and menu: CSS transitions reverse from the current presentation state.
  function toggleAttachment(value){const next=!!value&&!busy&&!readerOpen&&!drawerOpen;if(next===attachmentOpen)return;attachmentOpen=next;attachMenu.inert=!next;attachMenu.setAttribute('aria-hidden',String(!next));plus.setAttribute('aria-expanded',String(next));attachMenu.classList.toggle('is-open',next);}
  for(const type of ['pointerdown','mousedown'])plus.addEventListener(type,e=>{e.preventDefault();e.stopPropagation();});
- plus.onclick=e=>{e.preventDefault();e.stopPropagation();if(plus.disabled)return;if(!attachmentOpen&&document.activeElement===input)input.blur();toggleAttachment(!attachmentOpen);};
+ plus.onclick=e=>{e.preventDefault();e.stopPropagation();if(plus.disabled)return;toggleAttachment(!attachmentOpen);};
  modal.addEventListener('pointerdown',e=>{if(attachmentOpen&&!plus.contains(e.target)&&!attachMenu.contains(e.target))toggleAttachment(false);},true);
  function paintAttachments(){
   attachments.replaceChildren();attachments.hidden=!staged.length;
@@ -776,59 +776,79 @@
  // FMV-HERO-CONTINUITY-001 + FMV-LIST-LEDGER-REFLOW-001: a single shared pin and stable-ID reflow.
  const historyPinInk='<path d="M12.8 3.7 20.3 11.2Q21 12 20.2 12.8L17.7 15.3 14.4 15.1 10.5 19 5 13.5 8.9 9.6 8.7 6.3 11.2 3.8Q12 3 12.8 3.7Z"/><path d="m7.7 16.3-4.5 4.5"/>';
  function makeHistoryPin(){const marker=document.createElement('span');marker.className='nexa-history-pin-marker';marker.setAttribute('aria-hidden','true');marker.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+historyPinInk+'</svg>';return marker;}
- let historyPinFlight=null,historyPinReflows=[];
- function clearHistoryPinMotion(){
-  historyPinFlight?.();historyPinFlight=null;for(const anim of historyPinReflows)anim.cancel();historyPinReflows=[];
- }
+ // One 620ms timeline. First attach the real-size pin while the menu retracts,
+ // then move the row with its attached pin. No rotated AABB used for SVG size.
+ let historyPinFlight=null;
+ function clearHistoryPinMotion(){const cleanup=historyPinFlight;historyPinFlight=null;cleanup?.();}
+ const HISTORY_PIN_TOTAL=620,HISTORY_PIN_ATTACH=324;
+ function historyPinEase(u){u=Math.max(0,Math.min(1,u));return u*u*u*(10+u*(-15+6*u));}
  function captureHistoryRows(){return new Map([...historyList.querySelectorAll('.nexa-history-wrap')].map(row=>[row.dataset.sessionId,row.getBoundingClientRect()]));}
- function animatePinnedRows(before,id){
-  const viewport=historyList.getBoundingClientRect();
-  for(const row of historyList.querySelectorAll('.nexa-history-wrap')){
-   const old=before.get(row.dataset.sessionId),now=row.getBoundingClientRect();if(!old||!row.animate)continue;
-   if(old.bottom<viewport.top&&now.bottom<viewport.top||old.top>viewport.bottom&&now.top>viewport.bottom)continue;
-   const dy=old.top-now.top;if(Math.abs(dy)<1)continue;
-   const moving=row.dataset.sessionId===id;if(moving)row.classList.add('pin-row-travel');
-   const anim=row.animate([{transform:'translate3d(0,'+dy+'px,0)'},{transform:'translate3d(0,0,0)'}],{duration:moving?620:520,easing:'cubic-bezier(.18,.82,.22,1)',fill:'both'});
-   historyPinReflows.push(anim);const finish=()=>{row.classList.remove('pin-row-travel');historyPinReflows=historyPinReflows.filter(x=>x!==anim);};anim.oncancel=finish;anim.onfinish=()=>{finish();anim.cancel();};
-  }
- }
- function flyHistoryPin(sourceRect,marker){
-  const ghost=document.createElement('span');ghost.className='nexa-history-pin-flight';ghost.setAttribute('aria-hidden','true');ghost.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+historyPinInk+'</svg>';drawerLayer.append(ghost);
-  const svg=ghost.firstElementChild,body=svg.firstElementChild;marker.style.opacity='0';let frame=0,done=false;
-  function cleanup(){if(done)return;done=true;cancelAnimationFrame(frame);ghost.remove();marker.style.opacity='';if(historyPinFlight===cleanup)historyPinFlight=null;}
-  historyPinFlight=cleanup;
-  const started=performance.now(),duration=620,sourceX=sourceRect.left+sourceRect.width/2,sourceY=sourceRect.top+sourceRect.height/2;
-  function paint(u){
-   if(!marker.isConnected||!drawerOpen){cleanup();return;}
-   const t=1-Math.pow(1-u,3),target=marker.querySelector('svg').getBoundingClientRect(),root=drawerLayer.getBoundingClientRect();
-   const x=sourceX+(target.left+target.width/2-sourceX)*t-root.left,y=sourceY+(target.top+target.height/2-sourceY)*t-root.top;
-   const size=sourceRect.width+(target.width-sourceRect.width)*t;
-   ghost.style.transform='translate3d('+(x-size/2)+'px,'+(y-size/2)+'px,0)';ghost.style.width=size+'px';ghost.style.height=size+'px';
-   svg.style.transform='rotate('+(-45*t)+'deg)';body.style.fillOpacity=String(t);
-  }
-  function step(now){const u=Math.min(1,Math.max(0,(now-started)/duration));paint(u);if(done)return;if(u<1)frame=requestAnimationFrame(step);else cleanup();}
-  paint(0);if(!done)frame=requestAnimationFrame(step);
- }
- function fadeHistoryPin(line){
-  const marker=makeHistoryPin();line.prepend(marker);
-  if(!marker.animate){marker.remove();return;}
-  const anim=marker.animate([{opacity:1,width:'18px',marginLeft:'7px'},{opacity:0,width:'0px',marginLeft:'0px'}],{duration:260,easing:'cubic-bezier(.28,.62,.30,1)',fill:'forwards'});
-  historyPinReflows.push(anim);const finish=()=>{marker.remove();historyPinReflows=historyPinReflows.filter(x=>x!==anim);};anim.oncancel=finish;anim.onfinish=()=>{finish();anim.cancel();};
- }
+ function historyPinSize(svg){return parseFloat(getComputedStyle(svg).width)||svg.clientWidth||16;}
  function changeHistoryPin(s,host){
-  const current=sessions.find(x=>x.id===s.id);if(!current)return;
-  const pinning=!current.pinned,source=host.querySelector('[data-action="pin"] svg'),sourceRect=source?.getBoundingClientRect(),before=captureHistoryRows(),scrollTop=historyList.scrollTop;
+  const current=sessions.find(x=>x.id===s.id);if(!current||historyPinFlight)return;
+  const pinning=!current.pinned,source=host.querySelector('[data-action="pin"] svg'),sourceRect=source?.getBoundingClientRect(),sourceSize=source?historyPinSize(source):19,scrollTop=historyList.scrollTop;
   const newest=Math.max(Date.now(),...sessions.filter(x=>x.pinned).map(x=>(Number(x.pinnedAt)||Number(x.updated)||0)+1));
   const next=sessions.map(x=>x.id===s.id?{...x,pinned:pinning,pinnedAt:pinning?newest:0}:x);
   if(!persistArchive(next)){feedback(historyWarning);return;}
   sessions=next;
-  paintHistory(false,{scrollTop:pinning?0:scrollTop});
-  if(reduceMotion())return;
-  const target=[...historyList.querySelectorAll('.nexa-history-wrap')].find(r=>r.dataset.sessionId===s.id),line=target?.querySelector('.nexa-history-line');
-  if(!line)return;
-  animatePinnedRows(before,s.id);
-  if(pinning&&sourceRect?.width>0){const marker=line.querySelector('.nexa-history-pin-marker');if(marker)flyHistoryPin(sourceRect,marker);}
-  else if(!pinning)fadeHistoryPin(line);
+  if(reduceMotion()||!host.isConnected){paintHistory(false,{scrollTop:pinning?0:scrollTop});return;}
+  const line=host.querySelector('.nexa-history-line'),menu=host.querySelector('.nexa-history-manage');
+  if(!line){paintHistory(false,{scrollTop:pinning?0:scrollTop});return;}
+  let marker=line.querySelector('.nexa-history-pin-marker'),ghost=null,svg=null,body=null,frame=0,done=false,reordered=false,moves=[],moving=null;
+  if(pinning){marker=makeHistoryPin();line.prepend(marker);marker.style.opacity='0';marker.style.width='0px';marker.style.marginLeft='0px';
+   if(sourceRect?.width>0){
+    ghost=document.createElement('span');ghost.className='nexa-history-pin-flight';ghost.setAttribute('aria-hidden','true');ghost.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+historyPinInk+'</svg>';drawerLayer.append(ghost);
+    svg=ghost.firstElementChild;body=svg.firstElementChild;ghost.style.color=getComputedStyle(marker).color;source.style.visibility='hidden';
+   }
+  }
+  historyList.classList.add('history-pin-transition');historyList.inert=true;
+  if(menu)animateHistoryMenu(menu,false);
+  const started=performance.now();
+  function restoreRow(r){r.style.transform='';r.style.opacity='';r.classList.remove('pin-row-travel');}
+  function cleanup(){if(done)return;done=true;cancelAnimationFrame(frame);ghost?.remove();if(source)source.style.visibility='';if(marker){marker.style.opacity='';marker.style.width='';marker.style.marginLeft='';if(!pinning)marker.remove();}for(const m of moves)restoreRow(m.row);historyList.inert=false;historyList.classList.remove('history-pin-transition');if(historyPinFlight===cleanup)historyPinFlight=null;}
+  historyPinFlight=cleanup;
+  function attach(p){
+   if(!marker)return;
+   const t=historyPinEase(p);
+   marker.style.width=(18*(pinning?t:1-t))+'px';marker.style.marginLeft=(7*(pinning?t:1-t))+'px';
+   if(!pinning){marker.style.opacity=String(1-t);return;}
+   if(!ghost||!sourceRect){marker.style.opacity=String(t);return;}
+   const targetSvg=marker.querySelector('svg'),target=targetSvg.getBoundingClientRect(),root=drawerLayer.getBoundingClientRect();
+   const x=sourceRect.left+sourceRect.width/2+(target.left+target.width/2-sourceRect.left-sourceRect.width/2)*t-root.left;
+   const y=sourceRect.top+sourceRect.height/2+(target.top+target.height/2-sourceRect.top-sourceRect.height/2)*t-root.top;
+   // A rotated square has a larger client rect; use its untransformed CSS width.
+   const size=sourceSize+(historyPinSize(targetSvg)-sourceSize)*t;
+   ghost.style.transform='translate3d('+(x-size/2)+'px,'+(y-size/2)+'px,0)';ghost.style.width=size+'px';ghost.style.height=size+'px';
+   svg.style.transform='rotate('+(-45*t)+'deg)';body.style.fillOpacity=String(t);
+  }
+  function beginReorder(){
+   if(reordered)return;reordered=true;attach(1);
+   // Menu has completed the reverse cascade. The exact same marker is visible
+   // at its final size before list layout changes; no end-of-flight size swap.
+   ghost?.remove();ghost=null;if(marker){marker.style.opacity='';marker.style.width='';marker.style.marginLeft='';if(!pinning)marker.remove();}
+   const before=captureHistoryRows();
+   paintHistory(false,{scrollTop:pinning?0:scrollTop,keepPinMotion:true});
+   moves=[...historyList.querySelectorAll('.nexa-history-wrap')].map(row=>{const old=before.get(row.dataset.sessionId),now=row.getBoundingClientRect();return {row,now,dy:old?old.top-now.top:0};});
+   moving=moves.find(m=>m.row.dataset.sessionId===s.id);moving?.row.classList.add('pin-row-travel');
+   move(0);
+  }
+  function move(p){
+   const t=historyPinEase(p),movingTop=moving?moving.now.top+moving.dy*(1-t):0,movingBottom=movingTop+(moving?.now.height||0);
+   for(const m of moves){
+    const dy=m.dy*(1-t);m.row.style.transform='translate3d(0,'+dy+'px,0)';
+    // Rows yield in real time; smoothly suppress crossing content before it
+    // overlaps the travelling row, rather than leaving a hard occlusion edge.
+    if(m!==moving&&moving){const y=m.now.top+dy,overlap=Math.max(0,Math.min(y+m.now.height,movingBottom)-Math.max(y,movingTop));const k=Math.min(1,overlap/Math.max(1,Math.min(m.now.height,moving.now.height)));m.row.style.opacity=String(1-historyPinEase(Math.min(1,k*2)));}
+   }
+  }
+  function step(now){
+   if(done)return;if(!drawerOpen){cleanup();return;}
+   const elapsed=Math.min(HISTORY_PIN_TOTAL,Math.max(0,now-started));
+   if(elapsed<HISTORY_PIN_ATTACH)attach(elapsed/HISTORY_PIN_ATTACH);
+   else{beginReorder();move((elapsed-HISTORY_PIN_ATTACH)/(HISTORY_PIN_TOTAL-HISTORY_PIN_ATTACH));}
+   if(elapsed<HISTORY_PIN_TOTAL)frame=requestAnimationFrame(step);else cleanup();
+  }
+  attach(0);frame=requestAnimationFrame(step);
  }
  function historyActions(s,host){
   finishHistoryRename(true);s=sessions.find(x=>x.id===s.id)||s;
@@ -850,7 +870,7 @@
   body.append(action('pin',s.pinned?'取消置顶':'置顶',()=>changeHistoryPin(s,host)),action('rename','重命名',()=>beginHistoryRename(s,host)),action('delete','删除',remove,true));host.append(m);animateHistoryMenu(m,true);
  }
  function paintHistory(animate=true,options={}){
-  clearHistoryPinMotion();finishHistoryRename(true);const q=historyInput.value.trim(),hits=historyMatches(sessions,q);historyList.replaceChildren();historyClear.hidden=!q;historyCount.textContent=historyWarning||(q?'找到 '+hits.length+' 个会话':'共 '+sessions.length+' 个会话');
+  if(!options.keepPinMotion)clearHistoryPinMotion();finishHistoryRename(true);const q=historyInput.value.trim(),hits=historyMatches(sessions,q);historyList.replaceChildren();historyClear.hidden=!q;historyCount.textContent=historyWarning||(q?'找到 '+hits.length+' 个会话':'共 '+sessions.length+' 个会话');
   let i=0;for(const group of groupHistoryDates(hits)){const heading=document.createElement('div');heading.className='nexa-agent-history-date';heading.textContent=group.label;heading.setAttribute('role','heading');heading.setAttribute('aria-level','3');historyList.append(heading);
   for(const hit of group.hits){const s=hit.session,b=button('',()=>switchSession(s.id,q));b.className='nexa-agent-history-item';b.style.setProperty('--history-delay',animate?Math.min(i++*35,175)+'ms':'0ms');b.setAttribute('aria-current',String(s.id===currentSessionId));
    const title=document.createElement('span');title.textContent=s.title;b.setAttribute('aria-label',(s.pinned?'已置顶：':'')+s.title);b.append(title);
