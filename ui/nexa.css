@@ -1612,3 +1612,10 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .nexa-agent-latest-face{animation:nexaLatestIntentIn 340ms cubic-bezier(.18,.78,.24,1) both}
 @keyframes nexaLatestIntentIn{0%{opacity:0;transform:translateY(5px) scale(.88)}100%{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.nexa-agent-latest-face{animation:none!important}}
+
+/* Stable 115: miniature three-sun constellation; soft trails. */
+.ai-chat-modal.nexa-agent .nexa-agent-latest-face svg{width:24px;height:24px;overflow:visible}
+.nexa-agent-latest-face .nexa-latest-trails{fill:none;stroke-width:.72;stroke-linecap:round;stroke-linejoin:round}
+.nexa-agent-latest-face [data-trail='0']{stroke:#648aaf}.nexa-agent-latest-face [data-trail='1']{stroke:#8b7ba6}.nexa-agent-latest-face [data-trail='2']{stroke:#619688}
+.nexa-agent-latest-face [data-dot='0']{fill:#587b9d}.nexa-agent-latest-face [data-dot='1']{fill:#796b9a}.nexa-agent-latest-face [data-dot='2']{fill:#527f77}
+.nexa-agent-latest.is-working .nexa-agent-latest-face{background:radial-gradient(ellipse at 38% 30%,#fff 5%,#f2f6f9 72%,#e9eef3 100%)}

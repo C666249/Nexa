@@ -1,0 +1,3 @@
+# Stable 1.0.109 / 115
+
+Three-sun motion inspired by The Three-Body Problem. Masses [1,.92,1.08], positions [-.97,.243,.12,.97,-.243,-.08,0,0,0], velocities [.546,.432,.14,.466,.352,-.05,-.932,-.864,-.09], weighted center of mass/momentum removed. RK4 dt=.0005, 30 simulated time units, sample spacing .05, measured relative energy drift 4.82596937153501e-8. 570 samples after cutting the first 30 and blending final 30 into the opening; the blend is artistic not physical. Cubic interpolation, 18s playback, short trails and tilted projection. User intent latch, inline timer, signing unchanged. Device validation pending.

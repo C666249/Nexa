@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.109 (versionCode 115)
+
+- Three unequal masses in 3D Newtonian encounter sequence, offline RK4, relative energy drift < 5e-8, 570 display samples, 18s loop with visual-only blend. Depth scaling, variable speed and separation, three faint colored trails. Existing arrow morph and strict manual-scroll visibility gate unchanged. Device acceptance pending.
+
 ## Stable 1.0.108 (versionCode 114)
 
 - Latest-button animation samples the classic equal-mass Newtonian figure-eight three-body periodic solution (offline RK4, 192 samples, loop closure < 4e-8), projected into a tilted view with depth-dependent size/opacity. Existing gather-to-arrow transition retained.
