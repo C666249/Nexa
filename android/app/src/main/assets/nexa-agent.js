@@ -251,7 +251,7 @@
  for(const type of ['pointerdown','mousedown'])latestButton.addEventListener(type,e=>e.preventDefault());
  let latestMotion=0;
  function cancelLatestMotion(){if(latestMotion)cancelAnimationFrame(latestMotion);latestMotion=0;messages.classList.remove('agent-following');}
- function syncLatestButton(){latestButton.hidden=closed||atBottom()||configOpen||deletingSession;progressDock.classList.toggle('has-status',!!statusNode);latestButton.classList.toggle('is-working',busy);}
+ function syncLatestButton(){latestButton.hidden=closed||atBottom()||configOpen||deletingSession;latestButton.classList.toggle('is-working',busy);}
  function smoothLatest(){
   cancelLatestMotion();latestEpoch++;manualScroll=false;follow=false;
   const from=messages.scrollTop,started=performance.now(),duration=Math.min(580,Math.max(260,Math.abs(messages.scrollHeight-messages.clientHeight-from)*.22));
@@ -342,7 +342,7 @@
   const p=panel(title+'.'+format,'正在生成实际文件…');artifactMeta.set(p,meta);p.classList.add('nexa-agent-file');const icon=document.createElement('div');icon.className='nexa-agent-file-icon';icon.textContent=format.toUpperCase();icon.dataset.format=format;p.prepend(icon);
   const line=p.querySelector('p'),actions=document.createElement('div');actions.className='nexa-agent-controls';p.append(actions);
   const label=format==='docx'?'生成 Word 文档':'生成 '+format.toUpperCase()+' 文件';
-  if(owner){statusText('正在'+label+'…');}
+  if(owner){statusText('正在'+label+'…');if(statusNode&&statusNode!==messages.lastElementChild)messages.append(statusNode);}
   const finish=owner?beginTool(label):()=>{};
   return new Promise(resolve=>{
    const fail=message=>{line.textContent=message;finish('failure');saveSession();if(!closed)scroll();resolve(false);};
@@ -519,13 +519,13 @@
   busy=on;plus.disabled=on||!!activePick;if(on)toggleAttachment(false);if(!on&&turn){turn.inputParts=null;turn.inputMessage=null;}syncComposer();providerBtn.disabled=on;
   if(!on){clearStatus();discardPreview();saveSession();scroll();return;}
   if(!text){clearStatus();return;}
-  if(!statusNode){statusNode=document.createElement('div');statusNode.className='nexa-agent-status nexa-agent-dock-status';
+  if(!statusNode){statusNode=document.createElement('div');statusNode.className='nexa-agent-status';
    const line=document.createElement('div'),label=document.createElement('span'),clock=document.createElement('small'),steps=document.createElement('div'),grid=document.createElement('span');
    line.className='nexa-agent-status-line';label.className='nexa-agent-status-label';label.setAttribute('role','status');clock.className='nexa-agent-status-time';clock.setAttribute('aria-hidden','true');steps.className='nexa-agent-status-steps';
    grid.className='fmv-agent-grid nexa-agent-green-grid';grid.setAttribute('aria-hidden','true');
    const order=[0,1,2,5,8,7,6,3];for(let i=0;i<9;i++){const dot=document.createElement('i');const index=order.indexOf(i);if(index<0)dot.className='center';else dot.style.setProperty('--step',String(index));grid.append(dot);}
-   line.append(grid,label,clock);statusNode.append(line,steps);progressDock.prepend(statusNode);paintStatusTime();statusTimer=setInterval(paintStatusTime,100);}
-  statusText(text);paintStatusSteps();statusNode.classList.toggle('awaiting-choice',/等待你/.test(text));syncLatestButton();scroll();
+   line.append(grid,label,clock);statusNode.append(line,steps);messages.append(statusNode);paintStatusTime();statusTimer=setInterval(paintStatusTime,100);}
+  if(statusNode!==messages.lastElementChild)messages.append(statusNode);statusText(text);paintStatusSteps();statusNode.classList.toggle('awaiting-choice',/等待你/.test(text));syncLatestButton();scroll();
  }
  function recordResult(name,result){history.push({role:'user',source:'tool',content:compactToolResult(name,result)});saveSession();}
  async function request(cfg,token){

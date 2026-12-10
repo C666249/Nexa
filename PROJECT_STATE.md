@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.106 (versionCode 112)
+
+- User clarification: restore the thinking indicator and decimal elapsed time to the original inline reply/message position. Composer overlay contains only the centered Lunaxy-style down arrow when away from the latest message. No fixed thinking capsule, no extra composer height. Green nine-cell animation and real provider phases retained. Device validation pending.
+
 ## Stable 1.0.105 (versionCode 111)
 
 - Restore the original FMV nine-cell perimeter animation with green dots and one-decimal real elapsed time; no circular spinner in the activity capsule.
