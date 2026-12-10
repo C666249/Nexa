@@ -1699,3 +1699,7 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-memory-audit-content small{display:block;color:#597364;white-space:normal;line-height:1.5}
 .ai-chat-modal.nexa-agent .nexa-memory-audit-content pre{font:11.5px/1.6 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;max-height:230px;overflow:auto;margin:6px 0 0;user-select:text}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-agent-choice-dock>.is-docked-choice{animation:none!important}}
+
+/* Stable 127 — plain memory navigation, no tinted tile or shadow. */
+.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-agent-memory-entry,.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-agent-memory-entry:hover,.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-agent-memory-entry:active{background:transparent!important;box-shadow:none!important;border:0!important;color:var(--agent-ink,#24282d);font-weight:650;}
+.ai-chat-modal.nexa-agent .nexa-agent-memory-entry svg{stroke-width:2.2;}

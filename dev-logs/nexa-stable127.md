@@ -1,0 +1,3 @@
+# Stable 1.0.121 / 127
+
+Explicit single reminder requests run locally through existing time parser, guarded create/set_reminder with real IDs. Clarify invalid/past time before creating; reuse unique same-name pending item; no repeated creation on immediate continuation with a unique real receipt. Generic model-driven reminder turns cannot finalize on reply/output before receipt, bounded retries, partial failure visible. Accept safe canonical decimal string for reminder IDs and validated wrapped reminder tools only through normal authorization and guard; block malformed/quoted control JSON from fallback. Plain memory nav. Device alarm delivery not yet verified.

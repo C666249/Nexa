@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.121 (versionCode 127)
+
+- Explicit single reminder commands use existing local time parser and guarded Todo/Reminder tools, no model roundtrip; preflight time, reuse unique exact pending target, create only if needed, schedule using actual receipt ID, report partial failures. Narrow continuation can resume immediately preceding successful creation without duplicate; model-driven reminder turns cannot finalize before successful reminder receipt, bounded retry. Normalize safe decimal-string reminder IDs, accept validated wrapped reminder control through existing authorization checks, suppress quoted control JSON from fallback. Memory nav transparent, heavier icon/text. FMV unchanged. Device/native alarm delivery pending.
+
 ## Stable 1.0.120 (versionCode 126)
 
 - Keep one fixed trace before all turn results; remove later-round reparenting. Pending choice and confirmation cards move to independent flex dock above composer, return to chat on settlement, hide overlapping latest jump while pending. Waiting grid continues bright green animation; active elapsed excludes user waiting. Real retrieved memory excerpt exposed in trace and persisted in history, exact same text appended to normal model request; no claim of adoption. Memory v125 loader test corrected for new script. No FMV changes. Live provider/device acceptance pending.

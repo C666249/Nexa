@@ -1,10 +1,10 @@
 const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),Core=require('../ui/nexa-agent-core.js'),Client=require('../ui/nexa-agent-client.js');
 const j=fs.readFileSync('ui/nexa-agent.js','utf8'),css=fs.readFileSync('ui/nexa.css','utf8');
-test('validated wrapped readonly tool is dispatched rather than leaked; writes require protocol repair',()=>{
+test('validated wrapped readonly tool is dispatched rather than leaked; reminder wrapper is validated, destructive writes still require protocol repair',()=>{
  const cmd={tool:'todo_stats',args:{group:'status'}},wrap=v=>JSON.stringify({reply:JSON.stringify(v)});
  a.deepEqual(Core.parseReply(wrap(cmd)),cmd);
  a.throws(()=>Core.parseReply(wrap({tool:'todo_stats',args:{group:'bad'}})));
- a.throws(()=>Core.parseReply(wrap({tool:'delete_todo',args:{id:1}})));
+ a.throws(()=>Core.parseReply(wrap({tool:'delete_todo',args:{id:1}})));a.deepEqual(Core.parseReply(wrap({tool:'set_reminder',args:{id:'123',time:'今天中午十二点'}})),{tool:'set_reminder',args:{id:123,time:'今天中午十二点'}});
  a.throws(()=>Core.parseReply(wrap({...cmd,extra:true})));
  a.equal(Client.replyPrefix(wrap(cmd)),'');a.equal(Client.replyPrefix(wrap(cmd).slice(0,-5)),'');
  a.equal(Client.displayReply(wrap(cmd).slice(0,-1),{partial:true}),null);

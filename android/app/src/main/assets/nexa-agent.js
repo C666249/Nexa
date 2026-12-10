@@ -432,7 +432,7 @@
   visualMeta.set(block,b);messages.append(block);scroll();return block;
  }
  let turn=null;const traceMeta=new WeakMap();
- function startTurn(text){const recent=history.slice(0,-1).reverse().find(m=>m.role==='assistant');let priorReply='';try{priorReply=JSON.parse(recent?.content||'{}').reply||'';}catch(_){priorReply=recent?.content||'';}turn={text,priorReply,reads:new Map(),writes:new Set(),stats:new Map(),visuals:new Set(),success:0,trace:null,items:[],modelRound:0,started:performance.now(),activeMs:0,clockSince:performance.now(),filePending:false,memoryRecall:null};}
+ function startTurn(text){const recent=history.slice(0,-1).reverse().find(m=>m.role==='assistant');let priorReply='';try{priorReply=JSON.parse(recent?.content||'{}').reply||'';}catch(_){priorReply=recent?.content||'';}turn={text,priorReply,reads:new Map(),writes:new Set(),stats:new Map(),visuals:new Set(),success:0,trace:null,items:[],modelRound:0,started:performance.now(),activeMs:0,clockSince:performance.now(),filePending:false,memoryRecall:null,reminderRequired:explicitReminderIntent(text),reminderDone:false,reminderRecovery:0,lastCreatedTodo:null};}
  // Real observed events, not a model's private reasoning or synthetic progress.
  const traceMotion=new WeakMap();
  function traceSeconds(owner=turn){if(!owner)return 0;return Math.max(0,((owner.activeMs||0)+(Number.isFinite(owner.clockSince)?Math.max(0,performance.now()-owner.clockSince):0))/1000);}
@@ -704,7 +704,7 @@
   const finish=beginTool(({delete_todo:'删除待办',delete_note:'删除笔记',create_todo:'创建待办',create_note:'创建笔记',create_topic:'创建主题',merge_todos:'合并待办',move_note:'移动笔记',set_todo_status:'更新待办状态',rename_todo:'重命名待办',set_todo_category:'调整分类',set_reminder:'设置提醒'})[plan.name]||'执行操作');
   try{
    const r=runtime.execute(plan);finish(r.ok?'success':'failure');
-   if(r.ok){if(!p)p=panel('','');compactReceipt(p,r);if(turn){turn.success++;turn.reads.clear();}}
+   if(r.ok){if(!p)p=panel('','');compactReceipt(p,r);if(turn){turn.success++;turn.reads.clear();if(plan.name==='create_todo')turn.lastCreatedTodo=r.rows?.find(x=>x.kind==='todo')||null;if(plan.name==='set_reminder')turn.reminderDone=true;}}
    else{if(p)p.remove();const p2=writeFailure(plan.summary,r.message);addRecords(p2,r.rows);}
    recordResult(plan.name,r);return r.ok===true;
   }catch(e){finish('unknown');if(p)p.remove();const error={ok:false,message:e.message||'执行结果待核验，请检查实际数据'};recordResult(plan.name,error);writeFailure(plan.summary,error.message,true);return false;}
@@ -726,8 +726,8 @@
    while(remaining-->0&&token===generation&&!closed){
     setBusy(true,'准备本轮请求…');const v=await request(cfg,token);if(token!==generation||closed)return;
     history.push({role:'assistant',content:JSON.stringify(v)});
-    if(own(v,'reply')){const reply=humanReply(v.reply);if(pendingOnly(reply)&&turn?.success){trace('已有结果已展示');setBusy(false);return;}if(turn?.stats.size&&!lastWriteReceipt&&/^(?:已|共|今天|今日|近|最近|当前|本周|截至)/.test(reply)&&reply.length<95){trace('统计结果已展示');setBusy(false);return;}if(lastWriteReceipt){if(reply&&!/^(操作完成|已完成)[。！!]*$/.test(reply)){bubble('ai',reply);}}else if(reply)bubble('ai',reply);lastWriteReceipt=null;setBusy(false);return;}
-    if(own(v,'output')){await renderOutput(v.output,token);if(token!==generation||closed)return;lastWriteReceipt=null;setBusy(false);return;}
+    if(own(v,'reply')){if(turn?.reminderRequired&&!turn.reminderDone){discardPreview();if(turn.reminderRecovery++<2){recordResult('set_reminder',{ok:false,message:'本轮要求设置提醒，但尚未取得成功回执。请继续使用真实待办 ID 和用户要求的时间调用 set_reminder；不得重复创建。若时间不明确请询问。'});continue;}bubble('ai',turn.lastCreatedTodo?'待办已经创建，但提醒尚未设置成功。请确认具体提醒时间或在待办详情中设置。':'提醒尚未设置成功，请确认目标与时间。');setBusy(false);return;}const reply=humanReply(v.reply);if(pendingOnly(reply)&&turn?.success){trace('已有结果已展示');setBusy(false);return;}if(turn?.stats.size&&!lastWriteReceipt&&/^(?:已|共|今天|今日|近|最近|当前|本周|截至)/.test(reply)&&reply.length<95){trace('统计结果已展示');setBusy(false);return;}if(lastWriteReceipt){if(reply&&!/^(操作完成|已完成)[。！!]*$/.test(reply)){bubble('ai',reply);}}else if(reply)bubble('ai',reply);lastWriteReceipt=null;setBusy(false);return;}
+    if(own(v,'output')){if(turn?.reminderRequired&&!turn.reminderDone){recordResult('set_reminder',{ok:false,message:'提醒尚未取得成功回执，请先完成提醒工具操作。'});continue;}await renderOutput(v.output,token);if(token!==generation||closed)return;lastWriteReceipt=null;setBusy(false);return;}
     if(own(v,'import_selection')){try{importSelection(v.import_selection,cfg,token);return;}catch(e){recordResult('import_selection',{ok:false,message:e.message});continue;}}
     if(own(v,'clarify')){clarify(v.clarify,cfg,token,remaining);return;}
     if(v.tool==='open_target'){try{resolveOpen(v.args,cfg,token,remaining);return;}catch(e){recordResult(v.tool,{ok:false,message:e.message});continue;}}
@@ -736,21 +736,72 @@
      statusText(readLabel(v.tool,v.args)+'…');const finish=beginTool(readLabel(v.tool,v.args));let r;try{r=runtime.read(v.tool,v.args);finish(r.ok?'success':'failure',r.ok&&Number.isFinite(r.total)?(['search_notes','search_todos','list_topics'].includes(v.tool)?r.total+' 项匹配 · 本批返回 '+(Array.isArray(r.rows)?r.rows.length:0)+' 项':r.total+' 项'):'');}catch(e){finish('failure');throw e;}turn?.reads.set(key,r);if(r.ok)showRead(v.tool,v.args,r);else trace(readLabel(v.tool,v.args)+'未完成');recordResult(v.tool,r);
      if(r.ok&&turn){turn.success++;}
     }catch(e){trace(readLabel(v.tool)+'未完成');recordResult(v.tool,{ok:false,message:e.message});}}
-    else{try{const key=v.tool+JSON.stringify(v.args);if(turn?.writes.has(key)){recordResult(v.tool,{ok:false,message:'本轮已尝试该写入，请勿重复执行'});continue;}const plan=runtime.prepare(v.tool,v.args);if(canAutoExecute(plan,turn?.text,turn?.priorReply)){if(executeWrite(plan,null,token))continue;setBusy(false);return;}confirmPlan(plan,cfg,token,remaining);return;}catch(e){recordResult(v.tool,{ok:false,message:e.message});}}
+    else{try{const key=v.tool+JSON.stringify(v.args);if(turn?.writes.has(key)){recordResult(v.tool,{ok:false,message:'本轮已尝试该写入，请勿重复执行'});continue;}const plan=runtime.prepare(v.tool,v.args);if(canAutoExecute(plan,turn?.text,turn?.priorReply)){if(executeWrite(plan,null,token))continue;if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','提醒尚未设置成功，请查看上方失败原因。已成功的操作保留，不会重复创建。');setBusy(false);return;}confirmPlan(plan,cfg,token,remaining);return;}catch(e){recordResult(v.tool,{ok:false,message:e.message});}}
    }
-   if(token===generation&&!closed){if(turn?.success)trace('已有结果已保留 · 后续分析达到上限');else bubble('ai','本轮工具调用达到上限。可以继续描述下一步。');setBusy(false);}
-  }catch(e){if(token===generation&&!closed){if(turn?.success)trace('已有结果已保留 · '+(e.format?'后续文字未能生成':'后续请求未完成'));else bubble('ai',e.name==='AbortError'?'请求超时，请重试。':e.message||'模型请求失败');setBusy(false);}}
+   if(token===generation&&!closed){if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','已达到本轮工具调用上限，提醒尚未设置成功。已完成的操作保留。');else if(turn?.success)trace('已有结果已保留 · 后续分析达到上限');else bubble('ai','本轮工具调用达到上限。可以继续描述下一步。');setBusy(false);}
+  }catch(e){if(token===generation&&!closed){if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','提醒尚未设置成功：'+(e.format?'模型工具格式未通过校验':e.message||'请求失败')+'。已完成的操作保留。');else if(turn?.success)trace('已有结果已保留 · '+(e.format?'后续文字未能生成':'后续请求未完成'));else bubble('ai',e.name==='AbortError'?'请求超时，请重试。':e.message||'模型请求失败');setBusy(false);}}
  }
  function switchProvider(){if(busy||closed)return;const next=getAiProvider()==='agnes'?'deepseek':'agnes';setAiProvider(next);closeConfig(true,false);feedback('已切换到 '+providerBtn.textContent);}
  function settings(){if(busy||closed||deletingSession)return;if(configOpen)return;closeMenu();toggleAttachment(false);closeReader();closeDrawer();configFocus=document.activeElement;input.blur();configOpen=true;configEpoch++;clearTimeout(configTimer);modelSelect.value=getAiProvider()==='deepseek'?'deepseek':'agnes';keyInput.value='';connection.textContent='';loadChoices();cfgLayer.hidden=false;cfgLayer.inert=false;cfgLayer.setAttribute('aria-hidden','false');sheet.inert=true;window.NexaAgentRich?.suspend();void cfgLayer.offsetWidth;cfgLayer.classList.add('is-open');syncLatestButton();cfgClose.focus({preventScroll:true});}
  // Prevent the send button from taking focus away from the active IME editor.
  sendBtn.addEventListener('pointerdown',e=>{if(document.activeElement===input)e.preventDefault();});
  sendBtn.addEventListener('mousedown',e=>{if(document.activeElement===input)e.preventDefault();});
+
+ // Direct reminder workflow: reuse the existing local time parser and guarded tools.
+ // Do not create a second Todo while continuing an earlier reminder.
+ function explicitReminderIntent(text){const s=String(text||'').trim();return !/不要|别|不用|取消|假设|举例|怎么|如何|是否|测试|[?？]/.test(s)&&/提醒我|(?:设置|设定|补上|补设|加上|添加|继续设置).{0,8}提醒/.test(s);}
+ function localReminderIntent(text,entries){
+  const s=String(text||'').trim();if(!explicitReminderIntent(s)||/并且|然后|另外|同时|以及|[；;\n]/.test(s))return null;
+  const direct=parseReminderRegexCommand(s);if(direct&&['addTodo','setReminder','reminderClarification'].includes(direct.action))return direct;
+  if(!/^(?:继续|帮我)?(?:补上|补设|设置|设定|加上)(?:刚才的|这个|那个|该)?提醒(?:时间)?(?:吧|一下|就好)?[。！!]*$/.test(s))return null;
+  // Only the immediately preceding user request and its real tool receipt are eligible.
+  const list=Array.isArray(entries)?entries:[];let index=-1;for(let i=list.length-1;i>=0;i--)if(list[i].role==='user'&&list[i].source!=='tool'){index=i;break;}
+  if(index<0)return null;const original=list[index].content;if(!explicitReminderIntent(original))return null;
+  const prior=parseReminderRegexCommand(original);if(!prior||prior.action!=='addTodo'||!prior.reminderTime)return null;
+  // Reject relative durations on resumed tasks: the original instant is not persisted.
+  if(/后$/.test(prior.reminderTime))return null;
+  const receipts=[];for(const e of list.slice(index+1)){if(e.role!=='user'||e.source!=='tool')continue;try{const r=JSON.parse(e.content);if(r.tool_result==='create_todo'&&r.result?.ok===true)for(const row of r.result.rows||[])if(row.kind==='todo'&&Number.isSafeInteger(row.id))receipts.push(row);}catch(_){}}
+  if(receipts.length!==1)return null;
+  const parsed=parseReminderTimeSpec(prior.reminderTime,Date.now());if(parsed.status!=='ok')return {action:'reminderClarification',message:parsed.message};
+  return {action:'resumeReminder',id:receipts[0].id,title:receipts[0].title,reminderTime:prior.reminderTime};
+ }
+ function runLocalReminder(intent,token){
+  setBusy(true,'核对提醒任务…');
+  const fail=message=>{bubble('ai',message);setBusy(false);};
+  if(intent.action==='reminderClarification'){fail(intent.message||'请确认具体提醒时间。');return;}
+  const parsed=parseReminderTimeSpec(intent.reminderTime,Date.now());if(parsed.status!=='ok'){fail(parsed.message||'提醒时间不明确');return;}
+  let row=null;
+  try{
+   if(intent.action==='resumeReminder'){
+    row=runtime.resolveRecord('todo',intent.id);if(row.title!==intent.title)throw Error('原待办已变更，请明确指定目标。');
+   }else{
+    const title=String(intent.action==='addTodo'?intent.text:intent.keyword||'').trim();
+    if(!title||title.length>200)throw Error('请提供明确的待办名称。');
+    const done=beginTool('核对已有待办');let r;try{r=runtime.read('search_todos',{query:title,status:'all',offset:0});done(r.ok?'success':'failure');}catch(e){done('failure');throw e;}
+    if(!r.ok)throw Error(r.message||'待办检索失败');
+    const matches=(r.rows||[]).filter(x=>x.kind==='todo'&&x.title.trim()===title&&(!/^已完成/.test(x.detail||'')||intent.action==='setReminder'));
+    if(r.next_offset!=null||matches.length>1)throw Error('匹配待办较多，请明确指定需要设置提醒的待办。');
+    if(matches.length===1)row=matches[0];
+    else if(intent.action==='setReminder')throw Error('未找到唯一同名待办，请明确目标名称。');
+    else{
+     const plan=runtime.prepare('create_todo',{text:title,category:intent.category||'全部'});
+     if(!executeWrite(plan,null,token)||!turn.lastCreatedTodo){fail('待办创建未确认成功，因此没有继续设置提醒。');return;}
+     row=turn.lastCreatedTodo;
+    }
+   }
+   if(token!==generation||closed)return;
+   setBusy(true,'设置提醒…');
+   const plan=runtime.prepare('set_reminder',{id:row.id,time:intent.reminderTime});
+   if(executeWrite(plan,null,token)){setBusy(false);return;}
+   fail('待办已保留，但提醒未确认设置成功。请查看失败原因及提醒权限。');
+  }catch(e){fail((turn?.lastCreatedTodo?'待办已创建，但提醒未完成：':'提醒未完成：')+(e.message||'操作失败'));}
+ }
+
  function send(fromButton=false){
   if(closed||activePick||deletingSession||configOpen)return;const text=input.value.trim()||(staged.length?'请分析这些附件':'');if(!text){if(busy&&fromButton)stopTurn();return;}
   if(text.length>12000){bubble('ai','单条消息太长，请分段发送。');return;}
-  const remember=staged.length?null:NexaAgentMemory.explicit(text);const stats=staged.length?null:text==='统计笔记使用'?{period:'today'}:NexaAgentOutput.statsIntent(text);const cfg=config();if(staged.some(x=>x.images.length)&&cfg.name==='deepseek')cfg.model='deepseek-flash';if(!remember&&!stats&&!cfg.key){bubble('ai','请长按右上角模型名称，配置有效的 '+providerBtn.textContent+' API Key。');settings();return;}
-  if(busy)stopTurn();lastWriteReceipt=null;closeConfig(true,false);closeMenu();clearEdit();const keepIme=document.activeElement===input;input.value='';if(keepIme)input.focus({preventScroll:true});bubble('user',text);history.push({role:'user',content:text});if(history.length>128)history=history.slice(-96);startTurn(text);const prevUser=history.slice(0,-1).reverse().find(m=>m.role==='user'&&m.source!=='tool');turn.importMode=staged.length>0||(/本轮附件文字摘录/.test(prevUser?.content||'')&&/创建|写入|记入|待办|笔记|提醒|^(?:是的?|对的?|好的?|可以|确认|都要)[，。！!\s]*$/.test(text));turn.inputMessage=history.at(-1);turn.inputParts=staged.length?makeInputParts(text,staged):null;if(staged.length){const attachmentContext=staged.map(x=>({name:x.name,note:x.note,text:String(x.text||'').slice(0,2000)}));turn.inputMessage.content=text+'\n本轮附件文字摘录（原图仅本轮发送）：'+JSON.stringify(attachmentContext);}turn.pageInfo=contextFor(text);if(staged.length){displaySent(messages.lastElementChild,staged);staged=[];paintAttachments();}toggleAttachment(false);saveSession();const token=++generation;if(remember){setBusy(true,'保存本地记忆…');const finish=beginTool('写入 '+remember.file);try{const added=memory.remember(remember.file,remember.text);finish('success',added?'已保存':'已存在');bubble('ai',added?'已保存到 **'+remember.file+'**。你可以在历史侧栏的「记忆空间」查看或编辑。':'这条记忆已存在，没有重复写入。');}catch(e){finish('failure');bubble('ai',e.message||'记忆保存失败');}setBusy(false);return;}if(!staged.length&&!turn.importMode){try{if(memory.suggest(text)){trace('已发现可能的长期习惯 · 等待你确认');}}catch(_){/* chat remains available if memory storage fails */}}if(stats){setBusy(true,'读取最新本地笔记访问记录…');const finish=beginTool('本机统计 · 未调用模型 · 读取最新笔记访问记录');try{const r=runtime.read('note_activity',stats);finish(r.ok?'success':'failure');if(!r.ok)throw Error(r.message||'统计失败');turn.success++;showStats('note_activity',stats,r);recordResult('note_activity',r);}catch(e){finish('failure');trace('统计未完成 · '+e.message);}setBusy(false);return;}loop(cfg,token);
+  const remember=staged.length?null:NexaAgentMemory.explicit(text);const localReminder=staged.length||remember?null:localReminderIntent(text,history);const stats=staged.length?null:text==='统计笔记使用'?{period:'today'}:NexaAgentOutput.statsIntent(text);const cfg=config();if(staged.some(x=>x.images.length)&&cfg.name==='deepseek')cfg.model='deepseek-flash';if(!remember&&!stats&&!localReminder&&!cfg.key){bubble('ai','请长按右上角模型名称，配置有效的 '+providerBtn.textContent+' API Key。');settings();return;}
+  if(busy)stopTurn();lastWriteReceipt=null;closeConfig(true,false);closeMenu();clearEdit();const keepIme=document.activeElement===input;input.value='';if(keepIme)input.focus({preventScroll:true});bubble('user',text);history.push({role:'user',content:text});if(history.length>128)history=history.slice(-96);startTurn(text);const prevUser=history.slice(0,-1).reverse().find(m=>m.role==='user'&&m.source!=='tool');turn.importMode=staged.length>0||(/本轮附件文字摘录/.test(prevUser?.content||'')&&/创建|写入|记入|待办|笔记|提醒|^(?:是的?|对的?|好的?|可以|确认|都要)[，。！!\s]*$/.test(text));turn.inputMessage=history.at(-1);turn.inputParts=staged.length?makeInputParts(text,staged):null;if(staged.length){const attachmentContext=staged.map(x=>({name:x.name,note:x.note,text:String(x.text||'').slice(0,2000)}));turn.inputMessage.content=text+'\n本轮附件文字摘录（原图仅本轮发送）：'+JSON.stringify(attachmentContext);}turn.pageInfo=contextFor(text);if(staged.length){displaySent(messages.lastElementChild,staged);staged=[];paintAttachments();}toggleAttachment(false);saveSession();const token=++generation;if(localReminder){runLocalReminder(localReminder,token);return;}if(remember){setBusy(true,'保存本地记忆…');const finish=beginTool('写入 '+remember.file);try{const added=memory.remember(remember.file,remember.text);finish('success',added?'已保存':'已存在');bubble('ai',added?'已保存到 **'+remember.file+'**。你可以在历史侧栏的「记忆空间」查看或编辑。':'这条记忆已存在，没有重复写入。');}catch(e){finish('failure');bubble('ai',e.message||'记忆保存失败');}setBusy(false);return;}if(!staged.length&&!turn.importMode){try{if(memory.suggest(text)){trace('已发现可能的长期习惯 · 等待你确认');}}catch(_){/* chat remains available if memory storage fails */}}if(stats){setBusy(true,'读取最新本地笔记访问记录…');const finish=beginTool('本机统计 · 未调用模型 · 读取最新笔记访问记录');try{const r=runtime.read('note_activity',stats);finish(r.ok?'success':'failure');if(!r.ok)throw Error(r.message||'统计失败');turn.success++;showStats('note_activity',stats,r);recordResult('note_activity',r);}catch(e){finish('failure');trace('统计未完成 · '+e.message);}setBusy(false);return;}loop(cfg,token);
  }
  bubble('ai','你好，我可以查询、创建和整理 Todo、Note 与主题。你可以先说“列出未完成待办”，也可以直接描述你要完成的操作。明确的常规操作可以直接完成；从附件筛选写入或高风险操作会先请你选择确认。');
  // UI lifetime is separate from tool execution and supports rapid reversal.
