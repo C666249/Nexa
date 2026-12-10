@@ -70,3 +70,22 @@
 .fmv-collection-timeline .fmv-collection-marker{margin:5px 0 0 7px;width:9px;height:9px;border:1px solid #9dafc5;background:#7896b7}
 .fmv-collection-body{min-width:0;padding-top:3px}
 @media(prefers-reduced-motion:reduce){.fmv-collection-item::before{animation:none!important}}
+
+/* Stable 119 — Nexa-only compact map toolbar. */
+.fmv-output-mindmap .fmv-output-viewport{overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain auto;touch-action:pan-x pan-y}
+.fmv-output-mindmap .fmv-output-viewport.nexa-map-zoomed{overflow-y:auto;overscroll-behavior:contain auto}
+.fmv-map-dialog .fmv-output-viewport{overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y}
+.fmv-output-actions.nexa-map-toolbar{position:relative;display:flex;align-items:center;justify-content:center;flex-wrap:nowrap;gap:2px;width:max-content;max-width:100%;box-sizing:border-box;margin:6px auto 1px;padding:2px 5px;border:1px solid #e5e3e9;border-radius:999px;background:#ffffffeb;box-shadow:0 2px 8px #5146590c;color:#746a85}
+.nexa-map-toolbar button.nexa-map-icon{display:grid;place-items:center;flex:0 1 44px;width:44px;height:44px;min-width:34px;min-height:44px;padding:0;background:transparent;color:inherit;border:0;border-radius:50%;transition:background 160ms ease,transform 160ms ease}
+.nexa-map-toolbar .nexa-map-icon svg{width:19px;height:19px;pointer-events:none}
+.nexa-map-toolbar .nexa-map-icon:active{background:#eeeaf2;transform:scale(.92)}
+.nexa-map-toolbar .nexa-map-icon:focus-visible,.nexa-map-menu button:focus-visible{outline:2px solid #aaa0be;outline-offset:-2px}
+.nexa-map-divider{width:1px;height:19px;background:#e8e6ec;flex:none;margin:0 2px}
+.nexa-map-toolbar .nexa-map-menu{position:absolute;z-index:3;right:0;bottom:calc(100% + 5px);display:grid;grid-template-columns:1fr 1fr;gap:3px;min-width:148px;padding:5px;background:#fff;border:1px solid #e5e3e9;border-radius:12px;box-shadow:0 5px 18px #51465919;animation:nexaMapMenuIn 200ms cubic-bezier(.18,.78,.24,1) both;transform-origin:bottom right}
+.nexa-map-toolbar .nexa-map-menu[hidden]{display:none}
+.nexa-map-toolbar .nexa-map-menu button{min-height:36px;padding:6px 9px;border-radius:8px;background:transparent;color:#655b6b;font-size:11px;white-space:nowrap}
+.nexa-map-toolbar .nexa-map-menu button:last-child:nth-child(3){grid-column:1/-1;text-align:left}
+.nexa-map-toolbar .nexa-map-menu button:active{background:#eeeaf2}
+.fmv-map-dialog .nexa-map-toolbar{margin:4px auto 0}
+@keyframes nexaMapMenuIn{from{opacity:0;transform:translateY(4px) scale(.95)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.nexa-map-toolbar .nexa-map-menu{animation:none}.nexa-map-toolbar .nexa-map-icon{transition:none}}

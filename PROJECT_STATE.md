@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.113 (versionCode 119)
+
+- Nexa-only compact mind-map toolbar: five icons for layout cycle, fit, combined branch toggle, fullscreen and more. All five existing layouts remain; explicit +/- and PNG in popup; existing pinch retained. Menu closes on outside tap, Escape, system back before fullscreen; fullscreen restores viewport/controls. Layout changes reuse prior node positions. Inline fitted maps no longer own vertical scroll; zoomed maps and fullscreen retain pan. Source note, chart/table actions, orbit preset and identity unchanged. FMV repository untouched. Device acceptance pending.
+
 ## Stable 1.0.112 (versionCode 118)
 
 - Improve 35px Agent latest-message indicator legibility following device screenshot: points +15% radius, same-color short fading trail length .032 (previous .018), 14 samples, opacity .46 (previous .25), stroke width .62 (previous .40). Retain three-axis precession, approved mist blue/violet/teal palette, slate arrow, surface size/shadow, manual-scroll-only visibility and all other behavior. Device visual validation pending.

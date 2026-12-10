@@ -1,0 +1,7 @@
+const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs');
+test('compact map tools preserve capabilities',()=>{
+ const j=fs.readFileSync('ui/nexa-agent-output.js','utf8'),c=fs.readFileSync('ui/nexa-agent-output.css','utf8');
+ a.equal((j.match(/iconBtn\((?:mapMode|')/g)||[]).length,5);a.match(j,/modes=\['auto','radial','vertical','horizontal','flow'\]/);a.match(j,/collapsed\.size\)collapsed\.clear/);a.match(j,/item\('− 缩小'/);a.match(j,/item\('\+ 放大'/);a.match(j,/item\('生成 PNG'/);a.match(j,/if\(activeMapMenu&&activeMapMenu\(\)\)return true/);a.match(j,/document.removeEventListener\('pointerdown',outside,true\)/);a.match(j,/dialog\.showModal/);a.match(j,/root\.insertBefore\(viewport,dialog\)/);a.match(j,/pinch\.zoom/);
+ a.match(c,/nexa-map-toolbar\{[^}]*flex-wrap:nowrap/);a.match(c,/button\.nexa-map-icon\{[^}]*height:44px/);a.match(c,/nexa-map-menu\[hidden\]\{display:none/);a.match(c,/overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain auto/);a.match(c,/nexa-map-zoomed\{overflow-y:auto/);
+ for(const p of ['nexa-agent-output.js','nexa-agent-output.css'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
+});
