@@ -71,12 +71,12 @@
  function config(){const name=getAiProvider()==='deepseek'?'deepseek':'agnes',r=localStorage.getItem('todo_ai_agnes_region')==='china'?'china':'international';return {name,region:r,route:localStorage.getItem('todo_ai_agnes_route')||'auto',model:NexaAgentClient.modelFor(name,localStorage.getItem('todo_ai_agnes_model')),key:localStorage.getItem(keySlot(name,r))||''};}
  let follow=true,manualScroll=false,latestEpoch=0;
  const atBottom=()=>messages.scrollHeight-messages.clientHeight-messages.scrollTop<32;
- const manual=()=>{latestEpoch++;manualScroll=true;follow=false;messages.classList.remove('agent-following');};
+ const manual=()=>{latestEpoch++;cancelLatestMotion();manualScroll=true;follow=false;messages.classList.remove('agent-following');};
  messages.addEventListener('touchstart',manual,{passive:true});
  for(const type of ['touchend','touchcancel'])messages.addEventListener(type,()=>{manualScroll=false;follow=atBottom();},{passive:true});
- messages.addEventListener('wheel',()=>{latestEpoch++;follow=false;messages.classList.remove('agent-following');},{passive:true});
+ messages.addEventListener('wheel',()=>{latestEpoch++;cancelLatestMotion();follow=false;messages.classList.remove('agent-following');},{passive:true});
  messages.addEventListener('scroll',()=>{if(!manualScroll&&!messages.classList.contains('agent-following'))follow=atBottom();},{passive:true});
- let scrollFrame=0;const scroll=(force=false)=>{if(force){manualScroll=false;follow=true;}if(scrollFrame)return;scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;if(follow&&!manualScroll){messages.classList.add('agent-following');messages.scrollTop=messages.scrollHeight;requestAnimationFrame(()=>messages.classList.remove('agent-following'));}window.NexaAgentRich?.schedule();});};
+ let scrollFrame=0;const scroll=(force=false)=>{if(force){manualScroll=false;follow=true;}if(scrollFrame)return;scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;if(follow&&!manualScroll&&!latestMotion){messages.classList.add('agent-following');messages.scrollTop=messages.scrollHeight;requestAnimationFrame(()=>messages.classList.remove('agent-following'));}window.NexaAgentRich?.schedule();syncLatestButton();});};
  // Entry owns the bottom until the first genuine user scroll; never restore a stale top offset.
  function jumpLatest(){
   const epoch=++latestEpoch,id=currentSessionId;manualScroll=false;follow=true;
@@ -245,6 +245,23 @@
  let staged=[],pickSeq=0,activePick=null,attachmentOpen=false,pageContext={},pdfSeq=0,pdfRequest=null;
  const sentFiles=new WeakMap(),attachmentDrafts=new Map();
  const inputRow=input.closest('.ai-chat__input-row'),plus=button('',()=>toggleAttachment(!attachmentOpen));
+ const progressDock=document.createElement('div');progressDock.className='nexa-agent-progress-dock';inputRow.before(progressDock);
+ const latestButton=button('',()=>smoothLatest());latestButton.className='nexa-agent-latest';latestButton.setAttribute('aria-label','跳到最新消息');latestButton.title='跳到最新消息';latestButton.hidden=true;
+ latestButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13m-5-5 5 5 5-5"/></svg>';progressDock.append(latestButton);
+ for(const type of ['pointerdown','mousedown'])latestButton.addEventListener(type,e=>e.preventDefault());
+ let latestMotion=0;
+ function cancelLatestMotion(){if(latestMotion)cancelAnimationFrame(latestMotion);latestMotion=0;messages.classList.remove('agent-following');}
+ function syncLatestButton(){latestButton.hidden=closed||atBottom()||configOpen||deletingSession;progressDock.classList.toggle('has-status',!!statusNode);}
+ function smoothLatest(){
+  cancelLatestMotion();latestEpoch++;manualScroll=false;follow=false;
+  const from=messages.scrollTop,started=performance.now(),duration=Math.min(580,Math.max(260,Math.abs(messages.scrollHeight-messages.clientHeight-from)*.22));
+  if(reduceMotion()){jumpLatest();syncLatestButton();return;}
+  const step=now=>{if(closed||manualScroll){cancelLatestMotion();return;}const p=Math.min(1,(now-started)/duration),ease=p*p*(3-2*p);messages.classList.add('agent-following');messages.scrollTop=from+(Math.max(0,messages.scrollHeight-messages.clientHeight)-from)*ease;syncLatestButton();if(p<1)latestMotion=requestAnimationFrame(step);else{latestMotion=0;follow=true;messages.classList.remove('agent-following');scroll(true);}};
+  latestMotion=requestAnimationFrame(step);
+ }
+ messages.addEventListener('scroll',syncLatestButton,{passive:true});window.addEventListener('resize',syncLatestButton);
+ if(typeof ResizeObserver==='function')new ResizeObserver(syncLatestButton).observe(messages);
+ new MutationObserver(()=>requestAnimationFrame(syncLatestButton)).observe(messages,{childList:true,subtree:true,characterData:true});
  plus.className='nexa-agent-plus';plus.setAttribute('aria-label','添加图片或文件');plus.setAttribute('aria-expanded','false');plus.innerHTML='<span class="nexa-agent-plus-rotor" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>';const composer=document.createElement('div');composer.className='nexa-agent-composer';inputRow.insertBefore(composer,input);composer.append(plus,input,sendBtn);
  const attachments=document.createElement('div');attachments.className='nexa-agent-attachments';attachments.hidden=true;inputRow.before(attachments);
  const attachMenu=document.createElement('div');attachMenu.className='nexa-agent-attach-menu';attachMenu.inert=true;attachMenu.setAttribute('aria-hidden','true');inputRow.append(attachMenu);
@@ -325,7 +342,7 @@
   const p=panel(title+'.'+format,'正在生成实际文件…');artifactMeta.set(p,meta);p.classList.add('nexa-agent-file');const icon=document.createElement('div');icon.className='nexa-agent-file-icon';icon.textContent=format.toUpperCase();icon.dataset.format=format;p.prepend(icon);
   const line=p.querySelector('p'),actions=document.createElement('div');actions.className='nexa-agent-controls';p.append(actions);
   const label=format==='docx'?'生成 Word 文档':'生成 '+format.toUpperCase()+' 文件';
-  if(owner){statusText('正在'+label+'…');if(statusNode!==messages.lastElementChild&&statusNode)messages.append(statusNode);}
+  if(owner){statusText('正在'+label+'…');}
   const finish=owner?beginTool(label):()=>{};
   return new Promise(resolve=>{
    const fail=message=>{line.textContent=message;finish('failure');saveSession();if(!closed)scroll();resolve(false);};
@@ -467,15 +484,15 @@
   searchMeta.set(p,{name,a,result});addPagedRecords(p,name,a,result);
   scroll();
  }
- function statusText(text){const label=statusNode?.querySelector('.nexa-agent-status-label');if(label&&label.textContent!==text)label.textContent=text;}
+ function statusText(text){const label=statusNode?.querySelector('.nexa-agent-status-label');if(!label)return;const raw=String(text||'');const short=/等待你/.test(raw)?'等待确认':/正在接收模型输出/.test(raw)?'正在回复':/模型正在分析/.test(raw)?'思考中':/校验/.test(raw)?'校验中':/线路|发送请求|等待响应|等待回复|服务商/.test(raw)?'等待模型':raw.replace(/…$/,'');label.textContent=short;label.title=raw;statusNode.dataset.phase=/等待你/.test(raw)?'choice':/正在接收模型输出/.test(raw)?'stream':'work';}
  function paintStatusSteps(){
   const list=statusNode?.querySelector('.nexa-agent-status-steps');if(!list)return;
   const last=(turn?.items||[]).filter(x=>x.kind==='tool'&&x.state!=='running').slice(-2);
   list.replaceChildren();list.hidden=!last.length;
   for(const item of last){const row=document.createElement('div');row.dataset.state=item.state;row.textContent=({success:'✓ ',failure:'× ',cancelled:'– ',unknown:'? '})[item.state]+item.label;list.append(row);}
  }
- function paintStatusTime(){const clock=statusNode?.querySelector('.nexa-agent-status-time');if(!clock)return;const seconds=Math.max(0,Math.floor((performance.now()-(turn?.started??performance.now()))/1000));clock.textContent=seconds<60?seconds+' 秒':Math.floor(seconds/60)+' 分 '+(seconds%60)+' 秒';}
- function clearStatus(){clearInterval(statusTimer);statusTimer=0;statusNode?.remove();statusNode=null;}
+ function paintStatusTime(){const clock=statusNode?.querySelector('.nexa-agent-status-time');if(!clock)return;const seconds=Math.max(0,(performance.now()-(turn?.started??performance.now()))/1000);clock.textContent=seconds.toFixed(1)+' 秒';}
+ function clearStatus(){clearInterval(statusTimer);statusTimer=0;statusNode?.remove();statusNode=null;syncLatestButton();}
  function requestProgress(stage){
   const afterTool=turn?.items.some(x=>x.kind==='tool'&&x.state!=='running'),round=turn?.modelRound||1;
   const labels={send:afterTool?'已把工具结果交给模型，等待回复…':'已向模型发送请求，等待响应…',retry:'正在连接备用线路…',response:'服务商已响应，正在接收结果…',reasoning:'模型正在分析，尚未返回正文…',fallback:'当前线路改用兼容响应…',stream:'正在接收模型输出…',validate:'正在校验返回内容…'};
@@ -502,13 +519,12 @@
   busy=on;plus.disabled=on||!!activePick;if(on)toggleAttachment(false);if(!on&&turn){turn.inputParts=null;turn.inputMessage=null;}syncComposer();providerBtn.disabled=on;
   if(!on){clearStatus();discardPreview();saveSession();scroll();return;}
   if(!text){clearStatus();return;}
-  if(!statusNode){statusNode=document.createElement('div');statusNode.className='nexa-agent-status';
+  if(!statusNode){statusNode=document.createElement('div');statusNode.className='nexa-agent-status nexa-agent-dock-status';
    const line=document.createElement('div'),label=document.createElement('span'),clock=document.createElement('small'),steps=document.createElement('div'),grid=document.createElement('span');
    line.className='nexa-agent-status-line';label.className='nexa-agent-status-label';label.setAttribute('role','status');clock.className='nexa-agent-status-time';clock.setAttribute('aria-hidden','true');steps.className='nexa-agent-status-steps';
-   grid.className='fmv-agent-grid';grid.setAttribute('aria-hidden','true');
-   const order=[0,1,2,5,8,7,6,3];for(let i=0;i<9;i++){const d=document.createElement('i');const index=order.indexOf(i);if(index<0)d.className='center';else d.style.setProperty('--step',String(index));grid.append(d);}
-   line.append(grid,label,clock);statusNode.append(line,steps);messages.append(statusNode);paintStatusTime();statusTimer=setInterval(paintStatusTime,1000);}
-  if(statusNode!==messages.lastElementChild)messages.append(statusNode);statusText(text);paintStatusSteps();statusNode.classList.toggle('awaiting-choice',/等待你/.test(text));scroll();
+   grid.className='nexa-agent-green-spinner';grid.setAttribute('aria-hidden','true');
+   line.append(grid,label,clock);statusNode.append(line,steps);progressDock.prepend(statusNode);paintStatusTime();statusTimer=setInterval(paintStatusTime,100);}
+  statusText(text);paintStatusSteps();statusNode.classList.toggle('awaiting-choice',/等待你/.test(text));syncLatestButton();scroll();
  }
  function recordResult(name,result){history.push({role:'user',source:'tool',content:compactToolResult(name,result)});saveSession();}
  async function request(cfg,token){
@@ -784,7 +800,7 @@
   }
   return hits.sort((a,b)=>a.rank-b.rank||Number(!!b.session.pinned)-Number(!!a.session.pinned)||Number(b.session.updated)-Number(a.session.updated));
  }
- function locateHistory(query){latestEpoch++;follow=false;const terms=String(query).normalize('NFKC').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);if(!terms.length)return;const nodes=[...messages.children];const node=nodes.find(n=>terms.every(t=>String(n.textContent).normalize('NFKC').toLocaleLowerCase().includes(t)))||nodes.find(n=>terms.some(t=>String(n.textContent).normalize('NFKC').toLocaleLowerCase().includes(t)));if(node){node.scrollIntoView({block:'center',behavior:'auto'});node.classList.add('nexa-history-hit');setTimeout(()=>node.classList.remove('nexa-history-hit'),1400);}}
+ function locateHistory(query){latestEpoch++;cancelLatestMotion();follow=false;const terms=String(query).normalize('NFKC').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);if(!terms.length)return;const nodes=[...messages.children];const node=nodes.find(n=>terms.every(t=>String(n.textContent).normalize('NFKC').toLocaleLowerCase().includes(t)))||nodes.find(n=>terms.some(t=>String(n.textContent).normalize('NFKC').toLocaleLowerCase().includes(t)));if(node){node.scrollIntoView({block:'center',behavior:'auto'});node.classList.add('nexa-history-hit');setTimeout(()=>node.classList.remove('nexa-history-hit'),1400);}}
  // FMV-DISCLOSURE-CASCADE-001: actual drawer height, bounded stagger, reverse from presentation.
  const historyMotion=new WeakMap();
  function animateHistoryMenu(menu,opening){
@@ -1027,7 +1043,7 @@
  function openDrawer(){if(closed||readerOpen||drawerOpen||deletingSession||configOpen)return;clearTimeout(drawerRetireTimer);closeMenu();saveSession();if(!drawerLayer.classList.contains('is-present')){historyInput.value='';paintHistory();}else paintHistory(false);toggleAttachment(false);input.blur();drawerOpen=true;drawerLayer.inert=false;drawerLayer.setAttribute('aria-hidden','false');drawerLayer.classList.add('is-open','is-present');}
  function closeDrawer(){if(!drawerOpen)return;clearHistoryPinMotion();finishHistoryRename(true);dismissHistoryMenus();drawerOpen=false;if(document.activeElement===historyInput)historyInput.blur();drawerLayer.inert=true;drawerLayer.setAttribute('aria-hidden','true');drawerLayer.classList.remove('is-open');clearTimeout(drawerRetireTimer);drawerRetireTimer=setTimeout(()=>{if(!drawerOpen)drawerLayer.classList.remove('is-present');},reduceMotion()?0:350);}
  function switchSession(id,query=''){
-  if(deletingSession||configOpen)return;
+  if(deletingSession||configOpen)return;cancelLatestMotion();
   if(activePick){feedback('请先完成附件选择');return;}
   if(busy||pending||fileCallbacks.size){feedback('本轮任务完成后再切换对话');return;}
   finishHistoryRename(true);if(id&&id===currentSessionId){closeDrawer();if(query)requestAnimationFrame(()=>locateHistory(query));return;}
@@ -1059,9 +1075,9 @@
  function initHistory(){sessions=loadSessions();const saved=sessions[0];currentSessionId=newSession().id;if(saved)switchSession(saved.id);}
  function onOpen(){if(!closed)return;pageContext=capturePageContext();closed=false;syncAppWakeEnabled();++lifecycle;clearTimeout(hideTimer);previousFocus=document.activeElement;
   modal.classList.add('active');modal.setAttribute('aria-hidden','false');document.body.classList.add('nexa-agent-visible');
-  sheet.style.setProperty('--agent-drag','0px');void sheet.offsetWidth;modal.classList.add('agent-open');sheet.focus({preventScroll:true});jumpLatest();window.NexaAgentRich?.start();}
+  sheet.style.setProperty('--agent-drag','0px');void sheet.offsetWidth;modal.classList.add('agent-open');sheet.focus({preventScroll:true});jumpLatest();window.NexaAgentRich?.start();syncLatestButton();}
  function onClose(afterClose){
-  finishSessionDissolve?.();latestEpoch++;
+  finishSessionDissolve?.();latestEpoch++;cancelLatestMotion();
   NexaAgentOutput.closeExpanded?.();
   if(closed)return;toggleAttachment(false);closeReader();closeDrawer();closed=true;discardPreview();window.NexaAgentRich?.stop();const token=++lifecycle;generation++;aborter?.abort();aborter=null;if(pending)pending.cancel();setBusy(false);
   closeMenu();clearEdit();closeConfig(true,false);keyInput.value='';clearTimeout(noticeTimer);notice.classList.remove('visible');

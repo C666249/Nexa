@@ -1,5 +1,11 @@
 # Nexa Project State
 
+## Stable 1.0.104 (versionCode 110)
+
+- Green rotating activity capsule above composer, actual provider phase and elapsed turn time at one decimal; smooth jump-to-latest action when off bottom, cancelled by manual scroll.
+- Violet compact Markdown bold and headings, explicit blue emphasis; longer ordinary bold remains black.
+- Bounded local TeX-to-MathML renderer for common formulas, code-span protection, safe DOM; unsupported syntax preserves source. No remote dependency. Device acceptance pending.
+
 ## Stable 1.0.103 (versionCode 109)
 
 - Both GFM and structured tables use a compact Study Hub-inspired grid: subtle horizontal/vertical lines, tinted header, alternating rows, rounded outline; horizontal-only local scrolling remains.
