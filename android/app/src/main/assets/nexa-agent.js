@@ -269,7 +269,7 @@
  const jumpCanvas=latestButton.querySelector('.nexa-latest-orbit-canvas');
  // FMV-ORBIT-MOTION-001; geometry and material are independent. No new preference or storage key.
  function latestJumpGeometry(phase,morph){
-  return FMVOrbit.frame(phase,morph,{mode:'precession',radius:1,point:1,depth:.65,trailLength:.018,trailSamples:11,trailOpacity:.25});
+  return FMVOrbit.frame(phase,morph,{mode:'precession',radius:1,point:1.15,depth:.65,trailLength:.032,trailSamples:14,trailOpacity:.46});
  }
  let jumpIconFrame=0,jumpPhase=0,jumpMorph=1,jumpTarget=1,jumpLast=0,jumpFrom=1,jumpSince=0;
  function paintLatestGlyph(){
@@ -278,7 +278,7 @@
   if(jumpCanvas.width!==w||jumpCanvas.height!==h){jumpCanvas.width=w;jumpCanvas.height=h;}
   const ctx=jumpCanvas.getContext('2d');if(!ctx)return;
   ctx.setTransform(w/24,0,0,h/24,0,0);ctx.clearRect(0,0,24,24);
-  FMVOrbitCanvas.paint(ctx,latestJumpGeometry(jumpPhase,jumpMorph),{dotColor:['#587b9d','#796b9a','#527f77'],dotStyle:'solid',trailColor:'inherit',trailStyle:'line',trailWidth:.40,arrowColor:'#47596c'});
+  FMVOrbitCanvas.paint(ctx,latestJumpGeometry(jumpPhase,jumpMorph),{dotColor:['#587b9d','#796b9a','#527f77'],dotStyle:'solid',trailColor:'inherit',trailStyle:'line',trailWidth:.62,arrowColor:'#47596c'});
  }
  function cancelLatestGlyph(){if(jumpIconFrame)cancelAnimationFrame(jumpIconFrame);jumpIconFrame=0;jumpLast=0;}
  function tickLatestGlyph(now){
