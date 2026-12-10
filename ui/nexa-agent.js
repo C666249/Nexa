@@ -247,11 +247,11 @@
  const inputRow=input.closest('.ai-chat__input-row'),plus=button('',()=>toggleAttachment(!attachmentOpen));
  const progressDock=document.createElement('div');progressDock.className='nexa-agent-progress-dock';inputRow.before(progressDock);
  const latestButton=button('',()=>smoothLatest());latestButton.className='nexa-agent-latest';latestButton.setAttribute('aria-label','跳到最新消息');latestButton.title='跳到最新消息';latestButton.hidden=true;
- latestButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13m-5-5 5 5 5-5"/></svg>';progressDock.append(latestButton);
+ latestButton.innerHTML='<span class="nexa-agent-latest-face"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v12.5m-5.1-5.2 5.1 5.2 5.1-5.2"/></svg></span>';progressDock.append(latestButton);
  for(const type of ['pointerdown','mousedown'])latestButton.addEventListener(type,e=>e.preventDefault());
  let latestMotion=0;
  function cancelLatestMotion(){if(latestMotion)cancelAnimationFrame(latestMotion);latestMotion=0;messages.classList.remove('agent-following');}
- function syncLatestButton(){latestButton.hidden=closed||atBottom()||configOpen||deletingSession;progressDock.classList.toggle('has-status',!!statusNode);}
+ function syncLatestButton(){latestButton.hidden=closed||atBottom()||configOpen||deletingSession;progressDock.classList.toggle('has-status',!!statusNode);latestButton.classList.toggle('is-working',busy);}
  function smoothLatest(){
   cancelLatestMotion();latestEpoch++;manualScroll=false;follow=false;
   const from=messages.scrollTop,started=performance.now(),duration=Math.min(580,Math.max(260,Math.abs(messages.scrollHeight-messages.clientHeight-from)*.22));
@@ -522,7 +522,8 @@
   if(!statusNode){statusNode=document.createElement('div');statusNode.className='nexa-agent-status nexa-agent-dock-status';
    const line=document.createElement('div'),label=document.createElement('span'),clock=document.createElement('small'),steps=document.createElement('div'),grid=document.createElement('span');
    line.className='nexa-agent-status-line';label.className='nexa-agent-status-label';label.setAttribute('role','status');clock.className='nexa-agent-status-time';clock.setAttribute('aria-hidden','true');steps.className='nexa-agent-status-steps';
-   grid.className='nexa-agent-green-spinner';grid.setAttribute('aria-hidden','true');
+   grid.className='fmv-agent-grid nexa-agent-green-grid';grid.setAttribute('aria-hidden','true');
+   const order=[0,1,2,5,8,7,6,3];for(let i=0;i<9;i++){const dot=document.createElement('i');const index=order.indexOf(i);if(index<0)dot.className='center';else dot.style.setProperty('--step',String(index));grid.append(dot);}
    line.append(grid,label,clock);statusNode.append(line,steps);progressDock.prepend(statusNode);paintStatusTime();statusTimer=setInterval(paintStatusTime,100);}
   statusText(text);paintStatusSteps();statusNode.classList.toggle('awaiting-choice',/等待你/.test(text));syncLatestButton();scroll();
  }

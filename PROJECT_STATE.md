@@ -1,5 +1,10 @@
 # Nexa Project State
 
+## Stable 1.0.105 (versionCode 111)
+
+- Restore the original FMV nine-cell perimeter animation with green dots and one-decimal real elapsed time; no circular spinner in the activity capsule.
+- Port Lunaxy Stable AgentLatestJumpView geometry: centered 35px visual circle, 48px touch target, fixed gap above composer, subtle layered shadow. Retain visible down arrow while working per Nexa navigation requirement; separate status capsule below when active. Existing smooth scroll, math, tables and config preserved. Device verification pending.
+
 ## Stable 1.0.104 (versionCode 110)
 
 - Green rotating activity capsule above composer, actual provider phase and elapsed turn time at one decimal; smooth jump-to-latest action when off bottom, cancelled by manual scroll.

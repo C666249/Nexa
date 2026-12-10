@@ -1579,3 +1579,16 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .nexa-math-block math{min-width:max-content;margin-inline:auto}
 .nexa-math-fallback{font-family:monospace;font-size:.85em;white-space:pre-wrap;overflow-wrap:anywhere;color:#67616e}
 @media(prefers-reduced-motion:reduce){.nexa-agent-green-spinner,.ai-chat-modal.nexa-agent .nexa-agent-latest,.ai-chat-modal.nexa-agent .nexa-agent-dock-status{animation:none!important}}
+
+/* Stable 111 — Lunaxy Agent latest-jump geometry, separate green FMV nine-cell timing. */
+.ai-chat-modal.nexa-agent .nexa-agent-progress-dock .nexa-agent-green-grid{display:grid;width:13px;height:13px;flex:0 0 13px;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:1px;align-self:center}
+.ai-chat-modal.nexa-agent .nexa-agent-green-grid i{background:#26925e;border-radius:1px;animation:fmvAgentGridOrbit 1.12s linear infinite;animation-delay:calc(var(--step,0)*.14s - 1.12s)}
+.ai-chat-modal.nexa-agent .nexa-agent-green-grid i.center{animation:none;opacity:.16}
+.ai-chat-modal.nexa-agent .nexa-agent-dock-status.awaiting-choice .nexa-agent-green-grid i{animation:none;opacity:.4}
+.ai-chat-modal.nexa-agent .nexa-agent-progress-dock .nexa-agent-latest{left:50%;right:auto;bottom:2px;width:48px;height:48px;min-width:48px;min-height:48px;border:0;border-radius:50%;background:transparent;box-shadow:none;transform:translateX(-50%);animation:none}
+.ai-chat-modal.nexa-agent .nexa-agent-progress-dock.has-status .nexa-agent-latest{bottom:37px}
+.nexa-agent-latest-face{display:grid;place-items:center;width:35px;height:35px;box-sizing:border-box;border-radius:50%;border:1px solid #dce3e6;background:linear-gradient(145deg,#fff,#f2f5f7);color:#47596c;box-shadow:0 1px 3px #26394714,0 4px 13px #26394724,inset 0 1px 1px #fff;animation:nexaLatestFaceIn 260ms cubic-bezier(.18,.78,.24,1) both;transition:transform 180ms cubic-bezier(.18,.78,.24,1),box-shadow 180ms ease}
+.nexa-agent-latest:active .nexa-agent-latest-face{transform:scale(.91);box-shadow:0 1px 3px #26394712,inset 0 1px 1px #fff}
+.nexa-agent-latest-face svg{width:17px;height:17px}
+@keyframes nexaLatestFaceIn{from{opacity:0;transform:translateY(5px) scale(.88)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-agent-green-grid i,.nexa-agent-latest-face{animation:none!important;transition:none!important}}
