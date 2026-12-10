@@ -12,5 +12,5 @@ test('real UTF8 SSE split across packets yields content only',async()=>{
 test('local shortcut, green nine-cell activity loader and IME single owner are wired',()=>{
  a.deepEqual(O.statsIntent('统计笔记使用'),{period:'today'});
  const j=fs.readFileSync('ui/nexa-agent.js','utf8'),r=fs.readFileSync('ui/nexa-agent-rich.js','utf8'),h=fs.readFileSync('ui/todo.html','utf8'),k=fs.readFileSync('android/app/src/main/java/com/nexa/app/MainActivity.kt','utf8');
- a.match(j,/stream:true/);a.match(j,/grid\.className='fmv-agent-grid nexa-agent-green-grid'/);a.match(j,/order=\[0,1,2,5,8,7,6,3\]/);a.match(j,/messages\.append\(statusNode\)/);a.match(j,/pendingOnly\(v.reply\)/);a.match(r,/imeMoving/);a.match(h,/NexaAgentRich\?\.imeStart/);a.match(k,/agentRich\.visibility = android\.view\.View\.INVISIBLE/);
+ a.match(j,/stream:true/);a.match(j,/grid\.className='fmv-agent-grid nexa-agent-green-grid'/);a.match(j,/dot\.style\.setProperty\('--step',String\(i\)\)/);a.match(j,/statusNode=d\.querySelector\('summary'\)/);a.match(j,/pendingOnly\(v.reply\)/);a.match(r,/imeMoving/);a.match(h,/NexaAgentRich\?\.imeStart/);a.match(k,/agentRich\.visibility = android\.view\.View\.INVISIBLE/);
 });

@@ -397,7 +397,7 @@
   const p=panel(title+'.'+format,'正在生成实际文件…');artifactMeta.set(p,meta);p.classList.add('nexa-agent-file');const icon=document.createElement('div');icon.className='nexa-agent-file-icon';icon.textContent=format.toUpperCase();icon.dataset.format=format;p.prepend(icon);
   const line=p.querySelector('p'),actions=document.createElement('div');actions.className='nexa-agent-controls';p.append(actions);
   const label=format==='docx'?'生成 Word 文档':'生成 '+format.toUpperCase()+' 文件';
-  if(owner){statusText('正在'+label+'…');if(statusNode&&statusNode!==messages.lastElementChild)messages.append(statusNode);}
+  if(owner){statusText('正在'+label+'…');}
   const finish=owner?beginTool(label):()=>{};
   return new Promise(resolve=>{
    const fail=message=>{line.textContent=message;finish('failure');saveSession();if(!closed)scroll();resolve(false);};
@@ -425,10 +425,34 @@
   visualMeta.set(block,b);messages.append(block);scroll();return block;
  }
  let turn=null;const traceMeta=new WeakMap();
- function startTurn(text){const recent=history.slice(0,-1).reverse().find(m=>m.role==='assistant');let priorReply='';try{priorReply=JSON.parse(recent?.content||'{}').reply||'';}catch(_){priorReply=recent?.content||'';}turn={text,priorReply,reads:new Map(),writes:new Set(),stats:new Map(),visuals:new Set(),success:0,trace:null,items:[],modelRound:0,started:performance.now(),filePending:false};}
+ function startTurn(text){const recent=history.slice(0,-1).reverse().find(m=>m.role==='assistant');let priorReply='';try{priorReply=JSON.parse(recent?.content||'{}').reply||'';}catch(_){priorReply=recent?.content||'';}turn={text,priorReply,reads:new Map(),writes:new Set(),stats:new Map(),visuals:new Set(),success:0,trace:null,items:[],modelRound:0,started:performance.now(),activeMs:0,clockSince:performance.now(),filePending:false};}
  // Real observed events, not a model's private reasoning or synthetic progress.
- function traceSurface(){if(!turn)return null;if(!turn.trace){const d=document.createElement('details');d.className='nexa-agent-trace';d.open=true;d.dataset.live='true';const s=document.createElement('summary'),body=document.createElement('div');body.className='nexa-agent-trace-body';d.append(s,body);messages.insertBefore(d,statusNode?.parentNode===messages?statusNode:null);turn.trace=d;traceMeta.set(d,turn.items);}return turn.trace;}
- function traceSummary(d,items){const calls=items.filter(x=>x.kind==='tool'),finished=calls.filter(x=>x.state!=='running').length;d.querySelector('summary').textContent='任务进度'+(calls.length?' · '+finished+'/'+calls.length+' 个工具步骤已结束':'');}
+ const traceMotion=new WeakMap();
+ function traceSeconds(owner=turn){if(!owner)return 0;return Math.max(0,((owner.activeMs||0)+(Number.isFinite(owner.clockSince)?Math.max(0,performance.now()-owner.clockSince):0))/1000);}
+ function pauseTraceClock(owner=turn){if(!owner||!Number.isFinite(owner.clockSince))return;owner.activeMs=traceSeconds(owner)*1000;owner.clockSince=null;}
+ function resumeTraceClock(owner=turn){if(owner&&!Number.isFinite(owner.clockSince))owner.clockSince=performance.now();}
+ function makeTraceHeader(){const s=document.createElement('summary'),grid=document.createElement('span'),label=document.createElement('span'),clock=document.createElement('small'),chevron=document.createElement('span');
+  s.className='nexa-agent-status-line nexa-trace-header';grid.className='fmv-agent-grid nexa-agent-green-grid';grid.setAttribute('aria-hidden','true');
+  for(let i=0;i<9;i++){const dot=document.createElement('i');dot.style.setProperty('--step',String(i));grid.append(dot);}
+  label.className='nexa-agent-status-label';label.textContent='思考中';clock.className='nexa-agent-status-time';clock.textContent='0.0 秒';chevron.className='nexa-trace-chevron';chevron.setAttribute('aria-hidden','true');s.append(grid,label,clock,chevron);return s;
+ }
+ function wireTrace(d){const summary=d.querySelector('summary');summary.addEventListener('click',e=>{e.preventDefault();animateTrace(d,!(traceMotion.get(d)?.target??d.open));});}
+ function traceSurface(){if(!turn)return null;if(!turn.trace){const d=document.createElement('details');d.className='nexa-agent-trace';d.open=true;d.dataset.live='true';const s=makeTraceHeader(),body=document.createElement('div');body.className='nexa-agent-trace-body';d.append(s,body);messages.append(d);wireTrace(d);turn.trace=d;traceMeta.set(d,turn.items);}return turn.trace;}
+ function traceSummary(d,items){const calls=items.filter(x=>x.kind==='tool'),finished=calls.filter(x=>x.state!=='running').length;d.dataset.toolCount=String(calls.length);d.dataset.finishedCount=String(finished);}
+ function animateTrace(d,opening){
+  const body=d.lastElementChild,previous=traceMotion.get(d),wasOpen=d.open;
+  if(reduceMotion()||!body.animate){previous?.cancel();d.open=opening;scroll();return;}
+  const rows=[...body.children],height=wasOpen?body.getBoundingClientRect().height:0;
+  const sampled=rows.map(row=>{const s=getComputedStyle(row);return {opacity:wasOpen?Number(s.opacity):0,transform:wasOpen?s.transform:'translateY(-5px)'};});
+  previous?.cancel();d.open=true;
+  const targetHeight=body.scrollHeight,ordered=opening?rows:rows.slice().reverse(),lag=Math.min(42,260/Math.max(1,rows.length)),spread=Math.max(0,rows.length-1)*lag,duration=330+spread;
+  const animations=[];let cancelled=false;const run={target:opening,cancel(){cancelled=true;for(const a of animations)a.cancel();if(traceMotion.get(d)===run)traceMotion.delete(d);}};
+  traceMotion.set(d,run);
+  ordered.forEach((row,i)=>{const f=sampled[rows.indexOf(row)];animations.push(row.animate([f,{opacity:opening?1:0,transform:opening?'none':'translateY(-5px)'}],{delay:i*lag,duration:opening?250:200,easing:'cubic-bezier(.18,.78,.24,1)',fill:'both'}));});
+  const curtain=body.animate([{height:height+'px',overflow:'hidden'},{height:(opening?targetHeight:0)+'px',overflow:'hidden'}],{duration,easing:'cubic-bezier(.25,.65,.25,1)',fill:'both'});animations.push(curtain);
+  const tick=()=>{if(!cancelled&&d.isConnected){scroll();requestAnimationFrame(tick);}};requestAnimationFrame(tick);
+  curtain.onfinish=()=>{if(cancelled)return;d.open=opening;run.cancel();scroll();};
+ }
  function paintTraceRow(row,item){
   row.className='nexa-agent-trace-entry';row.dataset.state=item.state||'phase';row.replaceChildren();
   const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
@@ -453,25 +477,17 @@
   owner.requestStage={key,item,d,row,started};
   // Keep the live trace next to the current status after an intermediate result card.
   // Never relocate it under the user's finger when browsing older messages.
-  if(follow&&!manualScroll&&statusNode?.parentNode===messages&&d.nextElementSibling!==statusNode)messages.insertBefore(d,statusNode);
+  if((stage==='send'||stage==='retry')&&follow&&!manualScroll&&d.parentNode===messages&&d!==messages.lastElementChild)messages.append(d);
  }
  function retireTrace(owner=turn){
-  const d=owner?.trace;if(!d)return;delete d.dataset.live;
-  if(!d.open||closed||reduceMotion()){d.open=false;return;}
-  const body=d.lastElementChild,summary=d.querySelector('summary');let cancelled=false,timer=0,animations=[];
-  const cancel=()=>{cancelled=true;clearTimeout(timer);for(const a of animations)a.cancel();summary.removeEventListener('click',cancel);};
-  summary.addEventListener('click',cancel,{once:true});
-  // Let newly completed checkmarks finish drawing, then fold rows bottom-to-top.
-  timer=setTimeout(()=>{
-   if(cancelled||!d.open||!d.isConnected){cancel();return;}
-   if(!body.animate){d.open=false;cancel();scroll();return;}
-   const rows=[...body.children].reverse(),lag=Math.min(28,240/Math.max(1,rows.length)),spread=Math.min(240,Math.max(0,rows.length-1)*lag);
-   rows.forEach((row,i)=>animations.push(row.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-4px)'}],{delay:i*lag,duration:170,easing:'ease-in',fill:'both'})));
-   const fold=body.animate([{maxHeight:body.scrollHeight+'px',opacity:1,overflow:'hidden'},{maxHeight:'0px',opacity:0,overflow:'hidden'}],{delay:spread+80,duration:290,easing:'cubic-bezier(.35,0,.25,1)',fill:'both'});
-   animations.push(fold);fold.onfinish=()=>{if(cancelled)return;d.open=false;cancel();scroll();};
-  },560);
+  const d=owner?.trace;if(!d)return;pauseTraceClock(owner);delete d.dataset.live;
+  const summary=d.querySelector('summary'),label=summary.querySelector('.nexa-agent-status-label'),clock=summary.querySelector('.nexa-agent-status-time'),seconds=traceSeconds(owner);
+  d.dataset.elapsed=String(seconds);d.dataset.outcome=owner.traceOutcome||'ended';label.textContent=owner.traceOutcome==='stopped'?'已停止':'已思考';clock.textContent=seconds.toFixed(1)+' 秒';summary.classList.remove('awaiting-choice');
+  if(!d.open||closed||reduceMotion()){traceMotion.get(d)?.cancel();d.open=false;return;}
+  let timer;const cancel=()=>{clearTimeout(timer);summary.removeEventListener('click',cancel,true);};summary.addEventListener('click',cancel,{once:true,capture:true});
+  timer=setTimeout(()=>{cancel();if(d.open&&d.isConnected){for(const row of d.lastElementChild.children)delete row.dataset.fresh;animateTrace(d,false);}},560);
  }
- function restoreTrace(items){if(!Array.isArray(items))return;const d=document.createElement('details');d.className='nexa-agent-trace';const s=document.createElement('summary'),body=document.createElement('div');body.className='nexa-agent-trace-body';d.append(s,body);const safe=items.slice(-80).filter(x=>x&&typeof x.label==='string'&&['phase','tool'].includes(x.kind)).map(x=>({kind:x.kind,label:x.label.slice(0,300),state:x.state==='running'?'unknown':(['success','failure','cancelled','unknown'].includes(x.state)?x.state:x.kind==='tool'?'unknown':undefined),ms:Number.isFinite(x.ms)?Math.max(0,x.ms):null}));for(const item of safe){const row=document.createElement('div');paintTraceRow(row,item);body.append(row);}traceMeta.set(d,safe);traceSummary(d,safe);messages.append(d);}
+ function restoreTrace(items,elapsed,outcome){if(!Array.isArray(items))return;const d=document.createElement('details');d.className='nexa-agent-trace';const s=makeTraceHeader(),body=document.createElement('div');body.className='nexa-agent-trace-body';d.append(s,body);const safe=items.slice(-80).filter(x=>x&&typeof x.label==='string'&&['phase','tool'].includes(x.kind)).map(x=>({kind:x.kind,label:x.label.slice(0,300),state:x.state==='running'?'unknown':(['success','failure','cancelled','unknown'].includes(x.state)?x.state:x.kind==='tool'?'unknown':undefined),ms:Number.isFinite(x.ms)?Math.max(0,x.ms):null}));for(const item of safe){const row=document.createElement('div');paintTraceRow(row,item);body.append(row);}traceMeta.set(d,safe);traceSummary(d,safe);const known=Number.isFinite(elapsed)&&elapsed>=0;s.querySelector('.nexa-agent-status-label').textContent=outcome==='stopped'?'已停止':known?'已思考':'历史过程';s.querySelector('.nexa-agent-status-time').textContent=known?elapsed.toFixed(1)+' 秒':'';if(known)d.dataset.elapsed=String(elapsed);if(outcome)d.dataset.outcome=outcome;wireTrace(d);messages.append(d);}
  function readLabel(n,args={}){if(n==='search_todos'){const scope=({todo:'未完成',pending:'未完成','in-progress':'进行中',completed:'已完成'})[args.status];if(scope)return '检索'+scope+'待办';}return ({note_activity:'统计笔记打开记录',todo_stats:'统计待办',read_note:'读取笔记正文',search_notes:'检索笔记',search_todos:'检索待办',list_topics:'查询主题'})[n]||'查询本地数据';}
  // Historical stats are semantic snapshots, never scraped DOM or replayed tool calls.
  function validStatSnapshot(name,a,r){
@@ -578,10 +594,10 @@
   searchMeta.set(p,{name,a,result});addPagedRecords(p,name,a,result);
   scroll();
  }
- function statusText(text){const label=statusNode?.querySelector('.nexa-agent-status-label');if(!label)return;const raw=String(text||'');const short=/等待你/.test(raw)?'等待确认':/正在接收模型输出/.test(raw)?'正在回复':/模型正在分析/.test(raw)?'思考中':/校验/.test(raw)?'校验中':/线路|发送请求|等待响应|等待回复|服务商/.test(raw)?'等待模型':raw.replace(/…$/,'');label.textContent=short;label.title=raw;statusNode.dataset.phase=/等待你/.test(raw)?'choice':/正在接收模型输出/.test(raw)?'stream':'work';}
- function paintStatusSteps(){const list=statusNode?.querySelector('.nexa-agent-status-steps');if(list){list.replaceChildren();list.hidden=true;}}
- function paintStatusTime(){const clock=statusNode?.querySelector('.nexa-agent-status-time');if(!clock)return;const seconds=Math.max(0,(performance.now()-(turn?.started??performance.now()))/1000);clock.textContent=seconds.toFixed(1)+' 秒';}
- function clearStatus(){clearInterval(statusTimer);statusTimer=0;statusNode?.remove();statusNode=null;syncLatestButton();}
+ function statusText(text){const label=statusNode?.querySelector('.nexa-agent-status-label');if(!label)return;const raw=String(text||''),waiting=/等待你/.test(raw);label.textContent=waiting?'等待确认':/正在接收模型输出/.test(raw)?'正在回复':'思考中';label.title=raw;statusNode.dataset.phase=waiting?'choice':/正在接收模型输出/.test(raw)?'stream':'work';}
+ function paintStatusSteps(){}
+ function paintStatusTime(){const clock=statusNode?.querySelector('.nexa-agent-status-time');if(!clock)return;const seconds=traceSeconds();clock.textContent=seconds.toFixed(1)+' 秒';}
+ function clearStatus(){clearInterval(statusTimer);statusTimer=0;statusNode=null;syncLatestButton();}
  function requestProgress(stage){
   const afterTool=turn?.items.some(x=>x.kind==='tool'&&x.state!=='running'),round=turn?.modelRound||1;
   const labels={send:afterTool?'已把工具结果交给模型，等待回复…':'已向模型发送请求，等待响应…',retry:'正在连接备用线路…',response:'服务商已响应，正在接收结果…',reasoning:'模型正在分析，尚未返回正文…',fallback:'当前线路改用兼容响应…',stream:'正在接收模型输出…',validate:'正在校验返回内容…'};
@@ -603,18 +619,14 @@
  }
  input.addEventListener('input',syncComposer);input.addEventListener('focus',syncComposer);
 
- function stopTurn(){if(!busy)return;generation++;aborter?.abort();aborter=null;finishRequestStage('cancelled');if(pending)pending.cancel();trace(turn?.filePending?'已停止后续步骤 · 已启动的本地文件生成会继续':turn?.success?'已停止 · 已完成的操作保留':'已停止当前任务');setBusy(false);}
+ function stopTurn(){if(!busy)return;generation++;aborter?.abort();aborter=null;if(turn)turn.traceOutcome='stopped';finishRequestStage('cancelled');if(pending)pending.cancel();trace(turn?.filePending?'已停止后续步骤 · 已启动的本地文件生成会继续':turn?.success?'已停止 · 已完成的操作保留':'已停止当前任务');setBusy(false);}
  function setBusy(on,text){
   busy=on;syncLatestButton();plus.disabled=on||!!activePick;if(on)toggleAttachment(false);if(!on&&turn){turn.inputParts=null;turn.inputMessage=null;}syncComposer();providerBtn.disabled=on;
   if(!on){finishRequestStage('unknown');retireTrace();clearStatus();discardPreview();saveSession();scroll();return;}
-  if(!text){trace('等待你的选择');clearStatus();return;}
-  if(!statusNode){statusNode=document.createElement('div');statusNode.className='nexa-agent-status';
-   const line=document.createElement('div'),label=document.createElement('span'),clock=document.createElement('small'),steps=document.createElement('div'),grid=document.createElement('span');
-   line.className='nexa-agent-status-line';label.className='nexa-agent-status-label';label.setAttribute('role','status');clock.className='nexa-agent-status-time';clock.setAttribute('aria-hidden','true');steps.className='nexa-agent-status-steps';
-   grid.className='fmv-agent-grid nexa-agent-green-grid';grid.setAttribute('aria-hidden','true');
-   const order=[0,1,2,5,8,7,6,3];for(let i=0;i<9;i++){const dot=document.createElement('i');const index=order.indexOf(i);if(index<0)dot.className='center';else dot.style.setProperty('--step',String(index));grid.append(dot);}
-   line.append(grid,label,clock);statusNode.append(line,steps);messages.append(statusNode);paintStatusTime();statusTimer=setInterval(paintStatusTime,100);}
-  if(statusNode!==messages.lastElementChild)messages.append(statusNode);statusText(text);if(/等待你/.test(text))trace('等待你的确认');paintStatusSteps();statusNode.classList.toggle('awaiting-choice',/等待你/.test(text));syncLatestButton();scroll();
+  const d=traceSurface();if(!d)return;statusNode=d.querySelector('summary');
+  const waiting=!text||/等待你/.test(text);if(waiting)pauseTraceClock();else resumeTraceClock();
+  if(!statusTimer)statusTimer=setInterval(paintStatusTime,100);paintStatusTime();
+  statusText(text||'等待你的选择');if(waiting)trace(text?'等待你的确认':'等待你的选择');statusNode.classList.toggle('awaiting-choice',waiting);syncLatestButton();scroll();
  }
  function recordResult(name,result){history.push({role:'user',source:'tool',content:compactToolResult(name,result)});saveSession();}
  async function request(cfg,token){
@@ -828,7 +840,7 @@
  function snapshotRows(){return [...messages.children].filter(n=>!n.matches('.nexa-agent-status,.agent-stream-preview,.nexa-agent-file-success')).map(n=>{
   const box=n.querySelector('.ai-chat__bubble');if(box)return {type:'message',role:n.classList.contains('ai-chat__msg--user')?'user':'ai',text:String(box.dataset.raw||box.textContent).slice(0,50000),attachments:sentFiles.get(n)||[]};
   const receipt=receiptMeta.get(n);if(receipt)return {type:'receipt',data:receipt};
-  const tr=traceMeta.get(n);if(tr)return {type:'trace',items:tr.map(x=>({...x}))};
+  const tr=traceMeta.get(n);if(tr)return {type:'trace',items:tr.map(x=>({...x})),elapsed:n.dataset.elapsed===undefined?null:Number(n.dataset.elapsed),outcome:n.dataset.outcome||null};
   const art=artifactMeta.get(n);if(art)return {type:'file',meta:{...art,content:String(art.content||'').length<=180000?art.content:''}};
   const search=searchMeta.get(n);if(search)return {type:'search',data:search};
   const visual=visualMeta.get(n);if(visual)return {type:'visual',data:visual};
@@ -849,7 +861,7 @@
   else if(row.type==='search'&&row.data?.result?.rows&&['search_notes','search_todos','list_topics'].includes(row.data.name)){runtime.remember(row.data.result.rows);showRead(row.data.name,row.data.a,row.data.result);}
   else if(row.type==='visual'&&row.data)visual(row.data);
   else if(row.type==='receipt'&&row.data?.ok===true&&Array.isArray(row.data.rows)){const p=panel('','');compactReceipt(p,row.data,true);}
-  else if(row.type==='trace')restoreTrace(row.items);
+  else if(row.type==='trace')restoreTrace(row.items,row.elapsed,row.outcome);
   else if(row.type==='stat'&&validStatSnapshot(row.data?.name,row.data?.a,row.data?.result)){const d=row.data;showStats(d.name,d.a,d.result,{restored:true,mode:d.mode,legacyText:typeof d.legacyText==='string'?d.legacyText:''});}
   else if(row.type==='text'&&row.text&&legacyStatKind(row.text))restoreLegacyStats(row.text,legacyStatKind(row.text));
   else if(row.type==='text'&&row.text){const block=document.createElement('div');block.className='nexa-agent-history-text';block.textContent=String(row.text);messages.append(block);}

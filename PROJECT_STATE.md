@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.118 (versionCode 124)
+
+- Single expandable nine-cell clock header above grey trace entries, no task-progress label. All nine cells use approved 1.4s / 0.14s phase-offset luminance wave #649783. End freezes active elapsed; curtain folds bottom-to-top and reopens top-to-bottom with stagger and interruptible height animation. Pause clock for explicit user confirmation; persist actual elapsed, legacy unknown remains unknown. 3.8px orbit, keyboard and FMV unchanged. Device validation pending.
+
 ## Stable 1.0.117 (versionCode 123)
 
 - Default-open real-time grey task trace. Model route/response/analysis-state/stream/validation are observed milestones, deduplicated per round, with breathing active dots and stroke-grown success ticks; tool counts show matches vs returned records, not claimed per-note reading. Current nine-grid and tenths-of-second clock remain, redundant two-row summary hidden. Completion waits for tick drawing then reverse-folds; historical traces stay collapsed and can be reopened. Follow only existing user-scroll intent, never show private reasoning or fake progress. Orbit 3.8px, keyboard, close animation, package identity and FMV repository unchanged. Device/CI validation pending.
