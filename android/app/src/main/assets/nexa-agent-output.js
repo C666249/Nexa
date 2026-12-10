@@ -67,7 +67,10 @@ function mapLayout(root,collapsed=new Set()){
 function chooseMapLayout(b){
  if(b.layout&&b.layout!=='auto')return b.layout;
  const children=b.root.children||[],size=n=>1+(n.children||[]).reduce((a,x)=>a+size(x),0);
- return children.length>=2&&children.length<=4&&size(b.root)<=20?'radial':children.length<=3?'vertical':'horizontal';
+ const preferred=children.length>=2&&children.length<=4&&size(b.root)<=20?'radial':children.length<=3?'vertical':'horizontal';
+ // Compare actual geometry at a typical narrow phone viewport; prefer semantic layout only if similarly readable.
+ const score=mode=>{const g=adaptiveMapLayout({...b,layout:mode});return fitScale(g.width,g.height,320,288)*(mode===preferred?1.12:1);};
+ return ['radial','vertical','horizontal'].sort((a,z)=>score(z)-score(a))[0];
 }
 function adaptiveMapLayout(b,collapsed=new Set()){
  const mode=chooseMapLayout(b),root=b.root;
@@ -149,8 +152,9 @@ function statsIntent(text){
 function visualKey(b){if(b.type==='chart')return 'chart:'+JSON.stringify(b.data.map(x=>[x.label,x.value]).sort((a,z)=>String(a[0]).localeCompare(String(z[0]))||a[1]-z[1]));if(b.type==='table')return 'table:'+JSON.stringify([b.columns,b.rows]);return b.type+':'+JSON.stringify(b.root||b.content||b.text);}
 function enhanceTableScroll(viewport){
  viewport.classList.add('fmv-table-scroll');const sync=()=>{const max=viewport.scrollWidth-viewport.clientWidth;viewport.dataset.scrollStart=String(viewport.scrollLeft>2);viewport.dataset.scrollEnd=String(max-viewport.scrollLeft>2);};
- viewport.addEventListener('scroll',sync,{passive:true});requestAnimationFrame(sync);
- if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(()=>{if(!viewport.isConnected){ro.disconnect();return;}sync();});ro.observe(viewport);const table=viewport.querySelector('table');if(table)ro.observe(table);}
+ if(viewport._fmvTableScroll){viewport._fmvTableScroll();}viewport.addEventListener('scroll',sync,{passive:true});requestAnimationFrame(sync);
+ const ro=typeof ResizeObserver==='function'?new ResizeObserver(()=>{if(!viewport.isConnected){ro.disconnect();return;}sync();}):null;if(ro){ro.observe(viewport);const table=viewport.querySelector('table');if(table)ro.observe(table);}
+ viewport._fmvTableScroll=()=>{viewport.removeEventListener('scroll',sync);ro?.disconnect();};
 }
 let expandedDialog=null;
 function closeExpanded(){if(!expandedDialog?.open)return false;expandedDialog.close();return true;}
@@ -161,12 +165,12 @@ function renderVisual(raw,{onImage,onTable}={}){
  const btn=(t,fn)=>{const e=el('button',t);e.type='button';e.onclick=fn;controls.append(e);return e;};
  let current=null,collapsed=new Set(),kind=b.kind,tableMode=false,zoom=1,mapMode=b.layout||'auto',autoFit=true,dialog=null;
  const mapBlock=()=>({...b,layout:mapMode});
- if(b.type==='mindmap'){const full=adaptiveMapLayout(mapBlock());if(full.width>750||full.height>540)collapsed=new Set(b.root.children.flatMap((n,i)=>n.children.length?['0.'+i]:[]));}
+ if(b.type==='mindmap'){const full=adaptiveMapLayout(mapBlock());if(fitScale(full.width,full.height,320,288)<.5)collapsed=new Set(b.root.children.flatMap((n,i)=>n.children.length?['0.'+i]:[]));}
  const resize=()=>{if(current&&b.type==='mindmap'){current.style.width=(Number(current.getAttribute('width'))*zoom)+'px';current.style.height='auto';}};
- const fit=()=>{if(!current||b.type!=='mindmap'||!viewport.clientWidth)return;zoom=fitScale(Number(current.getAttribute('width')),Number(current.getAttribute('height')),viewport.clientWidth,dialog?.open?viewport.clientHeight:288);resize();viewport.scrollLeft=0;viewport.scrollTop=0;};
- const zoomAt=(value,x=viewport.clientWidth/2,y=viewport.clientHeight/2)=>{const old=zoom;autoFit=false;zoom=Math.max(.12,Math.min(2.5,value));const px=(viewport.scrollLeft+x)/old,py=(viewport.scrollTop+y)/old;resize();viewport.scrollLeft=px*zoom-x;viewport.scrollTop=py*zoom-y;};
+ const fit=()=>{if(!current||b.type!=='mindmap'||!viewport.clientWidth)return;const w=Number(current.getAttribute('width')),h=Number(current.getAttribute('height'));if(dialog?.open)viewport.style.height='';zoom=fitScale(w,h,viewport.clientWidth,dialog?.open?viewport.clientHeight:288);resize();if(!dialog?.open)viewport.style.height=Math.max(112,Math.min(288,h*zoom+8))+'px';viewport.scrollLeft=0;viewport.scrollTop=0;};
+ const zoomAt=(value,x=viewport.clientWidth/2,y=viewport.clientHeight/2)=>{const old=zoom;autoFit=false;if(!dialog?.open)viewport.style.height='288px';zoom=Math.max(.12,Math.min(2.5,value));const px=(viewport.scrollLeft+x)/old,py=(viewport.scrollTop+y)/old;resize();viewport.scrollLeft=px*zoom-x;viewport.scrollTop=py*zoom-y;};
  function tableView(columns,rows){const table=el('table'),thead=el('thead'),hr=el('tr'),tbody=el('tbody');columns.forEach(c=>hr.append(el('th',c)));thead.append(hr);table.append(thead,tbody);rows.forEach(r=>{const row=el('tr');r.forEach(c=>row.append(el('td',c)));tbody.append(row);});viewport.append(table);enhanceTableScroll(viewport);}
- function draw(){viewport.replaceChildren();viewport.classList.remove('fmv-table-scroll');if(b.type==='chart'){current=chartSvg({...b,kind});if(tableMode){tableView(['标签','数值'+(b.unit?'（'+b.unit+'）':'')],b.data.map(x=>[x.label,x.value]));return;}}else if(b.type==='mindmap'){const prior=current?._poses;current=mapSvg(mapBlock(),collapsed,key=>{if(collapsed.has(key))collapsed.delete(key);else collapsed.add(key);draw();},prior);resize();}else{tableView(b.columns,b.rows);return;}viewport.append(current);if(b.type==='mindmap'&&autoFit)requestAnimationFrame(fit);}
+ function draw(){viewport._fmvTableScroll?.();viewport.replaceChildren();viewport.classList.remove('fmv-table-scroll');if(b.type==='chart'){current=chartSvg({...b,kind});if(tableMode){tableView(['标签','数值'+(b.unit?'（'+b.unit+'）':'')],b.data.map(x=>[x.label,x.value]));return;}}else if(b.type==='mindmap'){const prior=current?._poses;current=mapSvg(mapBlock(),collapsed,key=>{if(collapsed.has(key))collapsed.delete(key);else collapsed.add(key);draw();},prior);resize();}else{tableView(b.columns,b.rows);return;}viewport.append(current);if(b.type==='mindmap'&&autoFit)requestAnimationFrame(fit);}
  draw();
  if(b.type==='chart'){btn('切换图表',()=>{const kinds=['bar','line',...(b.data.every(p=>p.value>=0)&&b.data.some(p=>p.value>0)?['pie']:[])];kind=kinds[(kinds.indexOf(kind)+1)%kinds.length];tableMode=false;draw();});const dataBtn=btn('查看数据',()=>{tableMode=!tableMode;dataBtn.textContent=tableMode?'查看图表':'查看数据';draw();});}
  if(b.type==='mindmap'){
@@ -176,7 +180,7 @@ function renderVisual(raw,{onImage,onTable}={}){
   const full=btn('全屏',()=>{
    if(dialog?.open){dialog.close();return;}if(expandedDialog?.open)expandedDialog.close();
    dialog=el('dialog',null,'fmv-map-dialog');const title=el('strong',b.title),close=el('button','关闭');close.type='button';close.className='fmv-map-close';close.onclick=()=>dialog.close();
-   const bar=el('div',null,'fmv-map-bar');bar.append(title,close);dialog.append(bar,viewport,controls);root.append(dialog);
+   const bar=el('div',null,'fmv-map-bar');bar.append(title,close);dialog.append(bar,viewport,controls);viewport.style.height='';root.append(dialog);
    const restore=()=>{root.insertBefore(viewport,dialog);root.insertBefore(controls,dialog);dialog.remove();if(expandedDialog===dialog)expandedDialog=null;dialog=null;full.textContent='全屏';autoFit=true;requestAnimationFrame(fit);};
    dialog.addEventListener('close',restore,{once:true});try{dialog.showModal();expandedDialog=dialog;full.textContent='退出全屏';autoFit=true;requestAnimationFrame(fit);}catch(_){restore();}
   });

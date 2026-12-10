@@ -21,6 +21,7 @@ test('adaptive map geometry retains nodes and fits mobile bounds',()=>{
   const k=O.fitScale(g.width,g.height,320,288);a.ok(k>0&&k<=1.1);
   a.equal(O.adaptiveMapLayout({...base,layout},new Set(['0.0'])).nodes.length,4);
  }
+ a.equal(O.chooseMapLayout({...base,layout:'auto'}),'vertical');
  a.throws(()=>O.validateBlock({...base,layout:'script'}));
 });
 test('both renderers, status, and mirrored assets are present',()=>{
