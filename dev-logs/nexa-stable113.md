@@ -1,0 +1,3 @@
+# Stable 1.0.107 / 113
+
+Port the stateful interaction of Lunaxy Stable AgentLatestJumpView to Nexa's existing 35px/48px centered latest-message button. Three perspective-scaled points orbit with depth ordering, radius and opacity variation; 480ms gather-to-arrow transition with two trimmed strokes; reverse transition on a new busy state. Busy is exactly the state backing the composer stop control. Click always scrolls, visibility remains away-from-bottom only, hidden frames stop, reduced motion is static. Existing inline nine-grid and decimal timer, math, storage, signing unchanged. Device acceptance pending.

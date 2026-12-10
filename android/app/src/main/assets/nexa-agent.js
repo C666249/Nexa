@@ -30,7 +30,7 @@
  function closeConfig(immediate=false,restoreFocus=true){
   if(cfgLayer.hidden)return;configOpen=false;configEpoch++;clearTimeout(configTimer);keyInput.value='';if(cfgPanel.contains(document.activeElement))document.activeElement.blur();
   cfgLayer.classList.remove('is-open');cfgLayer.inert=true;cfgLayer.setAttribute('aria-hidden','true');
-  const finish=()=>{if(configOpen)return;cfgLayer.hidden=true;sheet.inert=false;if(restoreFocus&&!closed){window.NexaAgentRich?.resume();const target=configFocus?.isConnected?configFocus:providerBtn;target.focus?.({preventScroll:true});}configFocus=null;};
+  const finish=()=>{if(configOpen)return;cfgLayer.hidden=true;sheet.inert=false;syncLatestButton();if(restoreFocus&&!closed){window.NexaAgentRich?.resume();const target=configFocus?.isConnected?configFocus:providerBtn;target.focus?.({preventScroll:true});}configFocus=null;};
   if(immediate||matchMedia('(prefers-reduced-motion: reduce)').matches)finish();else configTimer=setTimeout(finish,220);
  }
  const modelSelect=document.createElement('div');modelSelect.className='nexa-agent-models';modelSelect.setAttribute('role','group');modelSelect.setAttribute('aria-label','AI 模型');
@@ -247,11 +247,47 @@
  const inputRow=input.closest('.ai-chat__input-row'),plus=button('',()=>toggleAttachment(!attachmentOpen));
  const progressDock=document.createElement('div');progressDock.className='nexa-agent-progress-dock';inputRow.before(progressDock);
  const latestButton=button('',()=>smoothLatest());latestButton.className='nexa-agent-latest';latestButton.setAttribute('aria-label','跳到最新消息');latestButton.title='跳到最新消息';latestButton.hidden=true;
- latestButton.innerHTML='<span class="nexa-agent-latest-face"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v12.5m-5.1-5.2 5.1 5.2 5.1-5.2"/></svg></span>';progressDock.append(latestButton);
+ latestButton.innerHTML='<span class="nexa-agent-latest-face"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="nexa-latest-dots" fill="currentColor"><circle data-dot="0"/><circle data-dot="1"/><circle data-dot="2"/></g><g class="nexa-latest-arrow"><path pathLength="1" d="M12 5.5v12.5"/><path pathLength="1" d="M6.9 12.8 12 18l5.1-5.2"/></g></svg></span>';progressDock.append(latestButton);
+ const jumpDots=latestButton.querySelector('.nexa-latest-dots'),jumpDotNodes=[...jumpDots.children],jumpArrow=[...latestButton.querySelectorAll('.nexa-latest-arrow path')];
+ // The 3D orbit and arrow share one persistent face; no icon replacement or layout jump.
+ function latestJumpGeometry(phase,morph){
+ const clamp=v=>Math.max(0,Math.min(1,v)),smooth=v=>{const t=clamp(v);return t*t*(3-2*t);};
+ const gather=smooth(morph/.68),arrow=smooth((morph-.48)/.52);
+ const dots=Array.from({length:3},(_,i)=>{
+  const angle=phase*2*Math.PI+i*2*Math.PI/3-Math.PI/2,depth=(Math.sin(angle)+1)/2;
+  const perspective=1/(1-.30*(depth-.5)),orbit=5.2*(1-gather);
+  return {i,depth,x:12+Math.cos(angle)*orbit*perspective,y:12+Math.sin(angle)*orbit*.69*perspective,r:(1.13+.83*depth)*(1-.38*gather),opacity:(.43+.57*depth)*(1-gather)};
+ }).sort((a,b)=>a.depth-b.depth||a.i-b.i);
+ return {dots,arrow};
+}
+ let jumpIconFrame=0,jumpPhase=0,jumpMorph=1,jumpTarget=1,jumpLast=0,jumpFrom=1,jumpSince=0,jumpOrder='';
+ function paintLatestGlyph(){
+  const g=latestJumpGeometry(jumpPhase,jumpMorph),order=g.dots.map(v=>v.i).join('');
+  if(order!==jumpOrder){for(const v of g.dots)jumpDots.append(jumpDotNodes[v.i]);jumpOrder=order;}
+  for(const v of g.dots){const dot=jumpDotNodes[v.i];dot.setAttribute('cx',v.x.toFixed(3));dot.setAttribute('cy',v.y.toFixed(3));dot.setAttribute('r',v.r.toFixed(3));dot.setAttribute('opacity',v.opacity.toFixed(3));}
+  const strokes=[Math.min(1,g.arrow*1.7),Math.max(0,Math.min(1,(g.arrow-.40)/.60))];jumpArrow.forEach((path,i)=>{path.style.strokeDashoffset=String(1-strokes[i]);path.style.opacity=strokes[i]>0?'1':'0';});
+ }
+ function cancelLatestGlyph(){if(jumpIconFrame)cancelAnimationFrame(jumpIconFrame);jumpIconFrame=0;jumpLast=0;}
+ function tickLatestGlyph(now){
+  jumpIconFrame=0;if(latestButton.hidden||document.hidden){cancelLatestGlyph();return;}
+  const dt=jumpLast?Math.min(50,Math.max(0,now-jumpLast)):0;jumpLast=now;
+  if(jumpTarget===0||jumpMorph<.68)jumpPhase=(jumpPhase+dt/1650)%1;
+  const u=Math.min(1,Math.max(0,(now-jumpSince)/(jumpTarget===1?480:300))),e=u*u*(3-2*u);
+  jumpMorph=jumpFrom+(jumpTarget-jumpFrom)*e;paintLatestGlyph();
+  if(jumpTarget===0||u<1)jumpIconFrame=requestAnimationFrame(tickLatestGlyph);else jumpLast=0;
+ }
+ function syncLatestGlyph(wasHidden){
+  const target=busy?0:1;
+  if(latestButton.hidden||document.hidden){cancelLatestGlyph();jumpTarget=jumpMorph=jumpFrom=target;return;}
+  if(wasHidden||reduceMotion()){cancelLatestGlyph();jumpTarget=jumpMorph=jumpFrom=target;jumpSince=performance.now();paintLatestGlyph();if(reduceMotion())return;}
+  else if(jumpTarget!==target){jumpFrom=jumpMorph;jumpTarget=target;jumpSince=performance.now();}
+  if(!jumpIconFrame&&(target===0||jumpMorph!==target))jumpIconFrame=requestAnimationFrame(tickLatestGlyph);
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelLatestGlyph();else syncLatestButton();});
  for(const type of ['pointerdown','mousedown'])latestButton.addEventListener(type,e=>e.preventDefault());
  let latestMotion=0;
  function cancelLatestMotion(){if(latestMotion)cancelAnimationFrame(latestMotion);latestMotion=0;messages.classList.remove('agent-following');}
- function syncLatestButton(){latestButton.hidden=closed||atBottom()||configOpen||deletingSession;latestButton.classList.toggle('is-working',busy);}
+ function syncLatestButton(){const wasHidden=latestButton.hidden;latestButton.hidden=closed||atBottom()||configOpen||deletingSession||readerOpen||drawerOpen||attachmentOpen;latestButton.classList.toggle('is-working',busy);const label=busy?'AI 正在工作，点击跳转到最新进度':'跳到最新消息';if(latestButton.getAttribute('aria-label')!==label){latestButton.setAttribute('aria-label',label);latestButton.title=label;}syncLatestGlyph(wasHidden);}
  function smoothLatest(){
   cancelLatestMotion();latestEpoch++;manualScroll=false;follow=false;
   const from=messages.scrollTop,started=performance.now(),duration=Math.min(580,Math.max(260,Math.abs(messages.scrollHeight-messages.clientHeight-from)*.22));
@@ -274,7 +310,7 @@
  attachMenu.append(attachmentChoice('图片','image'),attachmentChoice('文件','file'));
  plus.setAttribute('aria-description','选择附件仅在本地准备，发送时才交给所选 AI 服务商。');
  // One persistent icon and menu: CSS transitions reverse from the current presentation state.
- function toggleAttachment(value){const next=!!value&&!busy&&!readerOpen&&!drawerOpen;if(next===attachmentOpen)return;attachmentOpen=next;attachMenu.inert=!next;attachMenu.setAttribute('aria-hidden',String(!next));plus.setAttribute('aria-expanded',String(next));attachMenu.classList.toggle('is-open',next);}
+ function toggleAttachment(value){const next=!!value&&!busy&&!readerOpen&&!drawerOpen;if(next===attachmentOpen)return;attachmentOpen=next;attachMenu.inert=!next;attachMenu.setAttribute('aria-hidden',String(!next));plus.setAttribute('aria-expanded',String(next));attachMenu.classList.toggle('is-open',next);syncLatestButton();}
  for(const type of ['pointerdown','mousedown'])plus.addEventListener(type,e=>{e.preventDefault();e.stopPropagation();});
  plus.onclick=e=>{e.preventDefault();e.stopPropagation();if(plus.disabled)return;toggleAttachment(!attachmentOpen);};
  modal.addEventListener('pointerdown',e=>{if(attachmentOpen&&!plus.contains(e.target)&&!attachMenu.contains(e.target))toggleAttachment(false);},true);
@@ -516,7 +552,7 @@
 
  function stopTurn(){if(!busy)return;generation++;aborter?.abort();aborter=null;if(pending)pending.cancel();trace(turn?.filePending?'已停止后续步骤 · 已启动的本地文件生成会继续':turn?.success?'已停止 · 已完成的操作保留':'已停止当前任务');setBusy(false);}
  function setBusy(on,text){
-  busy=on;plus.disabled=on||!!activePick;if(on)toggleAttachment(false);if(!on&&turn){turn.inputParts=null;turn.inputMessage=null;}syncComposer();providerBtn.disabled=on;
+  busy=on;syncLatestButton();plus.disabled=on||!!activePick;if(on)toggleAttachment(false);if(!on&&turn){turn.inputParts=null;turn.inputMessage=null;}syncComposer();providerBtn.disabled=on;
   if(!on){clearStatus();discardPreview();saveSession();scroll();return;}
   if(!text){clearStatus();return;}
   if(!statusNode){statusNode=document.createElement('div');statusNode.className='nexa-agent-status';
@@ -626,7 +662,7 @@
   }catch(e){if(token===generation&&!closed){if(turn?.success)trace('已有结果已保留 · '+(e.format?'后续文字未能生成':'后续请求未完成'));else bubble('ai',e.name==='AbortError'?'请求超时，请重试。':e.message||'模型请求失败');setBusy(false);}}
  }
  function switchProvider(){if(busy||closed)return;const next=getAiProvider()==='agnes'?'deepseek':'agnes';setAiProvider(next);closeConfig(true,false);feedback('已切换到 '+providerBtn.textContent);}
- function settings(){if(busy||closed||deletingSession)return;if(configOpen)return;closeMenu();toggleAttachment(false);closeReader();closeDrawer();configFocus=document.activeElement;input.blur();configOpen=true;configEpoch++;clearTimeout(configTimer);modelSelect.value=getAiProvider()==='deepseek'?'deepseek':'agnes';keyInput.value='';connection.textContent='';loadChoices();cfgLayer.hidden=false;cfgLayer.inert=false;cfgLayer.setAttribute('aria-hidden','false');sheet.inert=true;window.NexaAgentRich?.suspend();void cfgLayer.offsetWidth;cfgLayer.classList.add('is-open');cfgClose.focus({preventScroll:true});}
+ function settings(){if(busy||closed||deletingSession)return;if(configOpen)return;closeMenu();toggleAttachment(false);closeReader();closeDrawer();configFocus=document.activeElement;input.blur();configOpen=true;configEpoch++;clearTimeout(configTimer);modelSelect.value=getAiProvider()==='deepseek'?'deepseek':'agnes';keyInput.value='';connection.textContent='';loadChoices();cfgLayer.hidden=false;cfgLayer.inert=false;cfgLayer.setAttribute('aria-hidden','false');sheet.inert=true;window.NexaAgentRich?.suspend();void cfgLayer.offsetWidth;cfgLayer.classList.add('is-open');syncLatestButton();cfgClose.focus({preventScroll:true});}
  // Prevent the send button from taking focus away from the active IME editor.
  sendBtn.addEventListener('pointerdown',e=>{if(document.activeElement===input)e.preventDefault();});
  sendBtn.addEventListener('mousedown',e=>{if(document.activeElement===input)e.preventDefault();});
@@ -724,9 +760,9 @@
   else if(['md','docx','pdf','html'].includes(format)){window.NexaAgentRich.preview(readerBody,content);}
   else{const pre=document.createElement('pre');pre.textContent=content||'没有可预览的正文';readerBody.append(pre);}
   if(meta.file){readerActions.append(button('保存文件',()=>fileAction(meta,'save'),true),button('分享',()=>fileAction(meta,'share')),button('其他应用打开',()=>fileAction(meta,'open')));}
-  readerBody.scrollTop=0;input.blur();readerOpen=true;reader.inert=false;reader.setAttribute('aria-hidden','false');reader.classList.add('is-open');readerBack.focus({preventScroll:true});if(format==='pdf'&&meta.file?.id&&typeof window.AndroidBridge?.previewAgentPdf==='function')showPdfPage(meta,0);
+  readerBody.scrollTop=0;input.blur();readerOpen=true;reader.inert=false;reader.setAttribute('aria-hidden','false');reader.classList.add('is-open');syncLatestButton();readerBack.focus({preventScroll:true});if(format==='pdf'&&meta.file?.id&&typeof window.AndroidBridge?.previewAgentPdf==='function')showPdfPage(meta,0);
  }
- function closeReader(){if(!readerOpen)return;readerOpen=false;readerMeta=null;pdfRequest=null;reader.inert=true;reader.setAttribute('aria-hidden','true');reader.classList.remove('is-open');}
+ function closeReader(){if(!readerOpen)return;readerOpen=false;readerMeta=null;pdfRequest=null;reader.inert=true;reader.setAttribute('aria-hidden','true');reader.classList.remove('is-open');syncLatestButton();}
  // History is local only, bounded, semantic and non-executable. Live DOM keeps its
  // existing controls; restored archives are rebuilt from data, never from stored HTML.
  const HISTORY_KEY='nexa_agent_conversations_v1',MAX_SESSIONS=500,MAX_HISTORY_BYTES=8000000;
@@ -1041,8 +1077,8 @@
  // Keep row surfaces alive throughout the reverse motion. The sheet alone owns the
  // outer rounded clip; the drawer itself only translates, never animates a second clip.
  let drawerRetireTimer=0;
- function openDrawer(){if(closed||readerOpen||drawerOpen||deletingSession||configOpen)return;clearTimeout(drawerRetireTimer);closeMenu();saveSession();if(!drawerLayer.classList.contains('is-present')){historyInput.value='';paintHistory();}else paintHistory(false);toggleAttachment(false);input.blur();drawerOpen=true;drawerLayer.inert=false;drawerLayer.setAttribute('aria-hidden','false');drawerLayer.classList.add('is-open','is-present');}
- function closeDrawer(){if(!drawerOpen)return;clearHistoryPinMotion();finishHistoryRename(true);dismissHistoryMenus();drawerOpen=false;if(document.activeElement===historyInput)historyInput.blur();drawerLayer.inert=true;drawerLayer.setAttribute('aria-hidden','true');drawerLayer.classList.remove('is-open');clearTimeout(drawerRetireTimer);drawerRetireTimer=setTimeout(()=>{if(!drawerOpen)drawerLayer.classList.remove('is-present');},reduceMotion()?0:350);}
+ function openDrawer(){if(closed||readerOpen||drawerOpen||deletingSession||configOpen)return;clearTimeout(drawerRetireTimer);closeMenu();saveSession();if(!drawerLayer.classList.contains('is-present')){historyInput.value='';paintHistory();}else paintHistory(false);toggleAttachment(false);input.blur();drawerOpen=true;drawerLayer.inert=false;drawerLayer.setAttribute('aria-hidden','false');drawerLayer.classList.add('is-open','is-present');syncLatestButton();}
+ function closeDrawer(){if(!drawerOpen)return;clearHistoryPinMotion();finishHistoryRename(true);dismissHistoryMenus();drawerOpen=false;if(document.activeElement===historyInput)historyInput.blur();drawerLayer.inert=true;drawerLayer.setAttribute('aria-hidden','true');drawerLayer.classList.remove('is-open');syncLatestButton();clearTimeout(drawerRetireTimer);drawerRetireTimer=setTimeout(()=>{if(!drawerOpen)drawerLayer.classList.remove('is-present');},reduceMotion()?0:350);}
  function switchSession(id,query=''){
   if(deletingSession||configOpen)return;cancelLatestMotion();
   if(activePick){feedback('请先完成附件选择');return;}
@@ -1078,7 +1114,7 @@
   modal.classList.add('active');modal.setAttribute('aria-hidden','false');document.body.classList.add('nexa-agent-visible');
   sheet.style.setProperty('--agent-drag','0px');void sheet.offsetWidth;modal.classList.add('agent-open');sheet.focus({preventScroll:true});jumpLatest();window.NexaAgentRich?.start();syncLatestButton();}
  function onClose(afterClose){
-  finishSessionDissolve?.();latestEpoch++;cancelLatestMotion();
+  finishSessionDissolve?.();latestEpoch++;cancelLatestMotion();cancelLatestGlyph();
   NexaAgentOutput.closeExpanded?.();
   if(closed)return;toggleAttachment(false);closeReader();closeDrawer();closed=true;discardPreview();window.NexaAgentRich?.stop();const token=++lifecycle;generation++;aborter?.abort();aborter=null;if(pending)pending.cancel();setBusy(false);
   closeMenu();clearEdit();closeConfig(true,false);keyInput.value='';clearTimeout(noticeTimer);notice.classList.remove('visible');

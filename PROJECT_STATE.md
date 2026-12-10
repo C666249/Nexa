@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.107 (versionCode 113)
+
+- The single centered latest-message button reflects the same busy state as the composer stop control. When away from bottom, three perspective-scaled dots orbit an ellipse while working; on completion they gather and fade as the downward arrow is drawn. Tap always jumps to latest, never stops work. The inline green nine-grid timer remains unchanged. No animation frames when hidden or settled; reduced-motion shows static glyphs; other overlay surfaces suppress the control. Real device visual validation pending.
+
 ## Stable 1.0.106 (versionCode 112)
 
 - User clarification: restore the thinking indicator and decimal elapsed time to the original inline reply/message position. Composer overlay contains only the centered Lunaxy-style down arrow when away from the latest message. No fixed thinking capsule, no extra composer height. Green nine-cell animation and real provider phases retained. Device validation pending.
