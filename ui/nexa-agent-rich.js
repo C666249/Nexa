@@ -14,12 +14,54 @@
   const el=document.createElement(node.tagName.toLowerCase());
   if(node.tagName==='A'){const href=safeUrl(node.getAttribute('href'));if(href){el.href=href;el.rel='noopener noreferrer';el.target='_blank';}}
   if(node.tagName==='OL'){const n=Number(node.getAttribute('start'));if(Number.isInteger(n)&&n>0&&n<100000)el.start=n;}
+  if(node.tagName==='CODE'){const lang=(node.getAttribute('class')||'').match(/^language-([a-zA-Z0-9_+.-]{1,24})$/);if(lang)el.dataset.language=lang[1];}
   for(const child of node.childNodes)clean(child,el);parent.append(el);
+ }
+ // Fixed local vector library; model may select only a known semantic name.
+ const glyphs=Object.freeze({
+  warning:'M12 3 2.8 19h18.4L12 3ZM12 9v4m0 3v.2',
+  scale:'M12 3v18m-5 0h10M4 7h16M6 7l-4 8h8L6 7Zm12 0-4 8h8l-4-8Z',
+  info:'M12 2a10 10 0 1 0 .01 0ZM12 11v6m0-10v.2',
+  check:'M5 12l4 4L19 6',
+  code:'m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18',
+  lightbulb:'M9 18h6m-5 3h4M8 15c0-2-3-3-3-7a7 7 0 0 1 14 0c0 4-3 5-3 7v1H8Z'
+ });
+ function semanticIcon(kind){
+  if(!Object.prototype.hasOwnProperty.call(glyphs,kind))return null;
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.classList.add('nexa-rich-semantic-icon');
+  path.setAttribute('d',glyphs[kind]);svg.append(path);return svg;
+ }
+ const callouts=Object.freeze({NOTE:['info','说明'],TIP:['lightbulb','提示'],IMPORTANT:['info','重点'],WARNING:['warning','注意'],CAUTION:['warning','谨慎']});
+ function parseCalloutPrefix(value){
+  const m=String(value).match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]*([^\n]*))?(?:\n|$)/i);
+  return m?{type:m[1].toUpperCase(),title:(m[2]||'').trim().slice(0,80),length:m[0].length}:null;
+ }
+ function decorate(body,final){
+  for(const quote of body.querySelectorAll('blockquote')){
+   const p=quote.firstElementChild,first=p?.firstChild;if(!first||first.nodeType!==3)continue;
+   const meta=parseCalloutPrefix(first.nodeValue);if(!meta)continue;
+   first.nodeValue=first.nodeValue.slice(meta.length);if(!p.textContent.trim()&&!p.querySelector('*'))p.remove();
+   const [kind,label]=callouts[meta.type],head=document.createElement('div');head.className='nexa-rich-callout-head';head.append(semanticIcon(kind),document.createTextNode(meta.title||label));
+   quote.classList.add('nexa-rich-callout');quote.dataset.kind=meta.type.toLowerCase();quote.prepend(head);
+  }
+  for(const h of body.querySelectorAll('h1,h2,h3,h4,h5,h6')){
+   const first=h.firstChild;if(first?.nodeType!==3)continue;
+   const m=first.nodeValue.match(/^\[icon:([a-z]+)\]\s*/);if(!m)continue;const icon=semanticIcon(m[1]);if(!icon)continue;
+   first.nodeValue=first.nodeValue.slice(m[0].length);h.prepend(icon);
+  }
+  for(const pre of body.querySelectorAll('pre')){
+   const code=pre.querySelector('code');if(!code)continue;
+   const shell=document.createElement('div');shell.className='nexa-rich-code';const head=document.createElement('div');head.className='nexa-rich-code-head';
+   const lang=document.createElement('span');lang.textContent=code.dataset.language||'代码';head.append(lang);
+   if(final){const copy=document.createElement('button');copy.type='button';copy.textContent='复制';copy.setAttribute('aria-label','复制代码');copy.onclick=async e=>{e.stopPropagation();let ok=false;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(code.textContent);ok=true;}}catch(_){}if(!ok){const ta=document.createElement('textarea');ta.value=code.textContent;ta.style.cssText='position:fixed;left:-9999px;top:0';document.body.append(ta);try{ta.select();ok=document.execCommand('copy')===true;}catch(_){}finally{ta.remove();}}copy.textContent=ok?'已复制':'复制失败';};head.append(copy);}
+   pre.before(shell);shell.append(head,pre);
+  }
  }
  function fill(box,text,final){
   const body=document.createElement('div');body.className='nexa-rich-body';if(final){box.dataset.richId=String(++seq);box.dataset.raw=text;}
   try{if(typeof marked==='undefined')throw Error('parser missing');const tmp=document.createElement('template');tmp.innerHTML=marked.parse(text,{gfm:true});for(const child of tmp.content.childNodes)clean(child,body);}catch(_){body.textContent=text;body.style.whiteSpace='pre-wrap';}
-  box.replaceChildren(body);if(final)schedule();
+  decorate(body,final);box.replaceChildren(body);if(final)schedule();
  }
  function render(box,text){fill(box,text,true);}
  function preview(box,text){fill(box,text,false);}

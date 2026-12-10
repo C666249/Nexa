@@ -1470,3 +1470,34 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-file>strong{font-size:14px;font-weight:700;color:#191d20}
 .nexa-agent-file-success{display:flex;align-items:center;gap:6px;align-self:flex-start;margin:-8px 0 1px;padding-left:2px;color:#176b42;font-size:13px;font-weight:650;line-height:1.4}
 .nexa-agent-file-success svg{display:block;width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+
+/* Stable 106 — quiet, compact editorial typography and safe Markdown callouts. */
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .ai-chat__bubble{font-size:14px;font-weight:400;line-height:1.75;letter-spacing:.015em}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body :is(h1,h2,h3,h4,h5,h6){font-weight:650;letter-spacing:0}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body h1{font-size:1.43em}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body h2{font-size:1.25em}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body h3{font-size:1.12em}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body :is(strong,b){font-weight:650}
+.ai-chat-modal.nexa-agent .nexa-agent-tool-panel{padding:11px 12px}
+.ai-chat-modal.nexa-agent .nexa-agent-tool-panel>strong{font-size:13px;font-weight:650}
+.ai-chat-modal.nexa-agent .nexa-agent-tool-panel>p,.ai-chat-modal.nexa-agent .nexa-agent-page-summary{font-size:11px;line-height:1.5}
+.ai-chat-modal.nexa-agent button.nexa-agent-record{font-size:12.5px;font-weight:400;line-height:1.5;padding:7px 9px;min-height:44px;letter-spacing:.01em}
+.ai-chat-modal.nexa-agent .nexa-agent-record small{font-size:10.5px;margin-top:2px}
+.ai-chat-modal.nexa-agent button.nexa-agent-choice-option{font-size:12px;font-weight:400;line-height:1.5}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-group legend{font-size:11.5px;font-weight:400}
+.ai-chat-modal.nexa-agent .nexa-rich-body blockquote{margin:12px 0;padding:2px 0 2px 11px;border:0;border-left:2px solid #8299b5;color:#58636f}
+.ai-chat-modal.nexa-agent .nexa-rich-body blockquote p:last-child{margin-bottom:0}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-callout{--callout-ink:#47688d;--callout-bg:#edf3fa;border-left:3px solid var(--callout-ink);border-radius:0 8px 8px 0;padding:9px 11px;background:var(--callout-bg);color:#343d48}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-callout[data-kind=tip]{--callout-ink:#39785b;--callout-bg:#eef5f0}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-callout[data-kind=important]{--callout-ink:#74609b;--callout-bg:#f3eff8}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-callout[data-kind=warning]{--callout-ink:#936521;--callout-bg:#faf4e9}
+.ai-chat-modal.nexa-agent .nexa-rich-body .nexa-rich-callout[data-kind=caution]{--callout-ink:#a34d46;--callout-bg:#fbefed}
+.ai-chat-modal.nexa-agent .nexa-rich-callout-head{display:flex;align-items:center;gap:6px;color:var(--callout-ink);font-weight:650;font-size:13px;margin-bottom:4px}
+.ai-chat-modal.nexa-agent .nexa-rich-semantic-icon{display:inline-block;width:1em;height:1em;vertical-align:-.1em;margin-right:.32em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.ai-chat-modal.nexa-agent .nexa-rich-callout-head .nexa-rich-semantic-icon{margin:0}
+.ai-chat-modal.nexa-agent .nexa-rich-body code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;background:#eff1f3;border-radius:4px;padding:.12em .3em;overflow-wrap:anywhere}
+.ai-chat-modal.nexa-agent .nexa-rich-code{border:1px solid #e1e5e9;border-radius:10px;overflow:hidden;margin:10px 0;background:#f7f8f9}
+.ai-chat-modal.nexa-agent .nexa-rich-code-head{display:flex;align-items:center;justify-content:space-between;padding:5px 10px;min-height:32px;background:#eef1f3;font-size:11px;color:#626b75}
+.ai-chat-modal.nexa-agent .nexa-rich-code-head button{font-size:11px;border:0;background:transparent!important;color:#245bb3;box-shadow:none!important;padding:5px 8px;min-height:30px}
+.ai-chat-modal.nexa-agent .nexa-rich-code pre{margin:0;padding:10px 12px;white-space:pre;overflow:auto;background:transparent;border:0;border-radius:0;font-size:12px;line-height:1.65}
+.ai-chat-modal.nexa-agent .nexa-rich-code pre code{padding:0;background:transparent;font-size:inherit;white-space:pre;overflow-wrap:normal}

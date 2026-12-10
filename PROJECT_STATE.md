@@ -1,5 +1,10 @@
 # Nexa Project State
 
+## Stable 1.0.100 (versionCode 106)
+
+- Clarify actual provider, configured model and route in live request traces; identify local note statistics as no model call. Test connection shows hostname and region-specific 401 guidance, never auto-rotates keys across regions/providers. Existing keys/routes unchanged; real user credentials not tested.
+- Agent editorial typography: 14px regular reply, compact 12–13px record/choice text, distinct heading/emphasis. Safe sanitized Markdown callouts (NOTE/TIP/IMPORTANT/WARNING/CAUTION), blockquote rail, inline code, fenced code language and copy, six allowlisted local SVG heading symbols; ordinary Emoji remain Unicode text. Preserve sanitization, actual tool/file actions and current animation/IME behavior. Device visuals pending.
+
 ## Stable 1.0.99 (versionCode 105)
 
 - Agent shows actual request/response/validation phases, current elapsed time, and at most two recent completed tool states above the composer. Full trace remains expandable. No simulated work or reasoning transcript.
