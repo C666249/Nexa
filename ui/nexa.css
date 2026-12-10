@@ -1421,3 +1421,7 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .history-pin-transition .nexa-history-wrap{will-change:transform,opacity}
 .ai-chat-modal.nexa-agent .history-pin-transition .nexa-history-wrap.pin-row-travel{background:transparent}
 .ai-chat-modal.nexa-agent .nexa-agent-plus{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+
+/* Stable 101: outgoing disclosure stays visible while the row moves. */
+.ai-chat-modal.nexa-agent .nexa-agent-history.nexa-history-curtain-flight{position:absolute;right:auto;bottom:auto;max-width:none;height:auto;display:block;padding:0;background:transparent;box-shadow:none;border:0;border-radius:0;transform:none!important;transition:none!important;overflow:visible;z-index:10;pointer-events:none;visibility:visible}
+.ai-chat-modal.nexa-agent .nexa-history-curtain-flight .nexa-history-manage{display:block;overflow:hidden;margin:0;min-width:0;pointer-events:none}

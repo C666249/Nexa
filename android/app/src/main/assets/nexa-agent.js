@@ -776,11 +776,10 @@
  // FMV-HERO-CONTINUITY-001 + FMV-LIST-LEDGER-REFLOW-001: a single shared pin and stable-ID reflow.
  const historyPinInk='<path d="M12.8 3.7 20.3 11.2Q21 12 20.2 12.8L17.7 15.3 14.4 15.1 10.5 19 5 13.5 8.9 9.6 8.7 6.3 11.2 3.8Q12 3 12.8 3.7Z"/><path d="m7.7 16.3-4.5 4.5"/>';
  function makeHistoryPin(){const marker=document.createElement('span');marker.className='nexa-history-pin-marker';marker.setAttribute('aria-hidden','true');marker.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+historyPinInk+'</svg>';return marker;}
- // One 620ms timeline. First attach the real-size pin while the menu retracts,
- // then move the row with its attached pin. No rotated AABB used for SVG size.
+ // Concurrent 620ms timeline. Stable row and pin travel together, exact SVG handoff.
  let historyPinFlight=null;
  function clearHistoryPinMotion(){const cleanup=historyPinFlight;historyPinFlight=null;cleanup?.();}
- const HISTORY_PIN_TOTAL=620,HISTORY_PIN_ATTACH=324;
+ const HISTORY_PIN_TOTAL=620,HISTORY_PIN_ATTACH=620;
  function historyPinEase(u){u=Math.max(0,Math.min(1,u));return u*u*u*(10+u*(-15+6*u));}
  function captureHistoryRows(){return new Map([...historyList.querySelectorAll('.nexa-history-wrap')].map(row=>[row.dataset.sessionId,row.getBoundingClientRect()]));}
  function historyPinSize(svg){return parseFloat(getComputedStyle(svg).width)||svg.clientWidth||16;}
@@ -792,63 +791,77 @@
   if(!persistArchive(next)){feedback(historyWarning);return;}
   sessions=next;
   if(reduceMotion()||!host.isConnected){paintHistory(false,{scrollTop:pinning?0:scrollTop});return;}
-  const line=host.querySelector('.nexa-history-line'),menu=host.querySelector('.nexa-history-manage');
-  if(!line){paintHistory(false,{scrollTop:pinning?0:scrollTop});return;}
-  let marker=line.querySelector('.nexa-history-pin-marker'),ghost=null,svg=null,body=null,frame=0,done=false,reordered=false,moves=[],moving=null;
-  if(pinning){marker=makeHistoryPin();line.prepend(marker);marker.style.opacity='0';marker.style.width='0px';marker.style.marginLeft='0px';
-   if(sourceRect?.width>0){
-    ghost=document.createElement('span');ghost.className='nexa-history-pin-flight';ghost.setAttribute('aria-hidden','true');ghost.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+historyPinInk+'</svg>';drawerLayer.append(ghost);
-    svg=ghost.firstElementChild;body=svg.firstElementChild;ghost.style.color=getComputedStyle(marker).color;source.style.visibility='hidden';
-   }
+  const before=captureHistoryRows(),oldLine=host.querySelector('.nexa-history-line'),menu=host.querySelector('.nexa-history-manage');
+  if(!oldLine){paintHistory(false,{scrollTop:pinning?0:scrollTop});return;}
+  const oldRect=oldLine.getBoundingClientRect(),root=drawerLayer.getBoundingClientRect();
+  let marker=null,ghost=null,svg=null,body=null,curtain=null,frame=0,done=false,moves=[],moving=null,anchor=null;
+  // Keep the real outgoing menu alive in a temporary layer during the reflow.
+  if(menu){
+   const rect=menu.getBoundingClientRect();curtain=document.createElement('div');curtain.className='nexa-agent-history nexa-history-curtain-flight';curtain.setAttribute('aria-hidden','true');curtain.inert=true;
+   Object.assign(curtain.style,{left:(rect.left-root.left)+'px',top:(rect.top-root.top)+'px',width:rect.width+'px'});
+   drawerLayer.append(curtain);curtain.append(menu);if(pinning&&source)source.style.visibility='hidden';
+   menu.style.height=rect.height+'px';animateHistoryMenu(menu,false);
   }
   historyList.classList.add('history-pin-transition');historyList.inert=true;
-  if(menu)animateHistoryMenu(menu,false);
-  const started=performance.now();
   function restoreRow(r){r.style.transform='';r.style.opacity='';r.classList.remove('pin-row-travel');}
-  function cleanup(){if(done)return;done=true;cancelAnimationFrame(frame);ghost?.remove();if(source)source.style.visibility='';if(marker){marker.style.opacity='';marker.style.width='';marker.style.marginLeft='';if(!pinning)marker.remove();}for(const m of moves)restoreRow(m.row);historyList.inert=false;historyList.classList.remove('history-pin-transition');if(historyPinFlight===cleanup)historyPinFlight=null;}
+  function cleanup(){
+   if(done)return;done=true;cancelAnimationFrame(frame);ghost?.remove();
+   if(curtain){const state=historyMotion.get(menu);if(state){historyMotion.delete(menu);state.height?.cancel();state.rows.forEach(x=>x.cancel());}curtain.remove();}
+   if(source)source.style.visibility='';if(marker){marker.style.opacity='';marker.style.width='';marker.style.marginLeft='';if(!pinning)marker.remove();}
+   for(const m of moves)restoreRow(m.row);historyList.inert=false;historyList.classList.remove('history-pin-transition');if(historyPinFlight===cleanup)historyPinFlight=null;
+  }
   historyPinFlight=cleanup;
-  function attach(p){
+  paintHistory(false,{scrollTop:pinning?0:scrollTop,keepPinMotion:true});
+  moves=[...historyList.querySelectorAll('.nexa-history-wrap')].map(row=>{const old=before.get(row.dataset.sessionId),now=row.getBoundingClientRect();return {row,now,dy:old?old.top-now.top:0};});
+  moving=moves.find(m=>m.row.dataset.sessionId===s.id);const line=moving?.row.querySelector('.nexa-history-line');
+  if(!line){cleanup();return;}
+  moving.row.classList.add('pin-row-travel');
+  marker=line.querySelector('.nexa-history-pin-marker');
+  if(!pinning){marker=makeHistoryPin();line.prepend(marker);}
+  if(pinning&&marker){
+   const targetSvg=marker.querySelector('svg'),target=targetSvg.getBoundingClientRect(),lr=line.getBoundingClientRect();
+   // Measure the full slot once: its growing width must not steer the flight backwards.
+   anchor={x:target.left+target.width/2-lr.left,y:target.top+target.height/2-lr.top,size:historyPinSize(targetSvg)};
+   marker.style.opacity='0';marker.style.width='0px';marker.style.marginLeft='0px';
+   if(sourceRect?.width>0){
+    ghost=document.createElement('span');ghost.className='nexa-history-pin-flight';ghost.setAttribute('aria-hidden','true');ghost.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+historyPinInk+'</svg>';drawerLayer.append(ghost);
+    svg=ghost.firstElementChild;body=svg.firstElementChild;ghost.style.color=getComputedStyle(marker).color;
+   }
+  }
+  function move(t){
+   const movingTop=moving.now.top+moving.dy*(1-t),movingBottom=movingTop+moving.now.height;
+   for(const m of moves){
+    const dy=m.dy*(1-t);m.row.style.transform='translate3d(0,'+dy+'px,0)';
+    if(m!==moving){const y=m.now.top+dy,overlap=Math.max(0,Math.min(y+m.now.height,movingBottom)-Math.max(y,movingTop));const k=Math.min(1,overlap/Math.max(1,Math.min(m.now.height,moving.now.height)));m.row.style.opacity=String(1-historyPinEase(Math.min(1,k*2)));}
+   }
+   if(curtain&&menu.isConnected){
+    const r=menu.getBoundingClientRect();let cover=0;
+    for(const m of moves){const y=m.now.top+m.dy*(1-t),overlap=Math.max(0,Math.min(y+m.now.height,r.bottom)-Math.max(y,r.top));cover=Math.max(cover,overlap/Math.max(1,Math.min(m.now.height,r.height)));}
+    curtain.style.opacity=String(1-historyPinEase(Math.min(1,cover*.7)));
+   }
+  }
+  function attach(t){
    if(!marker)return;
-   const t=historyPinEase(p);
    marker.style.width=(18*(pinning?t:1-t))+'px';marker.style.marginLeft=(7*(pinning?t:1-t))+'px';
    if(!pinning){marker.style.opacity=String(1-t);return;}
-   if(!ghost||!sourceRect){marker.style.opacity=String(t);return;}
-   const targetSvg=marker.querySelector('svg'),target=targetSvg.getBoundingClientRect(),root=drawerLayer.getBoundingClientRect();
-   const x=sourceRect.left+sourceRect.width/2+(target.left+target.width/2-sourceRect.left-sourceRect.width/2)*t-root.left;
-   const y=sourceRect.top+sourceRect.height/2+(target.top+target.height/2-sourceRect.top-sourceRect.height/2)*t-root.top;
-   // A rotated square has a larger client rect; use its untransformed CSS width.
-   const size=sourceSize+(historyPinSize(targetSvg)-sourceSize)*t;
+   if(!ghost||!sourceRect||!anchor){marker.style.opacity=String(t);return;}
+   const target=line.getBoundingClientRect(),rootNow=drawerLayer.getBoundingClientRect();
+   const sourceX=sourceRect.left+sourceRect.width/2,sourceY=sourceRect.top+sourceRect.height/2;
+   // Shared eased progress: row displacement plus shrinking relative offset.
+   const x=target.left+anchor.x+(sourceX-oldRect.left-anchor.x)*(1-t)-rootNow.left;
+   const y=target.top+anchor.y+(sourceY-oldRect.top-anchor.y)*(1-t)-rootNow.top;
+   const size=sourceSize+(anchor.size-sourceSize)*t;
    ghost.style.transform='translate3d('+(x-size/2)+'px,'+(y-size/2)+'px,0)';ghost.style.width=size+'px';ghost.style.height=size+'px';
    svg.style.transform='rotate('+(-45*t)+'deg)';body.style.fillOpacity=String(t);
   }
-  function beginReorder(){
-   if(reordered)return;reordered=true;attach(1);
-   // Menu has completed the reverse cascade. The exact same marker is visible
-   // at its final size before list layout changes; no end-of-flight size swap.
-   ghost?.remove();ghost=null;if(marker){marker.style.opacity='';marker.style.width='';marker.style.marginLeft='';if(!pinning)marker.remove();}
-   const before=captureHistoryRows();
-   paintHistory(false,{scrollTop:pinning?0:scrollTop,keepPinMotion:true});
-   moves=[...historyList.querySelectorAll('.nexa-history-wrap')].map(row=>{const old=before.get(row.dataset.sessionId),now=row.getBoundingClientRect();return {row,now,dy:old?old.top-now.top:0};});
-   moving=moves.find(m=>m.row.dataset.sessionId===s.id);moving?.row.classList.add('pin-row-travel');
-   move(0);
-  }
-  function move(p){
-   const t=historyPinEase(p),movingTop=moving?moving.now.top+moving.dy*(1-t):0,movingBottom=movingTop+(moving?.now.height||0);
-   for(const m of moves){
-    const dy=m.dy*(1-t);m.row.style.transform='translate3d(0,'+dy+'px,0)';
-    // Rows yield in real time; smoothly suppress crossing content before it
-    // overlaps the travelling row, rather than leaving a hard occlusion edge.
-    if(m!==moving&&moving){const y=m.now.top+dy,overlap=Math.max(0,Math.min(y+m.now.height,movingBottom)-Math.max(y,movingTop));const k=Math.min(1,overlap/Math.max(1,Math.min(m.now.height,moving.now.height)));m.row.style.opacity=String(1-historyPinEase(Math.min(1,k*2)));}
-   }
-  }
+  function paint(p){const t=historyPinEase(p);move(t);attach(t);}
+  const started=performance.now();
   function step(now){
    if(done)return;if(!drawerOpen){cleanup();return;}
-   const elapsed=Math.min(HISTORY_PIN_TOTAL,Math.max(0,now-started));
-   if(elapsed<HISTORY_PIN_ATTACH)attach(elapsed/HISTORY_PIN_ATTACH);
-   else{beginReorder();move((elapsed-HISTORY_PIN_ATTACH)/(HISTORY_PIN_TOTAL-HISTORY_PIN_ATTACH));}
+   const elapsed=Math.min(HISTORY_PIN_TOTAL,Math.max(0,now-started));paint(elapsed/HISTORY_PIN_TOTAL);
    if(elapsed<HISTORY_PIN_TOTAL)frame=requestAnimationFrame(step);else cleanup();
   }
-  attach(0);frame=requestAnimationFrame(step);
+  paint(0);frame=requestAnimationFrame(step);
  }
  function historyActions(s,host){
   finishHistoryRename(true);s=sessions.find(x=>x.id===s.id)||s;

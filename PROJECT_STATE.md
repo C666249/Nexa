@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.95 (versionCode 101)
+
+- Pin and history row travel concurrently over the unchanged 620ms eased timeline; relative pin displacement and stable-ID row reflow share progress, final unrotated SVG size and growing slot retained. Reverse curtain survives initial DOM reorder in a temporary layer; crossing rows retain smooth yielding. No keyboard or other tool changes. Device motion acceptance pending.
+
 ## Stable 1.0.94 (versionCode 100)
 
 - Attachment plus only toggles menu: remove explicit input blur, retain pointer/mouse default suppression so open/closed IME and focus remain unchanged. Pin motion keeps 620ms total: reverse menu cascade and attach to original row during first 324ms, smooth stable-ID reflow over remaining 296ms. SVG sizing uses unrotated computed width rather than rotated bounding rect, with continuous slot growth and exact-size handoff. Crossing rows gradually yield opacity instead of hard visual occlusion; no overshoot. Unpin fades and collapses slot before reorder. Device IME and motion validation pending. Fixed identity/signing unchanged.
