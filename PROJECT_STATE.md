@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.141 (versionCode 141)
+
+- Fix trace curtain row overlap: replace compressible grid tracks with intrinsic-height non-shrinking flex rows; measure natural height after cancellation, preserve forward/reverse stagger, clip curtain while collapsing. Semantic icons, spinner, ink checks and disclosure rotations remain unchanged. Chromium minimal reproduction confirmed old grid compression and 42 fixed curtain heights without overlap. Stable 119/137/138 deletion function, curveAway, list stack and lower-third reveal implementation identical; relevant CSS 119/138 identical. No evidence operation journal caused manual swipe regression. Preserve 140 deletion fixes pending device validation; no additional Todo motion changes. No FMV changes.
+
 ## Stable 1.0.140 (versionCode 140)
 
 - Reader-local confirmation overlay for version undo/restore, clear history, discard edits; no file:// browser dialogs. Inline durable undo receipt or explicit conflict/error; retain expanded record on outcome. Undo compares record content independent of object property order and absent optional empty reminder, verifies persistent data, preserves later edits, verifies restored native reminders. Swipe deletion removes only target, avoids redundant route-entry rebuild, preserves surviving stack nodes, starts FLIP synchronously and suppresses lower-third reveal replay during reflow. Existing motion geometry, Work modules, identity and FMV unchanged. Physical-device reproduction/acceptance pending.

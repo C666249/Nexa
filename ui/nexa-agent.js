@@ -603,11 +603,11 @@
   const rows=[...body.children],height=wasOpen?body.getBoundingClientRect().height:0;
   const sampled=rows.map(row=>{const s=getComputedStyle(row);return {opacity:wasOpen?Number(s.opacity):0,transform:wasOpen?s.transform:'translateY(-5px)'};});
   previous?.cancel();d.open=true;
-  const targetHeight=body.scrollHeight,ordered=opening?rows:rows.slice().reverse(),lag=Math.min(42,260/Math.max(1,rows.length)),spread=Math.max(0,rows.length-1)*lag,duration=330+spread;
+  const targetHeight=Math.ceil(body.getBoundingClientRect().height),ordered=opening?rows:rows.slice().reverse(),lag=Math.min(42,260/Math.max(1,rows.length)),spread=Math.max(0,rows.length-1)*lag,duration=330+spread;
   const animations=[];let cancelled=false;const run={target:opening,cancel(){cancelled=true;for(const a of animations)a.cancel();if(traceMotion.get(d)===run)traceMotion.delete(d);}};
   traceMotion.set(d,run);
   ordered.forEach((row,i)=>{const f=sampled[rows.indexOf(row)];animations.push(row.animate([f,{opacity:opening?1:0,transform:opening?'none':'translateY(-5px)'}],{delay:i*lag,duration:opening?250:200,easing:'cubic-bezier(.18,.78,.24,1)',fill:'both'}));});
-  const curtain=body.animate([{height:height+'px',overflow:'hidden'},{height:(opening?targetHeight:0)+'px',overflow:'hidden'}],{duration,easing:'cubic-bezier(.25,.65,.25,1)',fill:'both'});animations.push(curtain);
+  const curtain=body.animate([{height:height+'px',overflow:'hidden',clipPath:'inset(0)'},{height:(opening?targetHeight:0)+'px',overflow:'hidden',clipPath:opening?'inset(0)':'inset(0 0 100% 0)'}],{duration,easing:'cubic-bezier(.25,.65,.25,1)',fill:'both'});animations.push(curtain);
   const tick=()=>{if(!cancelled&&d.isConnected){scroll();requestAnimationFrame(tick);}};requestAnimationFrame(tick);
   curtain.onfinish=()=>{if(cancelled)return;d.open=opening;run.cancel();scroll();};
  }
