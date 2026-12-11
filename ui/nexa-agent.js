@@ -486,9 +486,9 @@
    if(!width||value===lastComposerText&&width===lastComposerWidth)return;
    lastComposerText=value;lastComposerWidth=width;
    inputSizer.style.width=width+'px';inputSizer.textContent=value+'\u200b';
-   const natural=inputSizer.scrollHeight,cap=124,target=Math.max(38,Math.min(cap,natural+2));
+   const natural=inputSizer.scrollHeight,cap=124,target=Math.max(38,Math.min(cap,natural));
    composer.classList.toggle('is-multiline',target>38);
-   input.classList.toggle('is-overflowing',natural+2>cap);
+   input.classList.toggle('is-overflowing',natural>cap);
    input.style.height=target+'px';
    if(follow&&!manualScroll)scroll();
   });
