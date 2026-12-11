@@ -14,9 +14,9 @@ test('live observed phases open automatically, dedupe chunks and count only actu
  const finish=h.beginTool('检索笔记');a.equal(h.turn.items.at(-1).state,'running');finish('success','11 项匹配 · 本批返回 11 项');finish('failure');a.equal(h.turn.items.at(-1).state,'success');a.match(h.turn.items.at(-1).label,/11 项匹配/);a.equal(h.turn.trace.dataset.finishedCount,'1');
  h.turn.modelRound=2;h.requestTrace('send','Agnes');h.requestTrace('retry','Agnes');a.equal(h.turn.items.at(-2).state,'unknown');h.finishRequestStage('cancelled');a.equal(h.turn.items.at(-1).state,'cancelled');
 });
-test('live SVG dots breathe and completed strokes draw; history restores collapsed; real events wired',()=>{
- const h=fixture();const finish=h.beginTool('读取笔记');const row=h.turn.trace.lastElementChild.children[0];a.equal(row.children[0].children[0].tag,'circle');finish('success');a.equal(row.children[0].children[0].pathLength,'1');
- a.match(c,/nexaTraceBreathing 1\.65s ease-in-out infinite/);a.match(c,/stroke-dashoffset:1;animation:nexaTraceCheck/);a.match(c,/@keyframes nexaTraceCheck\{0%\{stroke-dashoffset:1\}100%\{stroke-dashoffset:0\}\}/);
+test('live semantic SVG persists; spinner hands off to a growing check; history restores collapsed; real events wired',()=>{
+ const h=fixture();const finish=h.beginTool('读取笔记','read_note');const row=h.turn.trace.lastElementChild.children[0],semantic=row.children[0],slot=row.children[2];a.equal(semantic.className,'nexa-trace-semantic');a.equal(slot.children[0].children[0].children.length,12);a.equal(slot.dataset.state,'running');finish('success');a.equal(row.children[2],slot);a.equal(slot.dataset.state,'success');a.equal(slot.dataset.transition,'true');a.equal(slot.children[1].children[0].pathLength,'1');
+ a.match(c,/nexaTraceSpinner \.95s steps\(12,end\) infinite/);a.match(c,/stroke-dashoffset:1;animation:nexaTraceCheck/);a.match(c,/@keyframes nexaTraceCheck\{0%\{stroke-dashoffset:1\}100%\{stroke-dashoffset:0\}\}/);
  a.match(j,/ordered=opening\?rows:rows.slice\(\).reverse\(\)/);a.doesNotMatch(j,/&&follow&&!manualScroll&&d.parentNode===messages/);a.match(j,/requestTrace\('stream'\)/);a.match(j,/requestTrace\('validate'\)/);a.match(j,/项匹配 · 本批返回/);a.match(j,/finishRequestStage\('cancelled'\)/);
  a.match(j,/point:1\.721,depth:\.65/);for(const p of ['nexa-agent.js','nexa.css'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
 });

@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.139 (versionCode 139)
+
+- Merge local patches 01–05 on top of released 138. Clarify instead of redundant text confirmation (narrow local fallback; existing safety policies intact). Docked choice and Work consent cards have independently scrolling contents and transparent, non-overlapping action footer. Quiet assistant callouts, preserve warning/caution. Sparse semantic SVGs use actual tool/stage IDs; generic observed running phases use 12-spoke spinner -> ink check/failure, pure narration stays text. First-line centered icon/state/duration, persistent glyph layers, bounded stagger on real events, same state treatment in plan cards. Preserve Work plan executor, memory ranking, journal, existing data and signing. No FMV changes. Device QA pending.
+
 ## Stable 1.0.138 (versionCode 138)
 
 - Agent plans with receipt-driven cards, guarded continuation, bounded local semantic ranking with citations, operation history and memory versions. New work/versions modules load before the existing Agent. Android private version journal and reminder record readback. See dev-logs/nexa-stable138.md for scope, limits and tests. Existing Stable identity and FMV unchanged.

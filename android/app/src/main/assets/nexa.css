@@ -1687,10 +1687,13 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .nexa-memory-editor{box-sizing:border-box;resize:none;flex:1;min-height:160px;width:100%;padding:12px;border:1px solid #cdd3d7;border-radius:12px;background:var(--agent-surface,#fbf9f6);color:var(--agent-ink,#24282d);font:13px/1.7 ui-monospace,monospace;outline:none;user-select:text;-webkit-user-select:text}
 
 /* Stable 126: anchored turn trace, independently docked decisions, visible actual memory excerpts. */
-.ai-chat-modal.nexa-agent .nexa-agent-choice-dock{position:relative;z-index:5;flex:0 1 auto;min-height:0;max-height:46%;overflow:auto;overscroll-behavior:contain;padding:4px 15px 3px;scrollbar-width:none;isolation:isolate}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-dock{position:relative;z-index:5;flex:0 1 auto;min-height:0;max-height:46%;overflow:hidden;display:flex;flex-direction:column;overscroll-behavior:contain;padding:4px 15px 3px;scrollbar-width:none;isolation:isolate}
 .ai-chat-modal.nexa-agent .nexa-agent-choice-dock[hidden]{display:none!important}
-.ai-chat-modal.nexa-agent .nexa-agent-choice-dock>.is-docked-choice{width:100%;max-width:none;box-sizing:border-box;margin:0;box-shadow:0 6px 18px #28344819;border-color:#dce4e8;animation:nexaChoiceDockIn 260ms cubic-bezier(.18,.78,.24,1) both}
-.ai-chat-modal.nexa-agent .nexa-agent-choice-dock .nexa-agent-confirm-actions{position:sticky;bottom:0;background:var(--agent-surface,#fff);padding:8px 0 2px;z-index:1}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-dock>.is-docked-choice{width:100%;max-width:none;box-sizing:border-box;margin:0;box-shadow:0 6px 18px #28344819;border-color:#dce4e8;display:flex;flex-direction:column;flex:0 1 auto;min-height:0;overflow:hidden;animation:nexaChoiceDockIn 260ms cubic-bezier(.18,.78,.24,1) both}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-dock .nexa-agent-choice-scroll{flex:0 1 auto;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-dock .nexa-agent-choice-scroll>strong{display:block;font-size:13px;font-weight:650;margin-bottom:7px;color:var(--agent-ink)}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-dock .nexa-agent-choice-scroll>p{font-size:11px;line-height:1.5;white-space:pre-wrap;margin:6px 0}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-dock .nexa-agent-confirm-actions{position:static;flex:0 0 auto;background:transparent;padding:0;margin-top:7px;box-shadow:none;border:0}
 @keyframes nexaChoiceDockIn{from{opacity:0;transform:translateY(10px);clip-path:inset(0 0 100% 0)}to{opacity:1;transform:none;clip-path:inset(0)}}
 .ai-chat-modal.nexa-agent .nexa-agent-trace-entry .nexa-memory-audit-toggle{display:block;border:0;background:transparent;color:#347953;font-size:11.5px;padding:3px 0;min-height:28px;text-align:left;cursor:pointer}
 .ai-chat-modal.nexa-agent .nexa-memory-audit-content{display:block;margin-top:5px;padding:8px 9px;background:#edf4ef;border-radius:9px;min-width:0;color:#4a6053}
@@ -1750,3 +1753,36 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-choice-archive-status[data-state=confirmed]{color:#478160}
 .ai-chat-modal.nexa-agent .nexa-agent-choice-archive-status[data-state=interrupted],.ai-chat-modal.nexa-agent .nexa-agent-choice-archive-status[data-state=unknown]{color:#8d785e}
 .ai-chat-modal.nexa-agent .nexa-agent-choice-legacy{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.6}
+
+/* Patch 03: editorial quotation, retain warning/caution and purple inline emphasis. */
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body blockquote:not(.nexa-rich-callout){border-left:2px solid #8979b9;background:transparent;color:inherit;padding:2px 0 2px 11px;border-radius:0}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body .nexa-rich-callout:not([data-kind=warning]):not([data-kind=caution]){border-left:2px solid #8979b9;background:transparent;color:inherit;padding:2px 0 2px 11px;border-radius:0;box-shadow:none}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body .nexa-rich-callout:not([data-kind=warning]):not([data-kind=caution]) .nexa-rich-callout-head{color:var(--agent-muted,#74777b);font-size:12px;font-weight:500;gap:5px;margin-bottom:3px}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai .nexa-rich-body .nexa-rich-callout:not([data-kind=warning]):not([data-kind=caution]) .nexa-rich-callout-head .nexa-rich-semantic-icon{width:.9em;height:.9em;opacity:.75}
+
+/* 139: sparse semantic icons and a single stable, first-line-centered state slot. */
+.ai-chat-modal.nexa-agent .nexa-agent-trace-entry{align-items:flex-start;font-size:13px;line-height:1.55;gap:7px}
+.ai-chat-modal.nexa-agent .nexa-agent-trace-entry>.nexa-trace-label{flex:1;min-width:0;line-height:inherit;overflow-wrap:anywhere}
+.ai-chat-modal.nexa-agent .nexa-trace-title{display:block;line-height:inherit}
+.ai-chat-modal.nexa-agent .nexa-agent-trace-entry>small{font-size:10px;line-height:20.15px;padding:0;margin:0;align-self:flex-start}
+.ai-chat-modal.nexa-agent .nexa-agent-trace-entry>small[hidden]{display:none}
+.ai-chat-modal.nexa-agent .nexa-agent-trace-entry>.nexa-trace-semantic,.ai-chat-modal.nexa-agent .nexa-agent-trace-entry>.nexa-trace-state{width:16px;height:1.55em;flex:0 0 16px;display:grid;place-items:center;margin:0;padding:0;align-self:flex-start;pointer-events:none}
+.ai-chat-modal.nexa-agent .nexa-trace-semantic>svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ai-chat-modal.nexa-agent .nexa-agent-trace-entry>.nexa-trace-state[data-secondary=true]{width:12px;flex-basis:12px}
+.ai-chat-modal.nexa-agent .nexa-trace-state{position:relative;display:grid;place-items:center;color:#7d8288}
+.ai-chat-modal.nexa-agent .nexa-trace-state>svg{grid-area:1/1;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:0;visibility:hidden;transform:none;animation:none}
+.ai-chat-modal.nexa-agent .nexa-trace-state[data-secondary=true]>svg{width:11px;height:11px}
+.ai-chat-modal.nexa-agent .nexa-trace-state[data-ring=true]>svg{width:17px;height:17px}
+.ai-chat-modal.nexa-agent .nexa-trace-state[data-state=running]>.nexa-trace-spinner{visibility:visible;opacity:1;transition:opacity 120ms linear}
+.ai-chat-modal.nexa-agent .nexa-trace-state[data-state=running] .nexa-trace-spinner-rotor,.ai-chat-modal.nexa-agent .nexa-trace-state[data-transition=true] .nexa-trace-spinner-rotor{transform-origin:12px 12px;animation:nexaTraceSpinner .95s steps(12,end) infinite}
+.ai-chat-modal.nexa-agent .nexa-trace-state[data-transition=true]>.nexa-trace-spinner{visibility:visible;opacity:0;transition:opacity 140ms ease-out,visibility 0s linear 140ms}
+.ai-chat-modal.nexa-agent .nexa-trace-state[data-state=success]>.nexa-trace-success{visibility:visible;opacity:1;color:#56876e}
+.ai-chat-modal.nexa-agent .nexa-trace-state[data-state=failure]>.nexa-trace-failure{visibility:visible;opacity:1;color:#ad6d70}
+.ai-chat-modal.nexa-agent .nexa-trace-state[data-state=unknown]>.nexa-trace-idle,.ai-chat-modal.nexa-agent .nexa-trace-state[data-state=cancelled]>.nexa-trace-idle{visibility:visible;opacity:1}
+.ai-chat-modal.nexa-agent .nexa-trace-state[data-state=success][data-live=true]>.nexa-trace-success path,.ai-chat-modal.nexa-agent .nexa-trace-state[data-state=failure][data-live=true]>.nexa-trace-failure path{stroke-dasharray:1;stroke-dashoffset:1;animation:nexaTraceCheck 480ms cubic-bezier(.19,.75,.25,1) forwards}
+.ai-chat-modal.nexa-agent .nexa-trace-state[data-transition=true]>.nexa-trace-success path,.ai-chat-modal.nexa-agent .nexa-trace-state[data-transition=true]>.nexa-trace-failure path{animation-delay:110ms}
+.ai-chat-modal.nexa-agent .nexa-trace-state[data-transition=true]>.nexa-trace-success circle{animation:nexaTraceRingIn 160ms 90ms both}
+.ai-chat-modal.nexa-agent .nexa-agent-trace-entry[data-fresh=true]{animation-delay:var(--trace-enter-delay,0ms)}
+@keyframes nexaTraceSpinner{to{transform:rotate(360deg)}}
+@keyframes nexaTraceRingIn{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-trace-state *, .ai-chat-modal.nexa-agent .nexa-agent-trace-entry{animation:none!important;transition:none!important;stroke-dashoffset:0!important}}

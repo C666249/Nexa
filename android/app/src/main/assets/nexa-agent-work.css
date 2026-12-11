@@ -36,3 +36,16 @@
 .nx-preview{font-size:13px;line-height:1.65}
 .nx-preview summary{color:#307354;cursor:pointer}
 .nx-preview>div{max-height:145px;overflow:auto;overflow-wrap:anywhere}
+
+/* 139: the same first-line alignment and state-layer handoff as the detailed trace. */
+.ai-chat-modal.nexa-agent .nx-plan .nx-step{align-items:flex-start;line-height:1.55}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step>i{height:1.55em;width:17px;flex:0 0 17px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step>small{line-height:23.25px;margin:0}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step .nexa-trace-state{height:1.55em;width:17px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step[data-phase=running] svg,.ai-chat-modal.nexa-agent .nx-plan .nx-step[data-phase=done] path{animation:none}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step[data-phase=done] .nexa-trace-state[data-live=true]>.nexa-trace-success path{stroke-dasharray:1;stroke-dashoffset:1;animation:nexaTraceCheck 480ms cubic-bezier(.19,.75,.25,1) forwards}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step[data-phase=done] .nexa-trace-state[data-transition=true]>.nexa-trace-success path{animation-delay:110ms}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step[data-phase=done] .nexa-trace-state[data-live=false]>.nexa-trace-success path{stroke-dasharray:none;stroke-dashoffset:0}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step[data-phase=queued] i:before{grid-area:1/1}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step[data-phase=queued] .nexa-trace-state{grid-area:1/1}
+@media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nx-plan .nx-step .nexa-trace-state *{animation:none!important;transition:none!important;stroke-dashoffset:0!important}}
