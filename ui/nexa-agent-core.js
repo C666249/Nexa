@@ -2,6 +2,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.NexaAgentCore=api;})(typeof window!=='undefined'?window:globalThis,function(){
  'use strict';
  const Output=typeof module==='object'&&module.exports?require('./nexa-agent-output.js'):window.NexaAgentOutput;
+ const Client=typeof module==='object'&&module.exports?require('./nexa-agent-client.js'):window.NexaAgentClient;
  const definitions={
   memory_read:['file (AGENT.md,USER.md,MEMORY.md,CONTEXT.md,SKILLS.md),offset? (0 or previous next_offset)','Read actual Markdown content for model analysis, bounded pages. After receiving evidence, analyze and reply; local UI attaches source files.'],
   memory_manage:['action (list,read,add,replace,delete),file? (AGENT.md,USER.md,MEMORY.md,CONTEXT.md,SKILLS.md),query? (exact remembered phrase),text? (new content)','Manage Nexa long-term memory, not Note topics. Model list returns directory metadata, model read returns real content for subsequent analysis. Model-proposed writes always require local user confirmation.'],
@@ -180,6 +181,8 @@
     if(plain(inner)&&Object.keys(inner).every(k=>['tool','args'].includes(k))&&(readOnly(inner.tool)||inner.tool==='set_reminder'||inner.tool==='memory_manage'||inner.tool==='memory_read'))return {tool:inner.tool,args:validate(inner.tool,inner.args)};
     fail('控制指令不能作为正文，请按协议重新返回');
    }
+   reply=Client.readableText(reply);
+   if(!reply)fail('模型返回了无法显示的协议内容，请重新生成正文');
    const choice=creationReplyChoice(reply,context);if(choice)return context.creationChoiceAnswered?{reply:'已收到你的确认，但模型尚未调用创建工具，本次没有完成创建。'}:{clarify:choice};
    return {reply};
   }

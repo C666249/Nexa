@@ -1,5 +1,10 @@
 # Nexa Project State
 
+## Stable 1.0.149 (versionCode 149)
+
+- Agent transport validates UTF-8 and completion signals before returning a response to either the ordinary chat or Work executor. Visible previews come from a reply string. Completed plain-text responses remain supported. Display-only JSON wrappers are decoded before rendering, and internal event text and leading reasoning tags enter the existing format-repair path.
+- See `dev-logs/nexa-stable149.md` for reproduced 148 failures, user-visible behavior and verification scope.
+
 ## Stable 1.0.148 (versionCode 148)
 
 - When a live planner returns its steps, the list opens below the existing divider over 360 ms. The receipt counter still advances only after successful execution. Restored lists open at their final height. Reduced motion presents the steps immediately.

@@ -5,13 +5,33 @@ const models=['agnes-3.0-flash','agnes-2.0-flash','agnes-2.5-flash'];
 function modelFor(name,model){return name==='deepseek'?(model==='deepseek-flash'?'deepseek-flash':'deepseek-chat'):models.includes(model)?model:models[0];}
 function routeList(cfg){const list=routes[cfg.name==='deepseek'?'deepseek':cfg.region==='china'?'china':'international'];return cfg.route==='primary'?[list[0]]:cfg.route==='alternate'&&list.length===2?[list[1],list[0]]:list;}
 function httpError(status){const map={400:'请求参数不兼容',401:'API Key 无效或已过期',402:'余额不足或套餐受限',403:'密钥或模型权限不足',404:'接口或模型不可用',408:'服务器超时',422:'模型或参数不受支持',429:'请求限流或额度不足'};return Object.assign(Error('HTTP '+status+' · '+(map[status]||(status>=500?'服务商暂时异常':'请求失败'))),{status});}
+function providerMarker(text){
+ return /^\s*(?:<\/?think(?:>|\s)|data:\s*(?:\{|\[DONE\])|\[DONE\]\s*$)/i.test(text);
+}
+// Only unwrap a display value. An inner object can never authorize a tool.
+function readableText(value){
+ let text=value.trim();
+ for(let depth=0;depth<4;depth++){
+  if(!text||providerMarker(text)||controlLike(text))return null;
+  if(!/^["{]/.test(text))return text;
+  let parsed;
+  try{parsed=JSON.parse(text);}catch(_){return /^(?:"\s*\{|\{\s*"reply"\s*:)/.test(text)?null:text;}
+  if(typeof parsed==='string'){text=parsed.trim();continue;}
+  if(parsed&&Object.hasOwn(parsed,'reply')){
+   if(Object.keys(parsed).length!==1||typeof parsed.reply!=='string')return null;
+   text=parsed.reply.trim();continue;
+  }
+  return text;
+ }
+ return null;
+}
 // Extract only the top-level reply JSON string, never expose tool arguments or partial JSON.
 function replyPrefix(raw){
  let s=String(raw).trimStart();const fence=String.fromCharCode(96).repeat(3);if(s.startsWith(fence))s=s.slice(3).replace(/^json\s*/i,'').trimStart();
  const match=s.match(/^\{\s*"reply"\s*:\s*"/);if(!match)return '';
  let encoded='',i=match[0].length;
  for(;i<s.length;i++){const ch=s[i];if(ch==='"')break;if(ch==='\\'){if(i+1>=s.length)break;const e=s[i+1];if(e==='u'){if(i+5>=s.length||!/^[0-9a-f]{4}$/i.test(s.slice(i+2,i+6)))break;encoded+=s.slice(i,i+6);i+=5;}else{if(!'"/\\bfnrt'.includes(e))break;encoded+=ch+e;i++;}}else{if(ch.charCodeAt(0)<32)break;encoded+=ch;}}
- try{let value=JSON.parse('"'+encoded+'"');if(/[\uD800-\uDBFF]$/.test(value))value=value.slice(0,-1);if(/^\s*\{/.test(value)||controlLike(value)||value.trimStart().startsWith(fence))return '';return value;}catch(_){return '';}
+ try{let value=JSON.parse('"'+encoded+'"');if(/[\uD800-\uDBFF]$/.test(value))value=value.slice(0,-1);if(/^\s*[{"<]/.test(value)||providerMarker(value)||controlLike(value)||value.trimStart().startsWith(fence))return '';return value;}catch(_){return '';}
 }
 // Plain text is display-only. Never reinterpret malformed control JSON as an executable command.
 function controlLike(value){
@@ -27,28 +47,40 @@ function displayReply(raw,{partial=false}={}){
   let body=s;if(body.startsWith(fence))body=body.slice(3).replace(/^json\s*/i,'').trim();
   // Accept only a single reply envelope with a missing final brace, never extra fields.
   const m=body.match(/^\{\s*"reply"\s*:\s*("(?:[^"\\\x00-\x1f]|\\.)*")\s*$/s);
-  if(m){try{const reply=JSON.parse(m[1]);if(typeof reply==='string'&&reply.trim()&&!controlLike(reply)&&!/^\s*\{/.test(reply)&&!reply.trimStart().startsWith(fence))return {reply:reply.trim()};}catch(_){}}
+  if(m){try{const reply=readableText(JSON.parse(m[1]));if(reply&&!/^\s*\{/.test(reply)&&!reply.startsWith(fence))return {reply};}catch(_){}}
   if(partial&&/^\{\s*"reply"\s*:\s*"/.test(body)&&!/"\s*,\s*"/.test(body)){
    const prefix=replyPrefix(body);if(prefix.trim())return {reply:prefix.trim(),partial:true};
   }
   return null;
  }
  if(/^(?:tool|args|output|clarify|import_selection)\s*[:=]/i.test(s))return null;
- let plain=s;try{const decoded=JSON.parse(s);if(typeof decoded==='string')plain=decoded.trim();}catch(_){}if(controlLike(plain))return null;return {reply:plain};
+ const reply=readableText(s);return reply?{reply}:null;
+}
+function decodeBytes(decoder,bytes,stream=false){
+ try{return decoder.decode(bytes,{stream});}catch(_){throw Error('服务商响应编码无效，请重试或切换模型');}
+}
+function checkFinish(reason){
+ if(reason==null||reason==='stop')return;
+ if(reason==='length')throw Error('模型回复达到长度上限，请缩小请求范围后重试');
+ if(reason==='content_filter')throw Error('服务商未提供完整回复，请调整请求');
+ throw Error('模型返回了当前协议不支持的结束状态，请重试或切换模型');
 }
 async function decodeStream(response,options,arm){
  if(!response.body?.getReader)throw Error('当前 WebView 不支持流式读取');
- const reader=response.body.getReader(),decoder=new TextDecoder('utf-8');let buffer='',event=[],text='',done=false;
+ const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let buffer='',event=[],text='',done=false,stopped=false;
  function dispatch(){if(!event.length)return;const data=event.join('\n');event=[];if(data==='[DONE]'){done=true;return;}
   let packet;try{packet=JSON.parse(data);}catch(_){throw Error('流式响应事件格式无效');}
   if(packet.error)throw Error('服务商流式响应错误');
   const choice=packet.choices?.[0],delta=choice?.delta?.content;
+  checkFinish(choice?.finish_reason);
+  if(stopped&&delta)throw Error('流式响应在结束后仍包含正文');
+  if(choice?.finish_reason==='stop')stopped=true;
   if(typeof delta==='string'&&delta){text+=delta;if(text.length>30000)throw Error('模型回复超过长度限制');options.onDelta?.(text);}
   else if(typeof choice?.delta?.reasoning_content==='string')options.onPhase?.('reasoning');
  }
  function line(s){s=s.replace(/\r$/,'');if(!s){dispatch();return;}if(s.startsWith('data:'))event.push(s.slice(5).replace(/^ /,''));}
- try{while(!done){if(options.signal?.aborted)throw Error('请求已取消');const part=await reader.read();arm(options.idle||45000);buffer+=decoder.decode(part.value||new Uint8Array(),{stream:!part.done});if(buffer.length>100000)throw Error('流式事件过大');
-  let n;while((n=buffer.indexOf('\n'))>=0){line(buffer.slice(0,n));buffer=buffer.slice(n+1);}if(part.done){if(buffer)line(buffer);dispatch();break;}
+ try{while(!done){if(options.signal?.aborted)throw Error('请求已取消');const part=await reader.read();arm(options.idle||45000);buffer+=decodeBytes(decoder,part.value,!part.done);if(buffer.length>100000)throw Error('流式事件过大');
+  let n;while(!done&&(n=buffer.indexOf('\n'))>=0){line(buffer.slice(0,n));buffer=buffer.slice(n+1);}if(part.done&&!done){if(buffer)line(buffer);dispatch();if(!done&&!stopped)throw Error('流式响应在完成前中断，请重试');break;}
  }}finally{try{await reader.cancel();}catch(_){}}
  return text;
 }
@@ -69,7 +101,13 @@ async function request(cfg,options={}){
    phase='body';if(!response.ok)throw httpError(response.status);options.onPhase?.('response');arm(options.idle||45000);
    let value;
    if(stream&&/text\/event-stream/i.test(response.headers?.get?.('content-type')||'')){value=await decodeStream(response,options,arm);}
-   else{const data=await response.json();if(data.error)throw Error('服务商返回错误，请检查模型及账户权限');value=data.choices?.[0]?.message?.content;}
+   else{
+    let data;
+    try{data=response.arrayBuffer?JSON.parse(decodeBytes(new TextDecoder('utf-8',{fatal:true}),await response.arrayBuffer())):await response.json();}
+    catch(e){if(e instanceof SyntaxError)throw Error('服务商返回了无效的响应格式，请重试或切换线路');throw e;}
+    if(data?.error)throw Error('服务商返回错误，请检查模型及账户权限');
+    const choice=data?.choices?.[0];checkFinish(choice?.finish_reason);value=choice?.message?.content;
+   }
    if(typeof value!=='string'||!value.trim())throw Error('服务商未返回正文');
    if(options.signal?.aborted)throw Error('请求已取消');return {text:value,route:list[i],model:modelFor(cfg.name,cfg.model)};
   }catch(e){
@@ -82,5 +120,5 @@ async function request(cfg,options={}){
  }
  throw Error('无法连接服务商');
 }
-const api={routes,models,modelFor,routeList,request,replyPrefix,displayReply,decodeStream,controlLike};if(typeof module==='object'&&module.exports)module.exports=api;else root.NexaAgentClient=api;
+const api={routes,models,modelFor,routeList,request,replyPrefix,displayReply,readableText,decodeStream,controlLike};if(typeof module==='object'&&module.exports)module.exports=api;else root.NexaAgentClient=api;
 })(globalThis);

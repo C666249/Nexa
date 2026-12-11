@@ -119,7 +119,7 @@
  let preview=null,previewRaw='',previewFrame=0,previewPending='';
  function discardPreview(){if(previewFrame)cancelAnimationFrame(previewFrame);previewFrame=0;previewPending='';previewRaw='';if(preview){preview.remove();preview=null;}}
  function streamPreview(raw){
-  const text=NexaAgentClient.replyPrefix(raw)||NexaAgentClient.displayReply(raw)?.reply;if(!text||text===previewPending||pendingOnly(text))return;
+  const text=NexaAgentClient.replyPrefix(raw);if(!text||text===previewPending||pendingOnly(text))return;
   previewPending=text;if(previewFrame)return;previewFrame=requestAnimationFrame(()=>{previewFrame=0;if(closed||!previewPending)return;
    if(!preview){preview=document.createElement('div');preview.className='ai-chat__msg ai-chat__msg--ai agent-stream-preview';const box=document.createElement('div');box.className='ai-chat__bubble';preview.append(box);messages.append(preview);}
    previewRaw=previewPending;window.NexaAgentRich?.preview(preview.firstElementChild,previewRaw);scroll();
