@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.122 (versionCode 128)
+
+- Local memory chat router: inventory and individual document cards read actual persisted files, no API; explicit add including AGENT.md, unique or selected line-level edit/delete with confirmation and optimistic stale-file guard. Memory cards restore as live file links, not historical copies; full Markdown in existing reader. SVG memory audit chevron remains mounted and rotates with aria-expanded, reversible curtain. Reject nested/quoted control JSON at model reply, stream and fallback boundaries; preserve runtime validation. Existing reminder flow, FMV and signing unchanged. Device acceptance pending.
+
 ## Stable 1.0.121 (versionCode 127)
 
 - Explicit single reminder commands use existing local time parser and guarded Todo/Reminder tools, no model roundtrip; preflight time, reuse unique exact pending target, create only if needed, schedule using actual receipt ID, report partial failures. Narrow continuation can resume immediately preceding successful creation without duplicate; model-driven reminder turns cannot finalize before successful reminder receipt, bounded retry. Normalize safe decimal-string reminder IDs, accept validated wrapped reminder control through existing authorization checks, suppress quoted control JSON from fallback. Memory nav transparent, heavier icon/text. FMV unchanged. Device/native alarm delivery pending.

@@ -1703,3 +1703,13 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 /* Stable 127 — plain memory navigation, no tinted tile or shadow. */
 .ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-agent-memory-entry,.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-agent-memory-entry:hover,.ai-chat-modal.nexa-agent .nexa-agent-history button.nexa-agent-memory-entry:active{background:transparent!important;box-shadow:none!important;border:0!important;color:var(--agent-ink,#24282d);font-weight:650;}
 .ai-chat-modal.nexa-agent .nexa-agent-memory-entry svg{stroke-width:2.2;}
+
+/* Stable 128 — actual SVG disclosure, persistent local memory file cards. */
+.ai-chat-modal.nexa-agent .nexa-agent-trace-entry .nexa-memory-audit-toggle{display:flex;align-items:center;gap:5px;width:max-content;max-width:100%;background:transparent!important;box-shadow:none!important}
+.ai-chat-modal.nexa-agent .nexa-memory-audit-toggle .nexa-memory-audit-chevron{width:12px;height:12px;flex:0 0 12px;margin:0;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;transform:rotate(0deg);transition:transform 280ms cubic-bezier(.18,.78,.24,1);animation:none!important}
+.ai-chat-modal.nexa-agent .nexa-memory-audit-toggle[aria-expanded=true] .nexa-memory-audit-chevron{transform:rotate(90deg)}
+.ai-chat-modal.nexa-agent .nexa-memory-audit-toggle .nexa-memory-audit-chevron path{stroke-dasharray:none!important;stroke-dashoffset:0!important;animation:none!important}
+.ai-chat-modal.nexa-agent .nexa-memory-audit-content{box-sizing:border-box}
+.ai-chat-modal.nexa-agent .nexa-agent-memory-list .nexa-agent-record svg{width:14px;height:14px;flex:0 0 14px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.ai-chat-modal.nexa-agent .nexa-agent-memory-list .nexa-agent-record strong{font-size:13px}
+@media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-memory-audit-toggle .nexa-memory-audit-chevron{transition:none!important}}

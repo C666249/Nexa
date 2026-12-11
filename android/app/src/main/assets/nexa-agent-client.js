@@ -14,7 +14,12 @@ function replyPrefix(raw){
  try{let value=JSON.parse('"'+encoded+'"');if(/[\uD800-\uDBFF]$/.test(value))value=value.slice(0,-1);if(/^\s*\{/.test(value)||controlLike(value)||value.trimStart().startsWith(fence))return '';return value;}catch(_){return '';}
 }
 // Plain text is display-only. Never reinterpret malformed control JSON as an executable command.
-function controlLike(value){const s=String(value||'').trimStart();return /^["“'`\s]*\{\s*(?:\\?["“'])?(?:tool|args|output|clarify|import_selection)(?:\\?["”'])?\s*[:：]/i.test(s)||/^"\s*\{/.test(s)||/^\{\s*\\?["'](?:tool|args|output|clarify|import_selection)/i.test(s);}
+function controlLike(value){
+ let s=String(value||'').trim();const fence=String.fromCharCode(96).repeat(3);
+ for(let i=0;i<4;i++){if(s.startsWith(fence))s=s.slice(3).replace(/^json\s*/i,'').trim();s=s.replace(/^[\uFEFF\u200B]+/,'').trim();try{const parsed=JSON.parse(s);if(typeof parsed==='string'){s=parsed.trim();continue;}if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)){if(['tool','args','output','clarify','import_selection'].some(k=>Object.prototype.hasOwnProperty.call(parsed,k)))return true;if(typeof parsed.reply==='string'){s=parsed.reply.trim();continue;}}}catch(_){}break;}
+ const flat=s.replace(/^[\s"'“”‘’\x60\\]+/,'').replace(/\\+"/g,'"').replace(/[“”]/g,'"');
+ return /^\{\s*["']?\s*(?:tool|args|output|clarify|import_selection)(?:["']|\s|[:：]|$)/i.test(flat)||/^(?:tool|args|output|clarify|import_selection)\s*[:：=]/i.test(flat)||/^\{\s*["']?[\w_]*$/.test(flat);
+}
 function displayReply(raw,{partial=false}={}){
  const s=String(raw||'').trim(),fence=String.fromCharCode(96).repeat(3);
  if(!s||s.length>30000||controlLike(s))return null;
@@ -29,7 +34,7 @@ function displayReply(raw,{partial=false}={}){
   return null;
  }
  if(/^(?:tool|args|output|clarify|import_selection)\s*[:=]/i.test(s))return null;
- return {reply:s};
+ let plain=s;try{const decoded=JSON.parse(s);if(typeof decoded==='string')plain=decoded.trim();}catch(_){}if(controlLike(plain))return null;return {reply:plain};
 }
 async function decodeStream(response,options,arm){
  if(!response.body?.getReader)throw Error('当前 WebView 不支持流式读取');

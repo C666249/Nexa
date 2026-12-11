@@ -16,6 +16,6 @@ test('credential rejection, storage failure and corrupt store are fail-closed',(
 });
 test('runtime integration and native atomic store, all assets mirrored',()=>{
  const j=fs.readFileSync('ui/nexa-agent.js','utf8'),h=fs.readFileSync('ui/todo.html','utf8'),k=fs.readFileSync('android/app/src/main/java/com/nexa/app/AgentMemoryStore.kt','utf8');
- a.match(j,/drawerNav.append\(memoryEntry\)/);a.match(j,/openReader\(\{title:file.replace/);a.match(j,/memory.edit\(file,editor.value\)/);a.match(j,/memory.recall\(turn.text\)/);a.match(j,/!remember&&!stats&&!localReminder&&!cfg.key/);a.match(j,/memory.review\(p.id,accept\)/);a.match(k,/AtomicFile/);a.match(k,/file.failWrite/);a.ok(h.indexOf('src="nexa-agent-memory.js"')<h.indexOf('src="nexa-agent.js"'));
+ a.match(j,/drawerNav.append\(memoryEntry\)/);a.match(j,/openReader\(\{title:file.replace/);a.match(j,/memory.edit\(file,editor.value\)/);a.match(j,/memory.recall\(turn.text\)/);a.match(j,/!remember&&!stats&&!localReminder&&!memoryCmd&&!cfg.key/);a.match(j,/memory.review\(p.id,accept\)/);a.match(k,/AtomicFile/);a.match(k,/file.failWrite/);a.ok(h.indexOf('src="nexa-agent-memory.js"')<h.indexOf('src="nexa-agent.js"'));
  for(const p of ['nexa-agent.js','nexa-agent-memory.js','nexa.css','todo.html'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
 });

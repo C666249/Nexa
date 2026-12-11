@@ -143,7 +143,7 @@
   if(Object.keys(v).length===1&&own(v,'import_selection'))return {import_selection:validateImportSelection(v.import_selection)};
   if(Object.keys(v).length===1&&own(v,'clarify'))return {clarify:validateClarify(v.clarify)};
   if(Object.keys(v).length===1&&own(v,'reply')){
-   const reply=str(v.reply,'回复',30000),body=reply.startsWith(fence)&&reply.endsWith(fence)?reply.slice(3,-3).replace(/^json\s*/i,'').trim():reply;
+   let reply=str(v.reply,'回复',30000);for(let i=0;i<3;i++){try{const inner=JSON.parse(reply);if(typeof inner!=='string')break;reply=inner.trim();}catch(_){break;}}const body=reply.startsWith(fence)&&reply.endsWith(fence)?reply.slice(3,-3).replace(/^json\s*/i,'').trim():reply;
    if(/^\{\s*"(?:tool|args|output|clarify|import_selection)"\s*:/.test(body)){
     let inner;try{inner=JSON.parse(body);}catch(_){fail('工具响应格式不正确');}
     if(plain(inner)&&Object.keys(inner).every(k=>['tool','args'].includes(k))&&(readOnly(inner.tool)||inner.tool==='set_reminder'))return {tool:inner.tool,args:validate(inner.tool,inner.args)};
