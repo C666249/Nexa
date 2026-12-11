@@ -1713,3 +1713,6 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-memory-list .nexa-agent-record svg{width:14px;height:14px;flex:0 0 14px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
 .ai-chat-modal.nexa-agent .nexa-agent-memory-list .nexa-agent-record strong{font-size:13px}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-memory-audit-toggle .nexa-memory-audit-chevron{transition:none!important}}
+
+/* Stable 129: prevent browser scroll anchoring from competing with the explicit landing path. */
+.ai-chat-modal.nexa-agent .ai-chat__messages.agent-latest-landing{overflow-anchor:none;scroll-behavior:auto}

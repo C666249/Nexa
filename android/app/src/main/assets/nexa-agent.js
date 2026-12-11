@@ -306,13 +306,41 @@
  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelLatestGlyph();else syncLatestButton();});
  for(const type of ['pointerdown','mousedown'])latestButton.addEventListener(type,e=>e.preventDefault());
  let latestMotion=0;
- function cancelLatestMotion(){if(latestMotion)cancelAnimationFrame(latestMotion);latestMotion=0;messages.classList.remove('agent-following');}
+ function cancelLatestMotion(){if(latestMotion)cancelAnimationFrame(latestMotion);latestMotion=0;messages.classList.remove('agent-following','agent-latest-landing');}
  function syncLatestButton(){const wasHidden=latestButton.hidden;latestButton.hidden=closed||atBottom()||!userAway||configOpen||deletingSession||readerOpen||drawerOpen||attachmentOpen||!!pending;latestButton.classList.toggle('is-working',busy);const label=busy?'AI 正在工作，点击跳转到最新进度':'跳到最新消息';if(latestButton.getAttribute('aria-label')!==label){latestButton.setAttribute('aria-label',label);latestButton.title=label;}syncLatestGlyph(wasHidden);}
+ // Distance-aware inertial landing. A continuous logical position avoids integer scrollTop stalls.
+ function latestLandingStart(top,target){return {position:top,speed:0,cruise:Math.max(.65,Math.max(0,target-top)/410),lastTarget:target,quiet:0};}
+ function latestLandingStep(s,target,dt){
+  dt=Math.max(0,Math.min(34,dt));target=Math.max(0,target);
+  if(Math.abs(target-s.lastTarget)>.25)s.quiet=0;else s.quiet+=dt;
+  s.lastTarget=target;
+  // Layout can shrink during trace retirement. The browser already clamps to the shorter range.
+  s.position=Math.min(s.position,target);
+  const remaining=target-s.position;
+  const wanted=Math.min(s.cruise,remaining/65);
+  s.speed+=(wanted-s.speed)*(1-Math.exp(-dt/42));
+  // Exponential distance envelope makes the final velocity approach zero without overshoot.
+  const advance=Math.min(s.speed*dt,remaining*(-Math.expm1(-dt/65)));
+  s.position+=Math.max(0,advance);
+  const done=target-s.position<=.5&&s.quiet>=64;
+  if(done){s.position=target;s.speed=0;}
+  return done;
+ }
  function smoothLatest(){
-  cancelLatestMotion();latestEpoch++;manualScroll=false;follow=false;
-  const from=messages.scrollTop,started=performance.now(),duration=Math.min(580,Math.max(260,Math.abs(messages.scrollHeight-messages.clientHeight-from)*.22));
+  cancelLatestMotion();const epoch=++latestEpoch,id=currentSessionId;manualScroll=false;follow=false;
   if(reduceMotion()){jumpLatest();syncLatestButton();return;}
-  const step=now=>{if(closed||manualScroll){cancelLatestMotion();return;}const p=Math.min(1,(now-started)/duration),ease=p*p*(3-2*p);messages.classList.add('agent-following');messages.scrollTop=from+(Math.max(0,messages.scrollHeight-messages.clientHeight)-from)*ease;syncLatestButton();if(p<1)latestMotion=requestAnimationFrame(step);else{latestMotion=0;follow=true;messages.classList.remove('agent-following');scroll(true);}};
+  const target=()=>Math.max(0,messages.scrollHeight-messages.clientHeight);
+  const motion=latestLandingStart(messages.scrollTop,target());let last=performance.now();
+  messages.classList.add('agent-following','agent-latest-landing');
+  const step=now=>{
+   if(closed||manualScroll||epoch!==latestEpoch||id!==currentSessionId){cancelLatestMotion();return;}
+   const bottom=target(),dt=Math.max(0,now-last);last=now;
+   const done=latestLandingStep(motion,bottom,dt);
+   messages.scrollTop=motion.position;syncLatestButton();
+   if(!done){latestMotion=requestAnimationFrame(step);return;}
+   // No final forced scroll or native smooth-scroll handoff: the landing has already converged.
+   latestMotion=0;resetLatestIntent();follow=true;messages.classList.remove('agent-following','agent-latest-landing');syncLatestButton();
+  };
   latestMotion=requestAnimationFrame(step);
  }
  messages.addEventListener('scroll',syncLatestButton,{passive:true});window.addEventListener('resize',syncLatestButton);

@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.123 (versionCode 129)
+
+- Latest-message jump uses one continuous distance-aware inertial landing for both arrow and three-axis working glyph. Accelerate smoothly, cruise based on distance, decay near current bottom (65ms time constant), converge to within 0.5 CSS px and 64ms target stability before exact alignment. No forced final scroll. Streaming height changes are tracked per frame; logical position avoids quantization stalls. Cancel on manual scroll/session/close; preserve reduced-motion path and existing follow/visibility/keyboard behavior. Disable scroll anchoring only during jump. FMV unchanged. Device visual validation pending.
+
 ## Stable 1.0.122 (versionCode 128)
 
 - Local memory chat router: inventory and individual document cards read actual persisted files, no API; explicit add including AGENT.md, unique or selected line-level edit/delete with confirmation and optimistic stale-file guard. Memory cards restore as live file links, not historical copies; full Markdown in existing reader. SVG memory audit chevron remains mounted and rotates with aria-expanded, reversible curtain. Reject nested/quoted control JSON at model reply, stream and fallback boundaries; preserve runtime validation. Existing reminder flow, FMV and signing unchanged. Device acceptance pending.
