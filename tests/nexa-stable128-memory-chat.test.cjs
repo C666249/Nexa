@@ -24,7 +24,7 @@ test('control leakage blocked in plain, quoted and wrapped cases, valid readonly
  a.match(j,/v.reply&&NexaAgentClient.controlLike\?\.\(v.reply\)/);
 });
 test('real mounted SVG arrow, state-driven rotation, reader cards and mirrored assets',()=>{
- a.match(j,/arrow.setAttribute\('class','nexa-memory-audit-chevron'\)/);a.match(j,/more.setAttribute\('aria-expanded',String\(expanded\)\)/);a.match(j,/motion\?\.cancel\(\);expanded=!expanded/);a.match(c,/aria-expanded=true\] .nexa-memory-audit-chevron\{transform:rotate\(90deg\)/);
+ a.match(j,/disclosureChevron\('nexa-memory-audit-chevron'\)/);a.match(j,/setDisclosureTarget\(more,expanded\)/);a.match(j,/motion\?\.cancel\(\);expanded=!expanded/);a.match(c,/aria-expanded=true\]>\.nexa-fmv-disclosure-chevron\{transform:rotate\(180deg\)/);
  a.match(j,/type:'memory',files:mem.files/);a.match(j,/openMemoryDoc\(file\)/);
  for(const p of ['nexa-agent.js','nexa-agent-memory.js','nexa-agent-core.js','nexa-agent-client.js','nexa.css'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
 });

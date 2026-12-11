@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.126 (versionCode 132)
+
+- Both Agent trace and memory audit disclosure chevrons follow FMV-DISCLOSURE-TODO-001: one visually centered SVG, 180-degree rotation, 420ms cubic-bezier(.22,1.35,.36,1), target aria-expanded updated at animation start instead of waiting for native details.open. No initial mount motion, interruptible CSS retargeting and reduced motion support. Audit curtain uses a zero-padding measured shell and cancels from current presentation height. Existing trace cascade, memory analysis, scroll landing, FMV repository untouched. Device visual acceptance pending.
+
 ## Stable 1.0.125 (versionCode 131)
 
 - Complete memory analysis loop: complex memory queries route to model, `memory_read` and model `memory_manage` reads return current real Markdown pages as separate turn-only evidence; model continues until rich reply/output. Actual source file cards appended after reply; partial reads disclosed. Initial recall plus raw evidence capped at 12,000 characters, per page 3,600, max 8 read calls; sequential pagination, common-credential filtering, disabled recall blocks remote reads. Local simple queries and mutation confirmation preserved. Existing FMV/scroll/identity unchanged. Device and real provider validation pending.

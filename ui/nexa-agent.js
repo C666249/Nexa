@@ -466,16 +466,25 @@
  function traceSeconds(owner=turn){if(!owner)return 0;return Math.max(0,((owner.activeMs||0)+(Number.isFinite(owner.clockSince)?Math.max(0,performance.now()-owner.clockSince):0))/1000);}
  function pauseTraceClock(owner=turn){if(!owner||!Number.isFinite(owner.clockSince))return;owner.activeMs=traceSeconds(owner)*1000;owner.clockSince=null;}
  function resumeTraceClock(owner=turn){if(owner&&!Number.isFinite(owner.clockSince))owner.clockSince=performance.now();}
- function makeTraceHeader(){const s=document.createElement('summary'),grid=document.createElement('span'),label=document.createElement('span'),clock=document.createElement('small'),chevron=document.createElement('span');
+ // FMV-DISCLOSURE-TODO-001: one centered geometric chevron, never replace its identity.
+ function disclosureChevron(className){
+  const arrow=document.createElementNS('http://www.w3.org/2000/svg','svg');arrow.setAttribute('viewBox','0 0 16 16');arrow.setAttribute('aria-hidden','true');arrow.setAttribute('class',className+' nexa-fmv-disclosure-chevron');const path=document.createElementNS(arrow.namespaceURI,'path');path.setAttribute('d','M4 6 L8 10 L12 6');arrow.append(path);return arrow;
+ }
+ function setDisclosureTarget(control,expanded,animate=true){
+  if(animate&&!reduceMotion()){const arrow=control.querySelector('.nexa-fmv-disclosure-chevron');if(arrow)void getComputedStyle(arrow).transform;control.dataset.disclosureMotion='true';}
+  else delete control.dataset.disclosureMotion;
+  control.setAttribute('aria-expanded',String(expanded));
+ }
+ function makeTraceHeader(){const s=document.createElement('summary'),grid=document.createElement('span'),label=document.createElement('span'),clock=document.createElement('small'),chevron=disclosureChevron('nexa-trace-chevron');
   s.className='nexa-agent-status-line nexa-trace-header';grid.className='fmv-agent-grid nexa-agent-green-grid';grid.setAttribute('aria-hidden','true');
   for(let i=0;i<9;i++){const dot=document.createElement('i');dot.style.setProperty('--step',String(i));grid.append(dot);}
-  label.className='nexa-agent-status-label';label.textContent='思考中';clock.className='nexa-agent-status-time';clock.textContent='0.0 秒';chevron.className='nexa-trace-chevron';chevron.setAttribute('aria-hidden','true');s.append(grid,label,clock,chevron);return s;
+  label.className='nexa-agent-status-label';label.textContent='思考中';clock.className='nexa-agent-status-time';clock.textContent='0.0 秒';s.append(grid,label,clock,chevron);return s;
  }
- function wireTrace(d){const summary=d.querySelector('summary');summary.addEventListener('click',e=>{e.preventDefault();animateTrace(d,!(traceMotion.get(d)?.target??d.open));});}
+ function wireTrace(d){const summary=d.querySelector('summary');setDisclosureTarget(summary,d.open,false);summary.addEventListener('click',e=>{e.preventDefault();animateTrace(d,!(traceMotion.get(d)?.target??d.open));});}
  function traceSurface(){if(!turn)return null;if(!turn.trace){const d=document.createElement('details');d.className='nexa-agent-trace';d.open=true;d.dataset.live='true';const s=makeTraceHeader(),body=document.createElement('div');body.className='nexa-agent-trace-body';d.append(s,body);messages.append(d);wireTrace(d);turn.trace=d;traceMeta.set(d,turn.items);}return turn.trace;}
  function traceSummary(d,items){const calls=items.filter(x=>x.kind==='tool'),finished=calls.filter(x=>x.state!=='running').length;d.dataset.toolCount=String(calls.length);d.dataset.finishedCount=String(finished);}
  function animateTrace(d,opening){
-  const body=d.lastElementChild,previous=traceMotion.get(d),wasOpen=d.open;
+  const body=d.lastElementChild,previous=traceMotion.get(d),wasOpen=d.open;setDisclosureTarget(d.querySelector('summary'),opening);
   if(reduceMotion()||!body.animate){previous?.cancel();d.open=opening;scroll();return;}
   const rows=[...body.children],height=wasOpen?body.getBoundingClientRect().height:0;
   const sampled=rows.map(row=>{const s=getComputedStyle(row);return {opacity:wasOpen?Number(s.opacity):0,transform:wasOpen?s.transform:'translateY(-5px)'};});
@@ -497,16 +506,22 @@
   if(typeof item.memoryText==='string'&&item.memoryText&&!NexaAgentMemory.secret(item.memoryText)){
    const more=button('',()=>toggleAudit()),caption=document.createElement('span');caption.textContent='查看记忆片段';
    more.className='nexa-memory-audit-toggle';more.setAttribute('aria-expanded','false');
-   const arrow=document.createElementNS('http://www.w3.org/2000/svg','svg');arrow.setAttribute('viewBox','0 0 16 16');arrow.setAttribute('aria-hidden','true');arrow.setAttribute('class','nexa-memory-audit-chevron');const stroke=document.createElementNS(arrow.namespaceURI,'path');stroke.setAttribute('d','M6 3.5 10.5 8 6 12.5');arrow.append(stroke);more.append(caption,arrow);
-   const pre=document.createElement('div');pre.className='nexa-memory-audit-content';pre.hidden=true;
+   const arrow=disclosureChevron('nexa-memory-audit-chevron');more.append(caption,arrow);
+   const shell=document.createElement('div');shell.className='nexa-memory-audit-shell';shell.hidden=true;
+   const pre=document.createElement('div');pre.className='nexa-memory-audit-content';shell.append(pre);
    let expanded=false,motion=null;
-   function toggleAudit(){const height=pre.hidden?0:pre.getBoundingClientRect().height,opacity=pre.hidden?0:Number(getComputedStyle(pre).opacity);motion?.cancel();expanded=!expanded;more.setAttribute('aria-expanded',String(expanded));caption.textContent=expanded?'收起记忆片段':'查看记忆片段';pre.hidden=false;
-    if(reduceMotion()||!pre.animate){pre.hidden=!expanded;scroll();return;}
-    const target=expanded?pre.getBoundingClientRect().height:0;
-    const a=pre.animate([{height:height+'px',opacity,overflow:'hidden'},{height:target+'px',opacity:expanded?1:0,overflow:'hidden'}],{duration:280,easing:'cubic-bezier(.18,.78,.24,1)',fill:'both'});motion=a;a.onfinish=()=>{if(motion!==a)return;pre.hidden=!expanded;motion=null;a.cancel();scroll();};scroll();
+   function toggleAudit(){
+    const height=shell.hidden?0:shell.getBoundingClientRect().height;
+    const opacity=shell.hidden?0:Number(getComputedStyle(shell).opacity);
+    motion?.cancel();expanded=!expanded;setDisclosureTarget(more,expanded);caption.textContent=expanded?'收起记忆片段':'查看记忆片段';shell.hidden=false;
+    if(reduceMotion()||!shell.animate){shell.hidden=!expanded;scroll();return;}
+    const target=expanded?shell.getBoundingClientRect().height:0;
+    const a=shell.animate([{height:height+'px',opacity,overflow:'hidden'},{height:target+'px',opacity:expanded?1:0,overflow:'hidden'}],{duration:420,easing:expanded?'cubic-bezier(.18,.82,.22,1)':'cubic-bezier(.28,.62,.30,1)',fill:'both'});motion=a;
+    const tick=()=>{if(motion!==a||!shell.isConnected)return;scroll();requestAnimationFrame(tick);};requestAnimationFrame(tick);
+    a.onfinish=()=>{if(motion!==a)return;shell.hidden=!expanded;motion=null;a.cancel();scroll();};scroll();
    }
    const note=document.createElement('small');note.textContent='本轮选入请求的实际内容；不表示模型一定采纳。';
-   const text=document.createElement('pre');text.textContent=item.memoryText;pre.append(note,text);label.append(more,pre);
+   const text=document.createElement('pre');text.textContent=item.memoryText;pre.append(note,text);label.append(more,shell);
   }
   if(item.kind==='tool'||item.state){const time=document.createElement('small');time.textContent=({running:'',success:'',failure:'未完成',cancelled:'已停止',unknown:'待核验'})[item.state]||'';if(Number.isFinite(item.ms))time.textContent+=(time.textContent?' · ':'')+(item.ms/1000).toFixed(1)+'s';if(time.textContent)row.append(time);}
  }
@@ -531,7 +546,7 @@
   const d=owner?.trace;if(!d||d.dataset.live!=='true')return;pauseTraceClock(owner);delete d.dataset.live;
   const summary=d.querySelector('summary'),label=summary.querySelector('.nexa-agent-status-label'),clock=summary.querySelector('.nexa-agent-status-time'),seconds=traceSeconds(owner);
   d.dataset.elapsed=String(seconds);d.dataset.outcome=owner.traceOutcome||'ended';label.textContent=owner.traceOutcome==='stopped'?'已停止':'已思考';clock.textContent=seconds.toFixed(1)+' 秒';summary.classList.remove('awaiting-choice');
-  if(!d.open||closed||reduceMotion()){traceMotion.get(d)?.cancel();d.open=false;return;}
+  if(!d.open||closed||reduceMotion()){traceMotion.get(d)?.cancel();setDisclosureTarget(summary,false,false);d.open=false;return;}
   let timer;const cancel=()=>{clearTimeout(timer);summary.removeEventListener('click',cancel,true);};summary.addEventListener('click',cancel,{once:true,capture:true});
   timer=setTimeout(()=>{cancel();if(d.open&&d.isConnected){for(const row of d.lastElementChild.children)delete row.dataset.fresh;animateTrace(d,false);}},560);
  }
