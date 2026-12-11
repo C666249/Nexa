@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.124 (versionCode 130)
+
+- Memory management supports normal model tool routing (`memory_manage`) in addition to precise offline commands; validated local dispatch, model-proposed adds and all edits/deletes require confirmation. Unrecognized memory wording can use normal model request when configured. Local list/read render real file content as grouped Markdown first, then live file links; distinguish initial placeholders from personal memories, show actual pending count and explicit overview truncation. Single file shows full Markdown. No extra model request for local reads. Existing reminder, 129 landing and FMV unchanged. Device/provider validation pending.
+
 ## Stable 1.0.123 (versionCode 129)
 
 - Latest-message jump uses one continuous distance-aware inertial landing for both arrow and three-axis working glyph. Accelerate smoothly, cruise based on distance, decay near current bottom (65ms time constant), converge to within 0.5 CSS px and 64ms target stability before exact alignment. No forced final scroll. Streaming height changes are tracked per frame; logical position avoids quantization stalls. Cancel on manual scroll/session/close; preserve reduced-motion path and existing follow/visibility/keyboard behavior. Disable scroll anchoring only during jump. FMV unchanged. Device visual validation pending.
