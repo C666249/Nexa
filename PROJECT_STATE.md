@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.137 (versionCode 137)
+
+- History activity timestamps advance only when a user message is accepted for sending (including attachments/local commands). Browsing, switching, saving drafts, model/tool responses, confirmations, renaming and pinning do not move a conversation into today's date group. Existing updated timestamps retained; new unsent drafts use creation time. Archive sorted by activity, pin order independent. Previously overwritten dates cannot be reconstructed reliably. No change to FMV, data identity, or 136 motion/card fixes.
+
 ## Stable 1.0.136 (versionCode 136)
 
 - Latest jump button entry and exit follow the same spatial/opacity trajectory in reverse: 340ms original cubic-bezier(.18,.78,.24,1) and mathematical reverse (.76,0,.82,.22). Remove independent press-scale/shadow rebound. Keep canvas backing dimensions based on stable layout and retire glyph after fade. Landing curve unchanged.
