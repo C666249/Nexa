@@ -1609,7 +1609,7 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 @media(prefers-reduced-motion:reduce){.nexa-agent-latest-face{transition:none!important}}
 
 /* Stable 114 — user-initiated latest control enters softly; no layout reservation. */
-.nexa-agent-latest-face{animation:nexaLatestIntentIn 340ms cubic-bezier(.18,.78,.24,1) both}
+.nexa-agent-latest-face{animation:none}
 @keyframes nexaLatestIntentIn{0%{opacity:0;transform:translateY(5px) scale(.88)}100%{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.nexa-agent-latest-face{animation:none!important}}
 
@@ -1724,3 +1724,9 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-memory-audit-shell{display:flow-root;box-sizing:border-box;min-height:0;min-width:0;padding:0;margin:0}
 .ai-chat-modal.nexa-agent .nexa-memory-audit-shell[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent [data-disclosure-motion=true]>.nexa-fmv-disclosure-chevron{transition:none!important}}
+
+/* Stable 133: persistent visibility lifecycle; no display:none, no replayed entrance. */
+.ai-chat-modal.nexa-agent .nexa-agent-progress-dock .nexa-agent-latest{opacity:0;visibility:hidden;pointer-events:none;transform:translateX(-50%) translateY(5px) scale(.94);transition:opacity 260ms cubic-bezier(.25,.65,.25,1),transform 280ms cubic-bezier(.25,.65,.25,1),visibility 0s linear 280ms;will-change:opacity,transform}
+.ai-chat-modal.nexa-agent .nexa-agent-progress-dock .nexa-agent-latest[data-visible=true]{opacity:1;visibility:visible;pointer-events:auto;transform:translateX(-50%) translateY(0) scale(1);transition:opacity 340ms cubic-bezier(.18,.78,.24,1),transform 340ms cubic-bezier(.18,.78,.24,1),visibility 0s}
+.ai-chat-modal.nexa-agent .nexa-agent-latest-face{animation:none!important}
+@media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-agent-progress-dock .nexa-agent-latest{transition:none!important}}

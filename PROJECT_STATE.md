@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.127 (versionCode 133)
+
+- Latest-message button stays mounted; explicit visible state, reversible opacity/transform transitions and delayed glyph retirement. Jump suppresses reappearance throughout landing, paints before reveal, keeps outgoing icon unchanged and canvas active until fade finishes, stops hit testing immediately on exit. No changes to landing speed curve, arrow/orbit geometry, FMV, memory analysis or data. Reduced motion supported. Device visual acceptance pending.
+
 ## Stable 1.0.126 (versionCode 132)
 
 - Both Agent trace and memory audit disclosure chevrons follow FMV-DISCLOSURE-TODO-001: one visually centered SVG, 180-degree rotation, 420ms cubic-bezier(.22,1.35,.36,1), target aria-expanded updated at animation start instead of waiting for native details.open. No initial mount motion, interruptible CSS retargeting and reduced motion support. Audit curtain uses a zero-padding measured shell and cancels from current presentation height. Existing trace cascade, memory analysis, scroll landing, FMV repository untouched. Device visual acceptance pending.

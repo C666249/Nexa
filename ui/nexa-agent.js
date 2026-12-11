@@ -271,7 +271,7 @@
  function dockChoice(p){if(dockedChoice&&dockedChoice!==p)throw Error('已有待确认操作');dockedChoice=p;choiceDock.hidden=false;choiceDock.append(p);p.classList.add('is-docked-choice');syncLatestButton();scroll();}
  function releaseChoice(p){if(dockedChoice!==p)return;dockedChoice=null;p.classList.remove('is-docked-choice');messages.append(p);choiceDock.hidden=true;syncLatestButton();scroll();}
 
- const latestButton=button('',()=>smoothLatest());latestButton.className='nexa-agent-latest';latestButton.setAttribute('aria-label','跳到最新消息');latestButton.title='跳到最新消息';latestButton.hidden=true;
+ const latestButton=button('',()=>smoothLatest());latestButton.className='nexa-agent-latest';latestButton.setAttribute('aria-label','跳到最新消息');latestButton.title='跳到最新消息';latestButton.dataset.visible='false';latestButton.setAttribute('aria-hidden','true');latestButton.tabIndex=-1;
  latestButton.innerHTML='<span class="nexa-agent-latest-face"><canvas class="nexa-latest-orbit-canvas" aria-hidden="true"></canvas></span>';progressDock.append(latestButton);
  const jumpCanvas=latestButton.querySelector('.nexa-latest-orbit-canvas');
  // FMV-ORBIT-MOTION-001; geometry and material are independent. No new preference or storage key.
@@ -279,6 +279,7 @@
   return FMVOrbit.frame(phase,morph,{mode:'precession',radius:1,point:1.721,depth:.65,trailLength:.034,trailSamples:14,trailOpacity:.42});
  }
  let jumpIconFrame=0,jumpPhase=0,jumpMorph=1,jumpTarget=1,jumpLast=0,jumpFrom=1,jumpSince=0;
+ let latestVisible=false,latestGlyphLive=false,latestFadeTimer=0;
  function paintLatestGlyph(){
   const rect=jumpCanvas.getBoundingClientRect(),dpr=Math.min(3,window.devicePixelRatio||1);
   const w=Math.round(rect.width*dpr),h=Math.round(rect.height*dpr);if(!w||!h)return;
@@ -289,17 +290,19 @@
  }
  function cancelLatestGlyph(){if(jumpIconFrame)cancelAnimationFrame(jumpIconFrame);jumpIconFrame=0;jumpLast=0;}
  function tickLatestGlyph(now){
-  jumpIconFrame=0;if(latestButton.hidden||document.hidden){cancelLatestGlyph();return;}
+  jumpIconFrame=0;if(!latestGlyphLive||document.hidden){cancelLatestGlyph();return;}
   const dt=jumpLast?Math.min(50,Math.max(0,now-jumpLast)):0;jumpLast=now;
   if(jumpTarget===0||jumpMorph<.68)jumpPhase=(jumpPhase+dt/FMVOrbit.modes.precession.period)%1;
   const u=Math.min(1,Math.max(0,(now-jumpSince)/(jumpTarget===1?480:300))),e=u*u*(3-2*u);
   jumpMorph=jumpFrom+(jumpTarget-jumpFrom)*e;paintLatestGlyph();
   if(jumpTarget===0||u<1)jumpIconFrame=requestAnimationFrame(tickLatestGlyph);else jumpLast=0;
  }
- function syncLatestGlyph(wasHidden){
+ function syncLatestGlyph(wasInactive){
   const target=busy?0:1;
-  if(latestButton.hidden||document.hidden){cancelLatestGlyph();jumpTarget=jumpMorph=jumpFrom=target;return;}
-  if(wasHidden||reduceMotion()){cancelLatestGlyph();jumpTarget=jumpMorph=jumpFrom=target;jumpSince=performance.now();paintLatestGlyph();if(reduceMotion())return;}
+  if(!latestGlyphLive||document.hidden){cancelLatestGlyph();return;}
+  // During exit retain the current icon and its motion; do not switch to another glyph.
+  if(!latestVisible){if(!jumpIconFrame&&(jumpTarget===0||jumpMorph!==jumpTarget)&&!reduceMotion())jumpIconFrame=requestAnimationFrame(tickLatestGlyph);return;}
+  if(wasInactive||reduceMotion()){cancelLatestGlyph();jumpTarget=jumpMorph=jumpFrom=target;jumpSince=performance.now();paintLatestGlyph();if(reduceMotion())return;}
   else if(jumpTarget!==target){jumpFrom=jumpMorph;jumpTarget=target;jumpSince=performance.now();}
   if(!jumpIconFrame&&(target===0||jumpMorph!==target))jumpIconFrame=requestAnimationFrame(tickLatestGlyph);
  }
@@ -307,7 +310,31 @@
  for(const type of ['pointerdown','mousedown'])latestButton.addEventListener(type,e=>e.preventDefault());
  let latestMotion=0;
  function cancelLatestMotion(){if(latestMotion)cancelAnimationFrame(latestMotion);latestMotion=0;messages.classList.remove('agent-following','agent-latest-landing');}
- function syncLatestButton(){const wasHidden=latestButton.hidden;latestButton.hidden=closed||atBottom()||!userAway||configOpen||deletingSession||readerOpen||drawerOpen||attachmentOpen||!!pending;latestButton.classList.toggle('is-working',busy);const label=busy?'AI 正在工作，点击跳转到最新进度':'跳到最新消息';if(latestButton.getAttribute('aria-label')!==label){latestButton.setAttribute('aria-label',label);latestButton.title=label;}syncLatestGlyph(wasHidden);}
+ // A landing owns the exit; transient bottom measurements cannot re-arm the button.
+ function latestShouldShow({away,atEnd,landing,blocked}){return away&&!atEnd&&!landing&&!blocked;}
+ function setLatestVisibility(next){
+  if(next===latestVisible)return;
+  latestVisible=next;clearTimeout(latestFadeTimer);latestFadeTimer=0;
+  if(next){
+   const wasInactive=!latestGlyphLive;latestGlyphLive=true;
+   latestButton.classList.toggle('is-working',busy);
+   // Paint before revealing, so a newly visible canvas cannot show an empty frame.
+   syncLatestGlyph(wasInactive);
+   latestButton.dataset.visible='true';latestButton.setAttribute('aria-hidden','false');latestButton.tabIndex=0;
+  }else{
+   latestButton.dataset.visible='false';latestButton.setAttribute('aria-hidden','true');latestButton.tabIndex=-1;
+   if(document.activeElement===latestButton)latestButton.blur();
+   const retire=()=>{if(latestVisible)return;latestGlyphLive=false;cancelLatestGlyph();latestFadeTimer=0;};
+   if(reduceMotion())retire();else latestFadeTimer=setTimeout(retire,300);
+  }
+ }
+ function syncLatestButton(){
+  const next=latestShouldShow({away:userAway,atEnd:atBottom(),landing:!!latestMotion,blocked:closed||configOpen||deletingSession||readerOpen||drawerOpen||attachmentOpen||!!pending});
+  setLatestVisibility(next);
+  if(latestVisible)latestButton.classList.toggle('is-working',busy);
+  const label=busy?'AI 正在工作，点击跳转到最新进度':'跳到最新消息';if(latestButton.getAttribute('aria-label')!==label){latestButton.setAttribute('aria-label',label);latestButton.title=label;}
+  syncLatestGlyph(false);
+ }
  // Distance-aware inertial landing. A continuous logical position avoids integer scrollTop stalls.
  function latestLandingStart(top,target){return {position:top,speed:0,cruise:Math.max(.65,Math.max(0,target-top)/410),lastTarget:target,quiet:0};}
  function latestLandingStep(s,target,dt){
@@ -341,7 +368,7 @@
    // No final forced scroll or native smooth-scroll handoff: the landing has already converged.
    latestMotion=0;resetLatestIntent();follow=true;messages.classList.remove('agent-following','agent-latest-landing');syncLatestButton();
   };
-  latestMotion=requestAnimationFrame(step);
+  latestMotion=requestAnimationFrame(step);syncLatestButton();
  }
  messages.addEventListener('scroll',syncLatestButton,{passive:true});window.addEventListener('resize',syncLatestButton);
  if(typeof ResizeObserver==='function')new ResizeObserver(syncLatestButton).observe(messages);
@@ -1396,7 +1423,7 @@
   modal.classList.add('active');modal.setAttribute('aria-hidden','false');document.body.classList.add('nexa-agent-visible');
   sheet.style.setProperty('--agent-drag','0px');void sheet.offsetWidth;modal.classList.add('agent-open');sheet.focus({preventScroll:true});jumpLatest();window.NexaAgentRich?.start();syncLatestButton();}
  function onClose(afterClose){
-  finishSessionDissolve?.();latestEpoch++;resetLatestIntent();cancelLatestMotion();cancelLatestGlyph();
+  finishSessionDissolve?.();latestEpoch++;resetLatestIntent();cancelLatestMotion();setLatestVisibility(false);
   NexaAgentOutput.closeExpanded?.();
   if(closed)return;modal.classList.add('agent-closing');toggleAttachment(false);closeReader();closeDrawer();closed=true;discardPreview();window.NexaAgentRich?.stop();const token=++lifecycle;generation++;aborter?.abort();aborter=null;finishRequestStage('cancelled');if(pending)pending.cancel();setBusy(false);
   closeMenu();clearEdit();closeConfig(true,false);keyInput.value='';clearTimeout(noticeTimer);notice.classList.remove('visible');
