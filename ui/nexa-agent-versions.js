@@ -138,7 +138,7 @@
   try{
    if(changes.some(c=>c.kind==='todo')&&root.NexaShell?.page==='todo'){render();updateStats();}
    if(changes.some(c=>['topic','note'].includes(c.kind))&&root.NexaShell?.page==='notes')renderNoteList();
-  }catch(e){/* data remains durable; the dirty surface is rebuilt on its next entry */}
+  }catch(e){/* data remains durable; rebuild the affected surface on next entry. */if(typeof nexaSurfaceState==='function'){if(changes.some(c=>c.kind==='todo'))nexaSurfaceState().todo=true;if(changes.some(c=>['topic','note'].includes(c.kind)))nexaSurfaceState().notes=true;}}
 
  }
  const api={journal,create,verify,snapshot,canonical,guard};

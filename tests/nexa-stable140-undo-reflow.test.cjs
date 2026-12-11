@@ -26,7 +26,15 @@ test('delete history restores real record and removes recycled copy',()=>{
 });
 test('reader confirmation and status, single-frame delete reflow, durable row identity',()=>{
  a.doesNotMatch(j,/window\.confirm\(/);a.match(j,/confirmReader\('确认'\+label/);a.match(j,/resultLine.dataset.state='error'/);a.match(j,/openVersions\(file,e.id,message\)/);
- a.match(h,/atomicTodoDelete:true/);a.match(h,/if\(!filterTodos\(\).length\)render\(\);else nexaSurfaceState\(\).todo=false/);
+ a.match(h,/atomicTodoDelete:true/);a.match(h,/if\(!filterTodos\(\).length\)render\(\);else if\(el\)nexaSurfaceState\(\).todo=false/);
  a.match(m,/if\(before\)animateReflow\(last,container\)/);a.match(m,/data-nexa-delete-reflow=true/);a.match(m,/const sameGroup=previous&&groups.find/);
  for(const p of ['nexa-agent.js','nexa-agent-versions.js','nexa.css','todo.html','nexa-motion.js'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
+});
+test('deletion applies the reflow in the same callback before the next paint',async()=>{
+ const source=m.slice(m.indexOf(' function curveAway('),m.indexOf(' function favoriteCurve('));const calls=[],timers=[];
+ const container={dataset:{},dispatchEvent:e=>calls.push(e.type)},el={parentElement:container,classList:{remove:()=>{},add:()=>{}},animate:()=>({finished:Promise.resolve()})};
+ const curve=new Function('captureFlow','animateReflow','raf2','reduced','departureTrace','ease','setTimeout','CustomEvent',source+';return curveAway')(()=>{calls.push('capture');return new Map()},()=>calls.push('reflow'),()=>calls.push('delayed'),()=>false,()=>({frames:[],duration:470}),{},fn=>timers.push(fn),class{constructor(type){this.type=type;}});
+ await curve(el,()=>calls.push('remove'),{atomicTodoDelete:true});
+ a.deepEqual(calls,['capture','capture','nexa:todo-delete-reflow','remove','reflow']);a.equal(container.dataset.nexaDeleteReflow,'true');
+ timers.forEach(fn=>fn());a.equal(container.dataset.nexaDeleteReflow,undefined);a.equal(calls.at(-1),'nexa:todo-delete-reflow-end');
 });

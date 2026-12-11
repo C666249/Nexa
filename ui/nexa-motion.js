@@ -1076,7 +1076,7 @@
   document.addEventListener('focusin',schedule);
   document.addEventListener('nexa:todo-drag-start',()=>{for(const [el] of observed)if(el.closest('#todo-list'))clear(el);});
   document.addEventListener('nexa:todo-drag-end',schedule);
-  document.addEventListener('nexa:todo-delete-reflow',e=>{for(const el of near)if(e.target.contains(el))clear(el,true);});
+  document.addEventListener('nexa:todo-delete-reflow',e=>{for(const el of near)if(e.target.contains(el)&&observed.get(el)?.done)clear(el,true);});
   document.addEventListener('nexa:todo-delete-reflow-end',schedule);
   addEventListener('resize',schedule,{passive:true});
   root.visualViewport?.addEventListener('resize',schedule,{passive:true});

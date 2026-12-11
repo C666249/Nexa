@@ -6875,7 +6875,7 @@ function deleteTodoById(id, silentOrOptions) {
     if (el && el.isConnected) el.remove();
     removeDateDividerIfEmpty(dateKey);
     // Surviving rows already represent the current records: no route-entry rebuild.
-    if(!filterTodos().length)render();else nexaSurfaceState().todo=false;
+    if(window.NexaShell?.page==='todo'||!window.NexaShell){if(!filterTodos().length)render();else if(el)nexaSurfaceState().todo=false;}
     updateStats();
     if (!silent) showUndoToast({
       kind:'todo', id:deletedTodo.id, label:'已删除待办', trace:motionTrace,
