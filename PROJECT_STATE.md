@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.147 (versionCode 147)
+
+- Compact single-record operation receipts use a single right-aligned, non-wrapping action rail with hand-inked document/detail and history/undo SVGs; accessible labels, original target metadata and actions retained. Deleted records do not expose detail; no version history action without a receipt version ID. Restored receipts use the same renderer. No change to 146 composer, reader transitions, execution, storage, signing or FMV. Physical visual acceptance pending.
+
 ## Stable 1.0.146 (versionCode 146)
 
 - Agent performance correction atop 145: width-only composer observer, no focus-driven composer measurements, suppress redundant IME scroll-intent scans, defer dirty measurement until native IME settles. Retire speculative offscreen intrinsic-height CSS (all actual rows/history retained); preserve five-line continuous composer and reminder choices. Receipt-linked operation history returns directly to chat, sidebar entry remains hierarchical; internal memory reader push/pull transitions share original 340ms easing with inert outgoing visual copy. Existing data, Work, signing, updater and FMV unchanged. Native device profiling pending; no claimed measured FPS.

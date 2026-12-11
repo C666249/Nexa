@@ -985,11 +985,21 @@
   finally{finishRequestStage(controller.signal.aborted?'cancelled':'unknown',requestOwner);if(aborter===controller)aborter=null;}
  }
  let lastWriteReceipt=null;const receiptMeta=new WeakMap();
+ // Hand-inked action glyphs share a compact rail; labels stay accessible.
+ const receiptActionInk={
+  detail:'M5 3.8 14.2 4 19.1 8.8 19 20 5 19.8Z M14.2 4 14 9 19.1 8.8 M8 12.5l7.5-.2 M8 16l5.2.1',
+  history:'M4 5.2 4.1 10 8.9 9.8 M4.4 9.6C6.8 4.5 12.7 3.5 16.8 6.1 20.5 8.6 21 14.2 17.9 17.5 14.9 20.7 9.7 20.7 6.4 17.7 M12.1 8.2 12 12.1 15 14'
+ };
+ function receiptAction(kind,label,action){
+  const b=button('',action);b.className='nexa-agent-receipt-link';b.dataset.receiptAction=kind;b.title=label;b.setAttribute('aria-label',label);
+  const svg=traceSvg('nexa-receipt-action-ink');tracePath(svg,receiptActionInk[kind]);b.append(svg);return b;
+ }
  function compactReceipt(panel,result,restored=false){
   panel.replaceChildren();panel.className='nexa-agent-receipt';panel.setAttribute('role','status');
   const rows=(result.rows||[]).filter(r=>['todo','note','topic'].includes(r.kind)&&Number.isSafeInteger(r.id)).slice(0,50);
   const saved={ok:true,versionId:result.versionId,message:String(result.message||'操作完成').slice(0,1000),rows:rows.map(r=>({kind:r.kind,id:r.id,title:String(r.title||'未命名').slice(0,300),detail:String(r.detail||'').slice(0,300),deleted:r.deleted===true,items:Array.isArray(r.items)?r.items.slice(0,50).map(x=>String(x).slice(0,1000)):undefined}))};
   receiptMeta.set(panel,saved);
+  const actions=document.createElement('div');actions.className='nexa-agent-receipt-actions';actions.setAttribute('role','group');actions.setAttribute('aria-label','操作回执');
   const head=document.createElement('div');head.className='nexa-agent-receipt-head';
   const check=document.createElement('span');check.className='nexa-agent-receipt-check';check.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>';
   const title=document.createElement('strong');title.textContent=saved.message;head.append(check,title);panel.append(head);
@@ -999,9 +1009,10 @@
    if(r.detail){const detail=document.createElement('small');detail.textContent=r.detail;body.append(detail);}
    if(r.items?.length){const list=document.createElement('ul');list.className='nexa-agent-receipt-items';for(const x of r.items){const item=document.createElement('li');item.textContent=x;list.append(item);}body.append(list);}
    panel.append(body);
-   if(!r.deleted){const link=button('查看详情 ›',e=>{e?.stopPropagation();openRecord(r);});link.classList.add('nexa-agent-receipt-link');link.dataset['nexa'+({todo:'Todo',note:'Note',topic:'Topic'})[r.kind]]=String(r.id);panel.append(link);}
+   if(!r.deleted){const link=receiptAction('detail','查看详情',e=>{e?.stopPropagation();openRecord(r);});link.dataset['nexa'+({todo:'Todo',note:'Note',topic:'Topic'})[r.kind]]=String(r.id);actions.append(link);}
   }else if(rows.length>1){const detail=document.createElement('div');detail.className='nexa-agent-receipt-detail';addRecords(detail,saved.rows);panel.append(detail);}
-  if(saved.versionId){const b=button('查看变更与撤销',()=>openVersions(null,saved.versionId,'','chat'));b.className='nexa-agent-receipt-link';panel.append(b);}
+  if(saved.versionId){actions.append(receiptAction('history','查看变更与撤销',e=>{e?.stopPropagation();openVersions(null,saved.versionId,'','chat');}));}
+  if(actions.childElementCount)panel.append(actions);
   if(!restored){lastWriteReceipt=panel;panel.classList.add('receipt-arriving');scroll();}
  }
  function writeFailure(title,reason,unknown=false){const p=panel(unknown?'结果待核验':'操作未完成',String(title||'')+'\n'+String(reason||'未返回成功结果'));p.classList.add('nexa-agent-write-failure');return p;}

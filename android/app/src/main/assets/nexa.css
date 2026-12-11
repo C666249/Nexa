@@ -1820,3 +1820,9 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
  .ai-chat-modal.nexa-agent .nexa-agent-input-sizer{position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;height:auto;min-height:0;max-height:none;overflow:visible;z-index:-1;contain:layout style}
 .ai-chat-modal.nexa-agent .nexa-agent-composer>.nexa-agent-plus,.ai-chat-modal.nexa-agent .nexa-agent-composer>.ai-chat__send{align-self:flex-end;margin-bottom:1px}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-agent-composer,.ai-chat-modal.nexa-agent .nexa-agent-composer textarea.ai-chat__input{transition:none!important}}
+
+/* Stable 147: one compact, non-wrapping action rail for real receipt links. */
+.ai-chat-modal.nexa-agent .nexa-agent-receipt-actions{display:flex;flex:none;align-self:flex-end;align-items:center;justify-content:flex-end;flex-wrap:nowrap;gap:3px;margin:-1px -3px -3px 0}
+.ai-chat-modal.nexa-agent .nexa-agent-receipt-actions>button.nexa-agent-receipt-link{box-sizing:border-box;display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;min-width:40px;min-height:40px;padding:0;border:0;border-radius:12px;background:transparent;box-shadow:none;color:var(--agent-blue-ink,#1d56bd);touch-action:manipulation}
+.ai-chat-modal.nexa-agent .nexa-receipt-action-ink{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ai-chat-modal.nexa-agent .nexa-agent-receipt-actions>button:active{background:#eaf2ff}
