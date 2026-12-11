@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.140 (versionCode 140)
+
+- Reader-local confirmation overlay for version undo/restore, clear history, discard edits; no file:// browser dialogs. Inline durable undo receipt or explicit conflict/error; retain expanded record on outcome. Undo compares record content independent of object property order and absent optional empty reminder, verifies persistent data, preserves later edits, verifies restored native reminders. Swipe deletion removes only target, avoids redundant route-entry rebuild, preserves surviving stack nodes, starts FLIP synchronously and suppresses lower-third reveal replay during reflow. Existing motion geometry, Work modules, identity and FMV unchanged. Physical-device reproduction/acceptance pending.
+
 ## Stable 1.0.139 (versionCode 139)
 
 - Merge local patches 01–05 on top of released 138. Clarify instead of redundant text confirmation (narrow local fallback; existing safety policies intact). Docked choice and Work consent cards have independently scrolling contents and transparent, non-overlapping action footer. Quiet assistant callouts, preserve warning/caution. Sparse semantic SVGs use actual tool/stage IDs; generic observed running phases use 12-spoke spinner -> ink check/failure, pure narration stays text. First-line centered icon/state/duration, persistent glyph layers, bounded stagger on real events, same state treatment in plan cards. Preserve Work plan executor, memory ranking, journal, existing data and signing. No FMV changes. Device QA pending.

@@ -6843,9 +6843,17 @@ function updateStats() {
 function removeDateDividerIfEmpty(dateKey) {
   var divider = document.querySelector('.date-divider[data-date="' + dateKey + '"]');
   if (!divider) return;
-  var next = divider.nextElementSibling;
-  if (!next || !next.classList.contains('todo-item')) {
-    divider.remove();
+  // A completion divider can precede valid remaining rows.
+  var next=divider.nextElementSibling,hasRows=false;
+  while(next&&!next.classList.contains('date-divider')){
+    if(next.classList.contains('todo-item')){hasRows=true;break;}next=next.nextElementSibling;
+  }
+  if(!hasRows){const separator=divider.nextElementSibling;if(separator?.classList.contains('todo-completed-divider'))separator.remove();divider.remove();}
+  else{
+    let cursor=divider.nextElementSibling;
+    while(cursor&&!cursor.classList.contains('date-divider')){
+      if(cursor.classList.contains('todo-completed-divider')&&!cursor.nextElementSibling?.classList.contains('todo-item')){cursor.remove();break;}cursor=cursor.nextElementSibling;
+    }
   }
 }
 
@@ -6860,11 +6868,14 @@ function deleteTodoById(id, silentOrOptions) {
   let motionTrace = null;
   const finish = () => {
     const currentIdx = todos.findIndex(t => t.id === id);
-    if (currentIdx !== -1) todos.splice(currentIdx, 1);
+    if(currentIdx===-1)return;
+    todos.splice(currentIdx, 1);
     addToRecycleBin(deletedTodo);
     saveTodos();
     if (el && el.isConnected) el.remove();
     removeDateDividerIfEmpty(dateKey);
+    // Surviving rows already represent the current records: no route-entry rebuild.
+    if(!filterTodos().length)render();else nexaSurfaceState().todo=false;
     updateStats();
     if (!silent) showUndoToast({
       kind:'todo', id:deletedTodo.id, label:'已删除待办', trace:motionTrace,
@@ -6876,6 +6887,7 @@ function deleteTodoById(id, silentOrOptions) {
     NexaMotion.curveAway(el, finish, {
       direction:-1,
       fromX:Number(options.fromX)||0,
+      atomicTodoDelete:true,
       capture:function(trace){ motionTrace=trace; }
     });
   } else if (el) {

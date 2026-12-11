@@ -3,7 +3,9 @@
 (function(root){
  'use strict';
  const copy=x=>JSON.parse(JSON.stringify(x));
- const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ // Property ordering and absent optional empty fields are not business edits.
+ function stable(v){if(Array.isArray(v))return v.map(stable);if(v&&typeof v==='object')return Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])]));return v;}
+ const same=(a,b)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
  const key='nexa_agent_versions_v1';
  function journal(adapter){
   let entries=[],blocked=false;
@@ -59,11 +61,14 @@
    if(changes[0]?.kind==='memory'){
     const c=changes[0];if(memory.snapshot().docs[c.id]!==c.after)throw Error('文件已有更新，请在版本历史中预览后恢复');
     memory.edit(c.id,c.before);
+    if(memory.snapshot().docs[c.id]!==c.before)throw Error('记忆恢复未通过回读核验');
    }else{
     guard(changes);
     apply(changes);
    }
-   try{store.mark(id);}catch(_){warn('已恢复，撤销标记保存失败');}
+   let marked=true;try{store.mark(id);}catch(_){marked=false;warn('数据已恢复，历史标记保存失败');}
+   // Persisted record verification, not a successful click, is the undo receipt.
+   return {ok:true,marked,count:changes.filter(c=>c.kind!=='bin').length,message:marked?'已撤销 · 本地数据已核验':'数据已恢复 · 历史标记保存失败，请勿重复操作'};
   }
   return {...store,changed,write,undo};
  }
@@ -74,7 +79,7 @@
  function canonical(k,x){
   if(!x)return null;
   const v=copy(x);
-  if(k==='todo'){if(!v.checklist?.length)delete v.checklist;delete v.checklistExpanded;}
+  if(k==='todo'){if(!v.checklist?.length)delete v.checklist;delete v.checklistExpanded;if(v.reminderAt==null||v.reminderAt===0)delete v.reminderAt;}
   if(k==='topic')delete v.collapsed;
   return v;
  }
@@ -90,7 +95,7 @@
  function guard(changes){
   for(const c of changes){
    const {kind,id,before,after}=c;
-   if(!Number.isSafeInteger(id)||!same(canonical(kind,snapshot(kind,id).value),canonical(kind,after)))throw Error('目标已有变化，未覆盖后续编辑');
+   if(!Number.isSafeInteger(id)||!same(canonical(kind,snapshot(kind,id).value),canonical(kind,after)))throw Error('目标已有后续变更，未撤销。请先撤销该目标较新的操作，或手动检查当前内容。');
    verify(kind,id,after);
    if(kind==='topic'&&!before&&(notes.some(x=>x.topicId===id)||noteTopics.some(x=>x.parentTopicId===id)))throw Error('主题下已有内容，不能撤销创建');
    if(kind==='note'&&before?.topicId!=null&&!getTopicById(before.topicId))throw Error('原主题已不存在');
@@ -111,14 +116,15 @@
  }
  function persist(changes,side){
   if(changes.some(c=>c.kind==='bin'))saveRecycleBin();
-  if(changes.some(c=>c.kind==='todo')){saveTodos();if(window.NexaShell?.page==='todo'){render();updateStats();}}
-  if(changes.some(c=>['topic','note'].includes(c.kind))){saveNotes();if(window.NexaShell?.page==='notes')renderNoteList();}
+  if(changes.some(c=>c.kind==='todo'))saveTodos();
+  if(changes.some(c=>['topic','note'].includes(c.kind)))saveNotes();
   for(const c of changes){
    verify(c.kind,c.id,c[side]);
    if(c.kind!=='todo'||(!c.after?.reminderAt&&!c.before?.reminderAt))continue;
    const t=c[side],id=String(c.id);
    const ok=t?.reminderAt>Date.now()?root.AndroidBridge?.scheduleTodoReminder(id,t.text,t.status,String(t.reminderAt)):root.AndroidBridge?.cancelTodoReminder(id);
    if(ok!=='ok')throw Error('原生提醒同步失败');
+   if(t?.reminderAt>Date.now()&&root.AndroidBridge?.verifyAgentReminder?.(id,String(t.reminderAt))!==true)throw Error('恢复提醒未通过原生回读核验');
   }
  }
  function apply(changes){
@@ -128,6 +134,12 @@
    try{setSide(sorted,'after');persist(sorted,'after');}catch(_){throw Error('回滚未通过核验，请检查记录和提醒权限');}
    throw e;
   }
+  // A rendering exception must not undo already verified durable records.
+  try{
+   if(changes.some(c=>c.kind==='todo')&&root.NexaShell?.page==='todo'){render();updateStats();}
+   if(changes.some(c=>['topic','note'].includes(c.kind))&&root.NexaShell?.page==='notes')renderNoteList();
+  }catch(e){/* data remains durable; the dirty surface is rebuilt on its next entry */}
+
  }
  const api={journal,create,verify,snapshot,canonical,guard};
  if(typeof module==='object'&&module.exports)module.exports=api;else root.NexaVersions=api;

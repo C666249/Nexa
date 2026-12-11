@@ -77,7 +77,16 @@
  function curveAway(element,done,options){
   options=options||{};let finished=false;
   const container=options.container||element?.parentElement;const before=options.reflow===false?null:captureFlow(container);
-  const complete=()=>{if(finished)return;finished=true;element?.classList?.remove('nexa-departing');if(typeof done==='function')done();if(before&&container)raf2(()=>animateReflow(before,container));};
+  const complete=()=>{if(finished)return;finished=true;element?.classList?.remove('nexa-departing');
+   if(options.atomicTodoDelete&&container){
+    // Start FLIP before the browser can paint the new positions, then freeze
+    // lower-third reveal bookkeeping during this single structural change.
+    const last=captureFlow(container);container.dataset.nexaDeleteReflow='true';
+    container.dispatchEvent?.(new CustomEvent('nexa:todo-delete-reflow',{bubbles:true}));
+    try{if(typeof done==='function')done();if(before)animateReflow(last,container);}
+    finally{const epoch=(container.__nexaDeleteReflowEpoch||0)+1;container.__nexaDeleteReflowEpoch=epoch;setTimeout(()=>{if(container.__nexaDeleteReflowEpoch!==epoch)return;delete container.dataset.nexaDeleteReflow;container.dispatchEvent?.(new CustomEvent('nexa:todo-delete-reflow-end',{bubbles:true}));},reduced()?0:460);}
+   }else{if(typeof done==='function')done();if(before&&container)raf2(()=>animateReflow(before,container));}
+  };
   if(!element){complete();return Promise.resolve();}
   const trace=departureTrace(element,options);if(typeof options.capture==='function')options.capture(trace);
   if(reduced()){complete();return Promise.resolve(trace);}
@@ -175,7 +184,8 @@
   const resetCard=c=>{if(!c)return;c.classList.remove('nexa-list-stack-card','nexa-list-stack-front');['--nexa-list-z','--nexa-list-depth','--nexa-list-scale','--nexa-list-y','--nexa-list-opacity'].forEach(k=>c.style.removeProperty(k));c.style.removeProperty('pointer-events');};
   const releaseGroup=g=>{g?.cards?.forEach(resetCard);if(activeGroup===g)activeGroup=null;};
   const collect=()=>{
-   rows.forEach(resetCard);rows=[...container.querySelectorAll(selector)];groups=[];activeGroup=null;
+   const previous=activeGroup,oldRows=rows;rows=[...container.querySelectorAll(selector)];groups=[];
+   const retained=new Set(rows);oldRows.filter(row=>!retained.has(row)).forEach(resetCard);
    let current=null,serial=0;
    [...container.children].forEach(child=>{
     if(child.classList?.contains('date-divider')){current={id:serial++,kind:'active',date:child.dataset.date||'',cards:[],start:child,boundary:null,stackable:false};groups.push(current);return;}
@@ -187,6 +197,10 @@
    for(let i=0;i<groups.length-1;i++)if(!groups[i].boundary)groups[i].boundary=groups[i+1].start||groups[i+1].cards[0]||null;
    const activeCount=groups.reduce((n,g)=>n+(g.kind==='active'?g.cards.length:0),0),longList=activeCount>=minItems;groups.forEach(g=>{g.stackable=longList&&g.kind==='active'&&g.cards.length>=minGroupItems;});enabled=groups.some(g=>g.stackable);
    container.classList.toggle('nexa-list-stack-enabled',enabled);
+   // Keep an unaffected active stack alive rather than clearing every card on deletion.
+   const sameGroup=previous&&groups.find(g=>g.start===previous.start&&g.kind===previous.kind&&g.stackable);
+   if(sameGroup){const keep=new Set(sameGroup.cards);previous.cards.filter(c=>!keep.has(c)).forEach(resetCard);activeGroup=sameGroup;sameGroup.cards.forEach(c=>c.classList.add('nexa-list-stack-card'));}
+   else{previous?.cards.forEach(resetCard);activeGroup=null;}
   };
   const suspended=()=>container.classList.contains('nexa-list-reflowing')||container.classList.contains('nexa-drop-landing')||!!container.querySelector('.checklist-expanded,.checklist-animating,.swipe-open,.nexa-reorder-source,.nexa-departing,.todo-item__text.editing,.nexa-swipe-active');
   const anchorTop=()=>{const header=document.querySelector('.sticky-header');const rect=header?.getBoundingClientRect?.();return Math.max(fallbackTop,Math.round((rect?.bottom||header?.offsetHeight||0)+8));};
@@ -1025,6 +1039,7 @@
     const state=observed.get(el);if(!state?.paint)continue;
     const box=el.getBoundingClientRect();
     if(!box.height||box.bottom<=top)continue;
+    if(el.closest('[data-nexa-delete-reflow=true]'))continue;
     if(el.closest('.nexa-reorder-active,.nexa-list-reflowing,.nexa-drop-landing')){clear(el);continue;}
     if(state.done||reduced()||el.contains(document.activeElement)||el.closest('.nexa-departing,.swipe-open,.checklist-animating')){clear(el,true);continue;}
     const note=el.closest('#noteContainer');
@@ -1046,7 +1061,7 @@
   };
   const schedule=()=>{if(!frame)frame=requestAnimationFrame(update);};
   const observer=new IntersectionObserver(entries=>{
-   for(const entry of entries){if(entry.isIntersecting)near.add(entry.target);else{near.delete(entry.target);clear(entry.target);const state=observed.get(entry.target);if(state){state.done=false;state.shortStart=undefined;}}}
+   for(const entry of entries){if(entry.isIntersecting)near.add(entry.target);else{near.delete(entry.target);if(entry.target.closest('[data-nexa-delete-reflow=true]'))continue;clear(entry.target);const state=observed.get(entry.target);if(state){state.done=false;state.shortStart=undefined;}}}
    schedule();
   },{rootMargin:'0px 0px 96px 0px'});
   const scan=()=>{
@@ -1061,6 +1076,8 @@
   document.addEventListener('focusin',schedule);
   document.addEventListener('nexa:todo-drag-start',()=>{for(const [el] of observed)if(el.closest('#todo-list'))clear(el);});
   document.addEventListener('nexa:todo-drag-end',schedule);
+  document.addEventListener('nexa:todo-delete-reflow',e=>{for(const el of near)if(e.target.contains(el))clear(el,true);});
+  document.addEventListener('nexa:todo-delete-reflow-end',schedule);
   addEventListener('resize',schedule,{passive:true});
   root.visualViewport?.addEventListener('resize',schedule,{passive:true});
   root.visualViewport?.addEventListener('scroll',schedule,{passive:true});

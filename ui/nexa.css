@@ -1787,3 +1787,17 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 @keyframes nexaTraceSpinnerOut{from{opacity:1}to{opacity:0}}
 @keyframes nexaTraceRingIn{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-trace-state *, .ai-chat-modal.nexa-agent .nexa-agent-trace-entry{animation:none!important;transition:none!important;stroke-dashoffset:0!important}}
+
+/* Native-looking browser prompts are never used inside the Agent reader. */
+.ai-chat-modal.nexa-agent .nexa-reader-confirm{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:22px;box-sizing:border-box;background:rgba(20,25,28,.24);opacity:0;pointer-events:none;transition:opacity 240ms cubic-bezier(.76,0,.82,.22)}
+.ai-chat-modal.nexa-agent .nexa-reader-confirm.is-visible{opacity:1;pointer-events:auto;transition:opacity 240ms cubic-bezier(.18,.78,.24,1)}
+.ai-chat-modal.nexa-agent .nexa-reader-confirm-card{box-sizing:border-box;width:min(100%,340px);max-height:88%;overflow:auto;padding:20px;border-radius:23px;background:var(--agent-surface);color:var(--agent-ink);box-shadow:0 14px 40px #18232c26;transform:translateY(7px) scale(.96);transition:transform 240ms cubic-bezier(.76,0,.82,.22)}
+.ai-chat-modal.nexa-agent .nexa-reader-confirm.is-visible .nexa-reader-confirm-card{transform:translateY(0) scale(1);transition:transform 240ms cubic-bezier(.18,.78,.24,1)}
+.ai-chat-modal.nexa-agent .nexa-reader-confirm-card>strong{font-size:16px;font-weight:650}
+.ai-chat-modal.nexa-agent .nexa-reader-confirm-card>p{font-size:13px;line-height:1.65;white-space:pre-line;margin:10px 0 18px;overflow-wrap:anywhere}
+.ai-chat-modal.nexa-agent .nexa-reader-confirm-actions{display:flex;justify-content:flex-end;gap:8px}
+.ai-chat-modal.nexa-agent .nexa-reader-confirm-actions button{min-width:70px;margin:0;border-radius:14px}
+.ai-chat-modal.nexa-agent .nexa-revision-result{font-size:12px;line-height:1.55;padding:8px 0;color:#347953}
+.ai-chat-modal.nexa-agent .nexa-revision-result:empty{display:none}
+.ai-chat-modal.nexa-agent .nexa-revision-result[data-state=error],.ai-chat-modal.nexa-agent .nexa-revision-result[data-state=warning]{color:#a45c41}
+@media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-reader-confirm,.ai-chat-modal.nexa-agent .nexa-reader-confirm-card{transition:none!important}}
