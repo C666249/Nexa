@@ -21,3 +21,20 @@ test('internal reader push/pull keeps outgoing copy inert and uses reversible di
  a.match(j,/if\(memoryPage==='versions'\)\{const origin=memoryOrigin;closeReader\(\);if\(origin!=='chat'\)openDrawer\(\)/);
  for(const p of ['nexa-agent.js','nexa.css'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
 });
+test('reader flights cancel safely and clean up the old snapshot',()=>{
+ const source=j.slice(j.indexOf(' let readerFlight=null;'),j.indexOf(' function openReader('));
+ const animations=[],outgoing=[],inserted=[];
+ const node=()=>({style:{},classList:{add(){}},setAttribute(){},querySelectorAll:()=>[],querySelector:()=>null,animate(frames,options){const a={frames,options,cancelled:false,cancel(){this.cancelled=true}};animations.push(a);return a},remove(){this.removed=true}});
+ const reader=node();reader.cloneNode=()=>{const n=node();outgoing.push(n);return n;};
+ const body={querySelectorAll:()=>[],scrollTop:12,scrollLeft:0};
+ const f=new Function('reader','readerBody','sheet','readerOpen','reduceMotion',source+';return {startReaderFlight,cancelReaderFlight}')(reader,body,{insertBefore(n){inserted.push(n)}},true,()=>false);
+ f.startReaderFlight(1);a.equal(inserted.length,1);a.equal(outgoing[0].inert,true);a.equal(animations[0].frames[1].transform,'translateX(-24%)');a.equal(animations[1].frames[0].transform,'translateX(100%)');
+ f.startReaderFlight(-1);a.equal(outgoing[0].removed,true);a.equal(animations[0].cancelled,true);a.equal(animations[2].frames[1].transform,'translateX(100%)');a.equal(animations[3].frames[0].transform,'translateX(-24%)');
+ animations[3].onfinish();a.equal(outgoing[1].removed,true);a.equal(animations[3].cancelled,true);
+});
+test('native keyboard owns focus geometry and redundant entry pins are skipped',()=>{
+ const h=fs.readFileSync('ui/todo.html','utf8'),focus=h.slice(h.indexOf("document.getElementById('aiChatInput').addEventListener('focus'"),h.indexOf('// ===== AI Config ====='));
+ a.match(focus,/if\(!aiNativeImeKnown\)syncAiImeLayout\(\)/);
+ a.match(j,/manualScroll\|\|modal.classList.contains\('agent-ime-tracking'\)\)return;follow=true;if\(messages.scrollHeight-messages.clientHeight-messages.scrollTop<=\.5\)return/);
+ a.equal(h,fs.readFileSync('android/app/src/main/assets/todo.html','utf8'));
+});

@@ -107,7 +107,7 @@
  // Entry owns the bottom until the first genuine user scroll; never restore a stale top offset.
  function jumpLatest(){
   resetLatestIntent();const epoch=++latestEpoch,id=currentSessionId;manualScroll=false;follow=true;
-  const pin=()=>{if(epoch!==latestEpoch||closed||id!==currentSessionId||manualScroll)return;follow=true;messages.classList.add('agent-following');messages.scrollTop=messages.scrollHeight;requestAnimationFrame(()=>messages.classList.remove('agent-following'));};
+  const pin=()=>{if(epoch!==latestEpoch||closed||id!==currentSessionId||manualScroll||modal.classList.contains('agent-ime-tracking'))return;follow=true;if(messages.scrollHeight-messages.clientHeight-messages.scrollTop<=.5)return;messages.classList.add('agent-following');messages.scrollTop=messages.scrollHeight;requestAnimationFrame(()=>messages.classList.remove('agent-following'));};
   pin();requestAnimationFrame(()=>{pin();requestAnimationFrame(pin);});setTimeout(pin,380);
  }
  const reduceMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;

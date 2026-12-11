@@ -8867,9 +8867,9 @@ window.addEventListener('resize', function() {
   }
 });
 document.getElementById('aiChatInput').addEventListener('focus', function() {
-  // Gives browser-only preview a chance to react immediately; Android native inset wins as soon
-  // as it arrives and remains authoritative thereafter.
-  syncAiImeLayout();
+  // Browser-only fallback. Native IME callbacks own Android geometry; no synchronous
+  // viewport measurement just because a textarea gains focus.
+  if(!aiNativeImeKnown)syncAiImeLayout();
 });
 
 // ===== AI Config =====
