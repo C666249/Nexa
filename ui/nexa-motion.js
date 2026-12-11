@@ -27,7 +27,9 @@
  function captureFlow(container){const map=new Map();flowRows(container).forEach(el=>{const k=motionKey(el);if(k&&el.getBoundingClientRect)map.set(k,el.getBoundingClientRect());});return map;}
  function animateReflow(before,container){
   if(!before||!container||reduced())return;
-  flowRows(container).forEach(el=>{const k=motionKey(el),old=k&&before.get(k);if(!old||!el.getBoundingClientRect)return;const now=el.getBoundingClientRect(),dx=old.left-now.left,dy=old.top-now.top;if(Math.abs(dx)<.5&&Math.abs(dy)<.5)return;
+  // Read every destination before creating any animation; do not interleave layout reads and writes.
+  const moves=[];flowRows(container).forEach(el=>{const k=motionKey(el),old=k&&before.get(k);if(!old||!el.getBoundingClientRect)return;const now=el.getBoundingClientRect(),dx=old.left-now.left,dy=old.top-now.top;if(Math.abs(dx)<.5&&Math.abs(dy)<.5)return;moves.push({el,dx,dy});});
+  moves.forEach(({el,dx,dy})=>{
    if(typeof el.animate==='function')el.animate([{transform:`translate3d(${dx}px,${dy}px,0)`,offset:0},{transform:'translate3d(0,0,0)',offset:1}],{duration:430,easing:ease.spring});
    else{el.style.transition='none';el.style.transform=`translate3d(${dx}px,${dy}px,0)`;raf2(()=>{el.style.transition=`transform 420ms ${ease.spring}`;el.style.transform='';});}
   });
@@ -42,13 +44,16 @@
   const token={animations:[],timer:0};completionFlights.set(container,token);
   const finish=()=>{if(completionFlights.get(container)!==token)return;completionFlights.delete(container);clearTimeout(token.timer);container.querySelectorAll('.nexa-completing').forEach(el=>el.classList.remove('nexa-completing'));done?.();};
   if(reduced()||!before){finish();return;}
-  let longest=0;
+  let longest=0;const moves=[];
   for(const el of flowRows(container)){
    const key=motionKey(el),old=before.get(key);
    if(!old||typeof el.animate!=='function')continue;
    const now=el.getBoundingClientRect(),dx=old.left-now.left,dy=old.top-now.top;
    const moving=String(el.dataset.id)===String(id);
    if(Math.abs(dx)<.5&&Math.abs(dy)<.5)continue;
+   moves.push({el,dx,dy,moving});
+  }
+  for(const {el,dx,dy,moving} of moves){
    const duration=moving?completionFlightDuration(Math.hypot(dx,dy)):360;
    const a=el.animate([{transform:'translate3d('+dx+'px,'+dy+'px,0)'},{transform:'translate3d(0,0,0)'}],{duration,easing:moving?'cubic-bezier(.27,.12,.20,1)':'cubic-bezier(.18,.80,.24,1)',fill:'both'});
    token.animations.push(a);longest=Math.max(longest,duration);
@@ -386,8 +391,20 @@
   const animation=sheet.animate(frames,{duration:Number(options.duration)||480,easing:'cubic-bezier(.16,.78,.18,1)',fill:'both'});sheetEntryAnimations.set(sheet,animation);
   return animation.finished.catch(()=>{}).then(()=>{try{animation.cancel();}catch(e){}finish();});
  }
- function scanSheets(){if(!hasDOM())return;const selectors=['.todo-create-sheet','.daily-editor','.daily-calendar','.daily-history-card','.daily-history-sheet','.time-picker','.reminder-picker','.note-swipe-topic-sheet','.note-file-import-sheet','.note-file-actions-sheet','.ai-chat-modal__content','.recycle-modal__content','.nexa-dialog>section'];selectors.forEach(s=>document.querySelectorAll(s).forEach(bindSheet));}
- function installSheets(){if(!hasDOM()||document.__nexaSheetsInstalled)return;document.__nexaSheetsInstalled=true;scanSheets();new MutationObserver(scanSheets).observe(document.body,{childList:true,subtree:true});}
+ // Scan added subtrees only. Streaming text and removed nodes cannot introduce sheets.
+ const sheetSelector=['.todo-create-sheet','.daily-editor','.daily-calendar','.daily-history-card','.daily-history-sheet','.time-picker','.reminder-picker','.note-swipe-topic-sheet','.note-file-import-sheet','.note-file-actions-sheet','.ai-chat-modal__content','.recycle-modal__content','.nexa-dialog>section'].join(',');
+ function visitAddedElements(records,selector,visit){
+  const candidates=new Set();
+  for(const record of records)for(const node of record.addedNodes||[])if(node.nodeType===1&&node.isConnected)candidates.add(node);
+  for(const node of candidates){
+   let parent=node.parentElement,covered=false;
+   while(parent){if(candidates.has(parent)){covered=true;break;}parent=parent.parentElement;}
+   if(covered)continue;
+   if(node.matches(selector))visit(node);node.querySelectorAll(selector).forEach(visit);
+  }
+ }
+ function scanSheets(){if(!hasDOM())return;document.querySelectorAll(sheetSelector).forEach(bindSheet);}
+ function installSheets(){if(!hasDOM()||document.__nexaSheetsInstalled)return;document.__nexaSheetsInstalled=true;scanSheets();new MutationObserver(records=>visitAddedElements(records,sheetSelector,bindSheet)).observe(document.body,{childList:true,subtree:true});}
 
  function showPeek(source,kind,id){if(!hasDOM()||!source||reduced())return;closePeek();const overlay=document.createElement('div');overlay.className='nexa-peek-overlay';overlay.dataset.kind=kind;overlay.dataset.id=String(id);const card=document.createElement('section');card.className='nexa-peek-card';let content='';
   if(kind==='todo'){const title=source.querySelector('.todo-item__text')?.textContent?.trim()||'任务';const meta=source.querySelector('.todo-item__category')?.textContent?.trim()||'';const checklist=[...source.querySelectorAll('.todo-subitem__text')].slice(0,4).map(n=>'<li>'+escapeHTML(n.textContent)+'</li>').join('');content='<div class="nexa-peek-kicker">Todo · '+escapeHTML(meta)+'</div><h3>'+escapeHTML(title)+'</h3>'+(checklist?'<ul>'+checklist+'</ul>':'')+'<div class="nexa-peek-actions"><button data-peek-action="open">定位</button><button data-peek-action="toggle">完成状态</button><button data-peek-action="reminder">提醒</button><button data-peek-action="delete">删除</button></div>';}
@@ -1069,7 +1086,13 @@
    for(const surface of surfaces)surface.querySelectorAll(selector).forEach(bind);
    schedule();
   };
-  const changes=new MutationObserver(scan);
+  const changes=new MutationObserver(records=>{
+   // Ignore text-only mutations. Reuse existing intersection bindings and release only detached rows.
+   if(records.some(r=>Array.from(r.removedNodes||[]).some(n=>n.nodeType===1))){
+    for(const [el] of observed)if(!el.isConnected){observer.unobserve(el);near.delete(el);observed.delete(el);}
+   }
+   visitAddedElements(records,selector,bind);schedule();
+  });
   surfaces.forEach(el=>changes.observe(el,{childList:true,subtree:true}));
   const routeObserver=new MutationObserver(schedule);routeObserver.observe(document.body,{attributes:true,attributeFilter:['data-nexa-page']});
   document.addEventListener('scroll',schedule,{passive:true,capture:true});

@@ -8811,14 +8811,19 @@ function applyAiImeSpace(next) {
   if (!modal) return;
   next = Math.max(0, Math.round(Number(next) || 0));
   if (next < 80 && !aiNativeAnimating) next = 0;
-  var msgsBefore=document.getElementById('aiChatMessages');
-  var pinned=msgsBefore&&msgsBefore.scrollHeight-msgsBefore.clientHeight-msgsBefore.scrollTop<64;
   aiAppliedImeSpacePx = next;
 
   // Do not move an inactive sheet because another screen (for example Note edit) owns the IME.
   var applied = aiChatIsOpen() ? next : 0;
   var layoutHeight = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, aiImeBaseHeight || 0);
   var available = Math.max(190, layoutHeight - applied - 8);
+  // The native progress callback and viewport resize can report identical geometry.
+  // Compare actual styles (other lifecycle code can reset them), not merely a cached inset.
+  if(modal.style.getPropertyValue?.('--ai-ime-space')===applied+'px'&&
+     modal.style.getPropertyValue?.('--ai-available-height')===available+'px'&&
+     modal.classList.contains('ai-ime-visible')===(applied>0))return;
+  var msgsBefore=document.getElementById('aiChatMessages');
+  var pinned=msgsBefore&&msgsBefore.scrollHeight-msgsBefore.clientHeight-msgsBefore.scrollTop<64;
   modal.style.setProperty('--ai-ime-space', applied + 'px');
   modal.style.setProperty('--ai-available-height', available + 'px');
   modal.classList.toggle('ai-ime-visible', applied > 0);

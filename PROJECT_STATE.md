@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.142 (versionCode 142)
+
+- Performance-only release: replace global sheet rescans on every mutation with connected added-subtree discovery; reveal observers bind newly added elements rather than rescan every surface. Batch FLIP destination reads before animation writes in reflow and completion. Skip duplicate IME geometry updates and byte-identical successful history saves. All real writes, reminder verification, existing curves, durations, Work modules, storage keys and signing remain unchanged. Device profiling/acceptance pending. If performance still regresses, consider a new higher-version release based on pre-Work Stable137 after backing up and verifying newer data compatibility; do not overwrite user history or force-reset stable.
+
 ## Stable 1.0.141 (versionCode 141)
 
 - Fix trace curtain row overlap: replace compressible grid tracks with intrinsic-height non-shrinking flex rows; measure natural height after cancellation, preserve forward/reverse stagger, clip curtain while collapsing. Semantic icons, spinner, ink checks and disclosure rotations remain unchanged. Chromium minimal reproduction confirmed old grid compression and 42 fixed curtain heights without overlap. Stable 119/137/138 deletion function, curveAway, list stack and lower-third reveal implementation identical; relevant CSS 119/138 identical. No evidence operation journal caused manual swipe regression. Preserve 140 deletion fixes pending device validation; no additional Todo motion changes. No FMV changes.
