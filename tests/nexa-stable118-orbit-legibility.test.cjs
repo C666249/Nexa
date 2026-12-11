@@ -9,5 +9,5 @@ test('larger dots and clearer same-color trails stay inside the fixed icon surfa
  const done=geom(.2,1);a.equal(done.arrow,1);a.ok(done.dots.every(p=>p.opacity===0&&p.trailOpacity===0));
  const lines=[],ctx={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},arc(){},fill(){},stroke(){lines.push([this.strokeStyle,this.globalAlpha,this.lineWidth])}};
  renderer.paint(ctx,geom(.2,0),style);a.ok(lines.every(p=>style.dotColor===p[0]&&p[2]===.68));a.equal(Math.max(...lines.map(p=>p[1])),.42);
- a.match(j,/latestButton.hidden=closed\|\|atBottom\(\)\|\|!userAway/);a.equal(j,fs.readFileSync('android/app/src/main/assets/nexa-agent.js','utf8'));
+ a.match(j,/away&&!atEnd&&!landing&&!blocked/);a.equal(j,fs.readFileSync('android/app/src/main/assets/nexa-agent.js','utf8'));
 });

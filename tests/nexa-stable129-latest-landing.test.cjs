@@ -19,6 +19,6 @@ test('streaming target grows during braking, then settles; geometry shrink does 
 test('integration uses single path, no final forced pin, and retains user cancellation',()=>{
  const body=j.slice(j.indexOf(' function smoothLatest(){'),j.indexOf(" messages.addEventListener('scroll',syncLatestButton"));
  a.match(j,/latestButton=button\('',\(\)=>smoothLatest\(\)\)/);a.match(body,/latestLandingStep\(motion,bottom,dt\)/);a.match(body,/epoch!==latestEpoch\|\|id!==currentSessionId/);a.doesNotMatch(body,/scroll\(true\)|messages.scrollTop=messages.scrollHeight/);
- a.match(j,/cancelLatestMotion\(\);manualScroll=true/);a.match(j,/latestButton.hidden=closed\|\|atBottom\(\)/);a.match(j,/point:1\.721,depth:\.65/);a.match(c,/agent-latest-landing\{overflow-anchor:none;scroll-behavior:auto\}/);
+ a.match(j,/cancelLatestMotion\(\);manualScroll=true/);a.match(j,/away&&!atEnd&&!landing&&!blocked/);a.match(j,/point:1\.721,depth:\.65/);a.match(c,/agent-latest-landing\{overflow-anchor:none;scroll-behavior:auto\}/);
  for(const p of ['nexa-agent.js','nexa.css'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
 });
