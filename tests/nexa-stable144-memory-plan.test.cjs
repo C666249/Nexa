@@ -8,6 +8,8 @@ test('chat reader goes directly back, workspace remains hierarchical, editing an
  f('USER.md',false,'workspace');a.deepEqual(calls.splice(0),['home']);
  f('home',false,'workspace');a.deepEqual(calls.splice(0),['chat','drawer']);
  f('versions/USER.md',false,'chat');a.deepEqual(calls.splice(0),[['USER.md','chat']]);
+ f('versions',false,'chat');a.deepEqual(calls.splice(0),['chat']);
+ f('versions',false,'workspace');a.deepEqual(calls.splice(0),['chat','drawer']);
  f('USER.md',true,'chat');a.deepEqual(calls.splice(0),[['USER.md','chat']]);
  a.match(j,/openMemoryDoc\(file,'chat'\)/);a.match(j,/memoryOrigin=origin==='chat'\?'chat':'workspace'/);a.match(j,/memory\.edit\(file,editor\.value\);editor\.blur\(\);openMemoryDoc\(file,memoryOrigin\)/);
 });

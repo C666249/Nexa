@@ -1806,13 +1806,9 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-trace-body>.nexa-agent-trace-entry{flex:0 0 auto;height:auto;max-height:none;min-height:20px;min-width:0}
 .ai-chat-modal.nexa-agent .nexa-agent-trace-body>.nexa-agent-trace-entry>.nexa-trace-label{display:block;min-width:0;height:auto;max-height:none;align-self:flex-start}
 
-/* 145: preserve old messages and their interactions; skip offscreen layout/paint in long conversations. */
-@supports(content-visibility:auto){
- .ai-chat-modal.nexa-agent .ai-chat__messages>.ai-chat__msg:nth-last-child(n+25):not(:focus-within),
- .ai-chat-modal.nexa-agent .ai-chat__messages>.nexa-agent-trace:nth-last-child(n+25):not([open]):not(:focus-within){
-  content-visibility:auto;contain-intrinsic-size:auto 96px;
- }
-}
+/* 146: retire 145's approximate offscreen intrinsic heights; native rich geometry and
+   scroll landing depend on actual message sizes. Preserve all nodes and history. */
+.ai-chat-modal.nexa-agent .nexa-agent-reader.nexa-reader-flight{pointer-events:none!important;transition:none!important;overflow:hidden;visibility:visible;clip-path:inset(0)}
 /* Multiline composer: a separately measured text mirror keeps the visible height transition continuous. */
 .ai-chat-modal.nexa-agent .nexa-agent-composer{position:relative;align-items:flex-end;transition:border-radius 220ms cubic-bezier(.18,.78,.24,1)}
 .ai-chat-modal.nexa-agent .nexa-agent-composer.is-multiline{border-radius:24px}
@@ -1821,6 +1817,6 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 }
 .ai-chat-modal.nexa-agent .nexa-agent-composer textarea.ai-chat__input{display:block;resize:none;height:38px;min-height:38px;max-height:124px;overflow-y:hidden;overflow-x:hidden;scrollbar-width:none;transition:height 220ms cubic-bezier(.18,.78,.24,1)}
 .ai-chat-modal.nexa-agent .nexa-agent-composer textarea.ai-chat__input.is-overflowing{overflow-y:auto;overscroll-behavior:contain}
-.ai-chat-modal.nexa-agent .nexa-agent-input-sizer{position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;height:auto;min-height:0;max-height:none;overflow:visible;z-index:-1}
+ .ai-chat-modal.nexa-agent .nexa-agent-input-sizer{position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;height:auto;min-height:0;max-height:none;overflow:visible;z-index:-1;contain:layout style}
 .ai-chat-modal.nexa-agent .nexa-agent-composer>.nexa-agent-plus,.ai-chat-modal.nexa-agent .nexa-agent-composer>.ai-chat__send{align-self:flex-end;margin-bottom:1px}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-agent-composer,.ai-chat-modal.nexa-agent .nexa-agent-composer textarea.ai-chat__input{transition:none!important}}

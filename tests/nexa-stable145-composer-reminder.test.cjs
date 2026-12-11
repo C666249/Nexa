@@ -26,15 +26,15 @@ test('composer uses five-line bounded height, continuous transition and internal
  a.match(h,/<textarea rows="1" class="ai-chat__input" id="aiChatInput"/);
  a.match(j,/cap=124,target=Math.max\(38,Math.min\(cap,natural\)\)/);a.match(j,/inputSizer.textContent=value\+/);
  a.match(c,/line-height:22px/);a.match(c,/max-height:124px;overflow-y:hidden/);a.match(c,/transition:height 220ms cubic-bezier/);a.match(c,/is-overflowing\{overflow-y:auto/);
- a.match(c,/content-visibility:auto;contain-intrinsic-size:auto 96px/);a.match(c,/nth-last-child\(n\+25\)/);
+ a.doesNotMatch(c,/content-visibility:auto;contain-intrinsic-size:auto 96px/);
  for(const p of ['nexa-agent.js','nexa.css','todo.html','nexa-agent-core.js'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
 });
 test('live composer measurement retargets continuously and caps five lines, then shrinks',()=>{
- const code=j.slice(j.indexOf(' let lastComposerText='),j.indexOf(" if(typeof ResizeObserver==='function')new ResizeObserver(syncComposerSize)"));
+ const code=j.slice(j.indexOf(' let lastComposerText='),j.indexOf(" if(typeof ResizeObserver==='function')new ResizeObserver(entries=>"));
  const queued=[],styles={},classes=new Set(),overflow=new Set(),input={value:'a',clientWidth:220,style:styles,classList:{toggle(k,v){if(v)overflow.add(k);else overflow.delete(k);}}};
  const composer={classList:{toggle(k,v){if(v)classes.add(k);else classes.delete(k);}}};
  const sizer={style:{},textContent:'',get scrollHeight(){return this.textContent.split('\n').length*22+14;}};
- const sync=new Function('input','inputSizer','composer','requestAnimationFrame','follow','manualScroll','scroll',code+';return syncComposerSize')(input,sizer,composer,fn=>{queued.push(fn);return queued.length},true,false,()=>{});
+ const sync=new Function('input','inputSizer','composer','requestAnimationFrame','follow','manualScroll','scroll','modal',code+';return syncComposerSize')(input,sizer,composer,fn=>{queued.push(fn);return queued.length},true,false,()=>{},{classList:{contains:()=>false}});
  const run=value=>{input.value=value;sync();queued.shift()();};
  run('a');a.equal(styles.height,'38px');a.equal(classes.has('is-multiline'),false);
  run('a\nb\nc');a.equal(styles.height,'80px');a.equal(classes.has('is-multiline'),true);

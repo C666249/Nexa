@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.146 (versionCode 146)
+
+- Agent performance correction atop 145: width-only composer observer, no focus-driven composer measurements, suppress redundant IME scroll-intent scans, defer dirty measurement until native IME settles. Retire speculative offscreen intrinsic-height CSS (all actual rows/history retained); preserve five-line continuous composer and reminder choices. Receipt-linked operation history returns directly to chat, sidebar entry remains hierarchical; internal memory reader push/pull transitions share original 340ms easing with inert outgoing visual copy. Existing data, Work, signing, updater and FMV unchanged. Native device profiling pending; no claimed measured FPS.
+
 ## Stable 1.0.145 (versionCode 145)
 
 - AM/PM choice uses original time expression and explicit future options. Local reminder, ordinary tool loop and Work set_reminder pause for selection then continue with the same target, preserving safety checks and receipts. No automatic next-day rollover: next-day options must be explicitly selected. Multi-line textarea grows and shrinks with a measured 220ms transition, capped at five lines, internally scrollable. Enter inserts newline; send button or Ctrl/Meta+Enter sends. Older offscreen message and collapsed trace rows use content-visibility where supported; all history, search, and model context retained. Physical keyboard/scroll and long-session performance acceptance pending. Signing, storage keys and FMV unchanged.
