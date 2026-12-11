@@ -1774,8 +1774,8 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-trace-state[data-secondary=true]>svg{width:11px;height:11px}
 .ai-chat-modal.nexa-agent .nexa-trace-state[data-ring=true]>svg{width:17px;height:17px}
 .ai-chat-modal.nexa-agent .nexa-trace-state[data-state=running]>.nexa-trace-spinner{visibility:visible;opacity:1;transition:opacity 120ms linear}
-.ai-chat-modal.nexa-agent .nexa-trace-state[data-state=running] .nexa-trace-spinner-rotor,.ai-chat-modal.nexa-agent .nexa-trace-state[data-transition=true] .nexa-trace-spinner-rotor{transform-origin:12px 12px;animation:nexaTraceSpinner .95s steps(12,end) infinite}
-.ai-chat-modal.nexa-agent .nexa-trace-state[data-transition=true]>.nexa-trace-spinner{visibility:visible;opacity:0;transition:opacity 140ms ease-out,visibility 0s linear 140ms}
+.ai-chat-modal.nexa-agent .nexa-trace-state[data-state=running] .nexa-trace-spinner-rotor,.ai-chat-modal.nexa-agent .nexa-trace-state[data-exiting=true] .nexa-trace-spinner-rotor{transform-origin:12px 12px;animation:nexaTraceSpinner .95s steps(12,end) infinite}
+.ai-chat-modal.nexa-agent .nexa-trace-state[data-exiting=true]>.nexa-trace-spinner{visibility:visible;animation:nexaTraceSpinnerOut 140ms ease-out both}
 .ai-chat-modal.nexa-agent .nexa-trace-state[data-state=success]>.nexa-trace-success{visibility:visible;opacity:1;color:#56876e}
 .ai-chat-modal.nexa-agent .nexa-trace-state[data-state=failure]>.nexa-trace-failure{visibility:visible;opacity:1;color:#ad6d70}
 .ai-chat-modal.nexa-agent .nexa-trace-state[data-state=unknown]>.nexa-trace-idle,.ai-chat-modal.nexa-agent .nexa-trace-state[data-state=cancelled]>.nexa-trace-idle{visibility:visible;opacity:1}
@@ -1784,5 +1784,6 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-trace-state[data-transition=true]>.nexa-trace-success circle{animation:nexaTraceRingIn 160ms 90ms both}
 .ai-chat-modal.nexa-agent .nexa-agent-trace-entry[data-fresh=true]{animation-delay:var(--trace-enter-delay,0ms)}
 @keyframes nexaTraceSpinner{to{transform:rotate(360deg)}}
+@keyframes nexaTraceSpinnerOut{from{opacity:1}to{opacity:0}}
 @keyframes nexaTraceRingIn{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-trace-state *, .ai-chat-modal.nexa-agent .nexa-agent-trace-entry{animation:none!important;transition:none!important;stroke-dashoffset:0!important}}

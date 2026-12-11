@@ -22,7 +22,7 @@ test('same glyph slot, observed state and bounded reveal, aligned to first line 
  a.match(j,/for\(let i=0;i<12;i\+\+\)/);a.match(j,/owner.traceRevealAt=next\+42/);a.match(j,/Math.min\(now\+180/);
  a.match(c,/height:1\.55em;flex:0 0 16px;display:grid;place-items:center/);
  a.match(c,/line-height:20\.15px;padding:0;margin:0/);
- a.match(c,/opacity 140ms ease-out/);a.match(c,/animation:nexaTraceCheck 480ms/);a.match(c,/animation-delay:110ms/);
+ a.match(c,/nexaTraceSpinnerOut 140ms ease-out both/);a.match(j,/slot.dataset.exiting='false'/);a.match(c,/data-transition=true\]>.nexa-trace-success path/);a.match(c,/animation:nexaTraceCheck 480ms/);a.match(c,/animation-delay:110ms/);
  a.match(w,/nx-step\{align-items:flex-start;line-height:1\.55/);a.match(w,/height:1\.55em;width:17px/);
  a.match(j,/setTraceStateIcon\(slot,\(\{done:'success',running:'running'/);
  a.match(j,/if\(i<n|const phase=i<n\?'done'/);
@@ -32,4 +32,11 @@ test('choice dock separate and quiet callout keeps warning, assets mirrored',()=
  a.match(c,/choice-scroll\{[^}]*overflow:auto/);a.doesNotMatch(c,/choice-dock \.nexa-agent-confirm-actions\{position:sticky/);
  a.match(c,/nexa-rich-callout:not\(\[data-kind=warning\]\):not\(\[data-kind=caution\]\)\{border-left:2px solid #8979b9;background:transparent/);
  for(const f of ['nexa-agent.js','nexa-agent-core.js','nexa.css','nexa-agent-work.css'])a.equal(fs.readFileSync('ui/'+f,'utf8'),fs.readFileSync('android/app/src/main/assets/'+f,'utf8'));
+});
+test('spinner retirement does not reset ongoing ink animation, idle and reduced motion remain safe',()=>{
+ const f=new Function(j.slice(j.indexOf(' function setTraceStateIcon('),j.indexOf(' const traceRowParts='))+';return setTraceStateIcon')();
+ const listeners={},slot={dataset:{},children:[{}],addEventListener:(n,h)=>listeners[n]=h,removeEventListener:n=>delete listeners[n]};
+ f(slot,'running',true);f(slot,'success',true);a.equal(slot.dataset.exiting,'true');a.equal(slot.dataset.transition,'true');
+ listeners.animationend({target:slot.children[0],animationName:'nexaTraceSpinnerOut'});a.equal(slot.dataset.exiting,'false');a.equal(slot.dataset.transition,'true');
+ f(slot,'running',false);f(slot,'success',false);a.equal(slot.dataset.transition,'false');a.equal(slot.dataset.exiting,'false');
 });

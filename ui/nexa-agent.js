@@ -682,8 +682,13 @@
   const previous=slot.dataset.state;
   if(previous===state)return;
   slot.dataset.transition=live&&previous==='running'&&state!=='running'?'true':'false';
+  slot.dataset.exiting=slot.dataset.transition;
   slot.dataset.live=String(live);slot.dataset.state=state;
-  if(slot.dataset.transition==='true'&&typeof slot.addEventListener==='function'){const end=e=>{if(e.target!==slot.children[0]||e.propertyName!=='opacity')return;slot.removeEventListener('transitionend',end);if(slot.dataset.state===state)slot.dataset.transition='false';};slot.addEventListener('transitionend',end);}
+  // Stop the spinner after its fade, without changing the check's animation delay mid-stroke.
+  if(slot.dataset.exiting==='true'&&typeof slot.addEventListener==='function'){
+   const end=e=>{if(e.target!==slot.children[0]||e.animationName!=='nexaTraceSpinnerOut')return;slot.removeEventListener('animationend',end);if(slot.dataset.state===state)slot.dataset.exiting='false';};
+   slot.addEventListener('animationend',end);
+  }
  }
  const traceRowParts=new WeakMap();
  function updateTraceRow(row,item,parts){
