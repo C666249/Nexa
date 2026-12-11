@@ -94,9 +94,9 @@
   userAway=nextLatestAway(userAway,{atEnd,upwardIntent:userUpward&&performance.now()<=userScrollUntil,previousTop:lastScrollTop,top,programmatic});
   if(userAway){follow=false;if(!programmatic&&userUpward&&top<lastScrollTop-.5)userScrollUntil=performance.now()+650;}
   else if(atEnd&&(hadAway||manualScroll||performance.now()<=userScrollUntil)){follow=true;userUpward=false;userScrollUntil=0;}
-  lastScrollTop=top;syncLatestButton();
+  lastScrollTop=top;
  },{passive:true});
- let scrollFrame=0;const scroll=(force=false)=>{if(force){resetLatestIntent();manualScroll=false;follow=true;}if(scrollFrame)return;scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;if(follow&&!manualScroll&&!latestMotion){messages.classList.add('agent-following');
+ let scrollFrame=0;const scroll=(force=false)=>{if(force){resetLatestIntent();manualScroll=false;follow=true;}if(scrollFrame||modal.classList.contains('agent-ime-tracking'))return;scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;if(follow&&!manualScroll&&!latestMotion&&!modal.classList.contains('agent-ime-tracking')){messages.classList.add('agent-following');
    const work=turn?.work,card=work?.card;
    if(busy&&card?.isConnected&&['running','waiting'].includes(work.w.phase)){
     const bounds=card.getBoundingClientRect(),area=messages.getBoundingClientRect();
@@ -365,12 +365,13 @@
   return FMVOrbit.frame(phase,morph,{mode:'precession',radius:1,point:1.721,depth:.65,trailLength:.034,trailSamples:14,trailOpacity:.42});
  }
  let jumpIconFrame=0,jumpPhase=0,jumpMorph=1,jumpTarget=1,jumpLast=0,jumpFrom=1,jumpSince=0;
- let latestVisible=false,latestGlyphLive=false,latestFadeTimer=0;
+ let latestVisible=false,latestGlyphLive=false,latestFadeTimer=0,jumpCanvasDpr=0;
  function paintLatestGlyph(){
   // Use the untransformed layout size; a visual fade must not resize the backing canvas.
   const dpr=Math.min(3,window.devicePixelRatio||1);
-  const w=Math.round(jumpCanvas.clientWidth*dpr),h=Math.round(jumpCanvas.clientHeight*dpr);if(!w||!h)return;
-  if(jumpCanvas.width!==w||jumpCanvas.height!==h){jumpCanvas.width=w;jumpCanvas.height=h;}
+  // The fixed 24px canvas needs a layout read only at first paint or a DPR change.
+  if(jumpCanvasDpr!==dpr){const w=Math.round(jumpCanvas.clientWidth*dpr),h=Math.round(jumpCanvas.clientHeight*dpr);if(!w||!h)return;if(jumpCanvas.width!==w||jumpCanvas.height!==h){jumpCanvas.width=w;jumpCanvas.height=h;}jumpCanvasDpr=dpr;}
+  const w=jumpCanvas.width,h=jumpCanvas.height;
   const ctx=jumpCanvas.getContext('2d');if(!ctx)return;
   ctx.setTransform(w/24,0,0,h/24,0,0);ctx.clearRect(0,0,24,24);
   FMVOrbitCanvas.paint(ctx,latestJumpGeometry(jumpPhase,jumpMorph),{dotColor:'#47596c',dotStyle:'solid',trailColor:'inherit',trailStyle:'line',trailWidth:.68,arrowColor:'#47596c'});
@@ -394,7 +395,14 @@
   if(!jumpIconFrame&&(target===0||jumpMorph!==target))jumpIconFrame=requestAnimationFrame(tickLatestGlyph);
  }
  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelLatestGlyph();else syncLatestButton();});
- for(const type of ['pointerdown','mousedown'])latestButton.addEventListener(type,e=>e.preventDefault());
+ // Claim the touch before the shrinking/hidden button can pass a synthetic click to the editor.
+ for(const type of ['pointerdown','mousedown'])latestButton.addEventListener(type,e=>{e.preventDefault();e.stopPropagation();});
+ let latestTouch=null,latestTouchUntil=0;
+ latestButton.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();latestTouchUntil=performance.now()+700;if(e.touches.length!==1||!latestVisible||closed){latestTouch=null;return;}const t=e.changedTouches[0];latestTouch={id:t.identifier,x:t.clientX,y:t.clientY};},{passive:false});
+ latestButton.addEventListener('touchmove',e=>{e.preventDefault();e.stopPropagation();const t=Array.from(e.changedTouches).find(t=>t.identifier===latestTouch?.id);if(e.touches.length!==1||!t||Math.hypot(t.clientX-latestTouch.x,t.clientY-latestTouch.y)>12)latestTouch=null;},{passive:false});
+ latestButton.addEventListener('touchend',e=>{e.preventDefault();e.stopPropagation();const p=latestTouch;latestTouch=null;latestTouchUntil=performance.now()+700;if(!p||!latestVisible||closed||e.touches.length)return;const t=Array.from(e.changedTouches).find(t=>t.identifier===p.id);if(!t||Math.hypot(t.clientX-p.x,t.clientY-p.y)>12)return;const hit=document.elementFromPoint(t.clientX,t.clientY);if(hit&&latestButton.contains(hit))smoothLatest();},{passive:false});
+ latestButton.addEventListener('touchcancel',e=>{latestTouch=null;latestTouchUntil=performance.now()+700;e.stopPropagation();},{passive:true});
+ latestButton.onclick=e=>{e.preventDefault();e.stopPropagation();if(!latestVisible||closed||(e.detail!==0&&performance.now()<latestTouchUntil))return;smoothLatest();};
  let latestMotion=0;
  function cancelLatestMotion(){if(latestMotion)cancelAnimationFrame(latestMotion);latestMotion=0;messages.classList.remove('agent-following','agent-latest-landing');}
  // A landing owns the exit; transient bottom measurements cannot re-arm the button.
@@ -416,6 +424,7 @@
   }
  }
  function syncLatestButton(){
+  if(modal.classList.contains('agent-ime-tracking')&&!latestMotion)return;
   const next=latestShouldShow({away:userAway,atEnd:atBottom(),landing:!!latestMotion,blocked:closed||configOpen||deletingSession||readerOpen||drawerOpen||attachmentOpen||!!pending});
   setLatestVisibility(next);
   if(latestVisible)latestButton.classList.toggle('is-working',busy);
@@ -457,9 +466,16 @@
   };
   latestMotion=requestAnimationFrame(step);syncLatestButton();
  }
- messages.addEventListener('scroll',syncLatestButton,{passive:true});window.addEventListener('resize',syncLatestButton);
- if(typeof ResizeObserver==='function')new ResizeObserver(syncLatestButton).observe(messages);
- new MutationObserver(()=>{if(follow&&!manualScroll&&!userAway)scroll();requestAnimationFrame(syncLatestButton);}).observe(messages,{childList:true,subtree:true,characterData:true});
+ messages.addEventListener('scroll',syncLatestButton,{passive:true});window.addEventListener('resize',scheduleLatestSync);
+ let latestSyncFrame=0;
+ function scheduleLatestSync(){if(latestSyncFrame||modal.classList.contains('agent-ime-tracking'))return;latestSyncFrame=requestAnimationFrame(()=>{latestSyncFrame=0;syncLatestButton();});}
+ window.__nexaAgentImeSettled=scheduleLatestSync;
+ if(typeof ResizeObserver==='function')new ResizeObserver(scheduleLatestSync).observe(messages);
+ new MutationObserver(records=>{
+  // Clock text does not change the scroll target; ignore its 10Hz updates.
+  if(records.every(r=>(r.target.nodeType===1?r.target:r.target.parentElement)?.closest('.nexa-agent-status-time')))return;
+  if(follow&&!manualScroll&&!userAway)scroll();scheduleLatestSync();
+ }).observe(messages,{childList:true,subtree:true,characterData:true});
  plus.className='nexa-agent-plus';plus.setAttribute('aria-label','添加图片或文件');plus.setAttribute('aria-expanded','false');plus.innerHTML='<span class="nexa-agent-plus-rotor" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>';const composer=document.createElement('div');composer.className='nexa-agent-composer';inputRow.insertBefore(composer,input);composer.append(plus,input,sendBtn);
  const attachments=document.createElement('div');attachments.className='nexa-agent-attachments';attachments.hidden=true;inputRow.before(attachments);
  const attachMenu=document.createElement('div');attachMenu.className='nexa-agent-attach-menu';attachMenu.inert=true;attachMenu.setAttribute('aria-hidden','true');inputRow.append(attachMenu);
@@ -594,12 +610,13 @@
   for(let i=0;i<9;i++){const dot=document.createElement('i');dot.style.setProperty('--step',String(i));grid.append(dot);}
   label.className='nexa-agent-status-label';label.textContent='思考中';clock.className='nexa-agent-status-time';clock.textContent='0.0 秒';s.append(grid,label,clock,chevron);return s;
  }
- function wireTrace(d){const summary=d.querySelector('summary');setDisclosureTarget(summary,d.open,false);summary.addEventListener('click',e=>{e.preventDefault();animateTrace(d,!(traceMotion.get(d)?.target??d.open));});}
+ function holdTracePosition(){latestEpoch++;cancelLatestMotion();follow=false;manualScroll=false;userScrollUntil=0;userUpward=false;}
+ function wireTrace(d){const summary=d.querySelector('summary');setDisclosureTarget(summary,d.open,false);summary.addEventListener('click',e=>{e.preventDefault();holdTracePosition();animateTrace(d,!(traceMotion.get(d)?.target??d.open),true);});}
  function traceSurface(){if(!turn)return null;if(!turn.trace){const d=document.createElement('details');d.className='nexa-agent-trace';d.open=true;d.dataset.live='true';const s=makeTraceHeader(),body=document.createElement('div');body.className='nexa-agent-trace-body';d.append(s,body);messages.append(d);wireTrace(d);turn.trace=d;traceMeta.set(d,turn.items);}return turn.trace;}
  function traceSummary(d,items){const calls=items.filter(x=>x.kind==='tool'),finished=calls.filter(x=>x.state!=='running').length;d.dataset.toolCount=String(calls.length);d.dataset.finishedCount=String(finished);}
- function animateTrace(d,opening){
+ function animateTrace(d,opening,manual=false){
   const body=d.lastElementChild,previous=traceMotion.get(d),wasOpen=d.open;setDisclosureTarget(d.querySelector('summary'),opening);
-  if(reduceMotion()||!body.animate){previous?.cancel();d.open=opening;scroll();return;}
+  if(reduceMotion()||!body.animate){previous?.cancel();d.open=opening;if(!manual)scroll();return;}
   const rows=[...body.children],height=wasOpen?body.getBoundingClientRect().height:0;
   const sampled=rows.map(row=>{const s=getComputedStyle(row);return {opacity:wasOpen?Number(s.opacity):0,transform:wasOpen?s.transform:'translateY(-5px)'};});
   previous?.cancel();d.open=true;
@@ -608,8 +625,8 @@
   traceMotion.set(d,run);
   ordered.forEach((row,i)=>{const f=sampled[rows.indexOf(row)];animations.push(row.animate([f,{opacity:opening?1:0,transform:opening?'none':'translateY(-5px)'}],{delay:i*lag,duration:opening?250:200,easing:'cubic-bezier(.18,.78,.24,1)',fill:'both'}));});
   const curtain=body.animate([{height:height+'px',overflow:'hidden',clipPath:'inset(0)'},{height:(opening?targetHeight:0)+'px',overflow:'hidden',clipPath:opening?'inset(0)':'inset(0 0 100% 0)'}],{duration,easing:'cubic-bezier(.25,.65,.25,1)',fill:'both'});animations.push(curtain);
-  const tick=()=>{if(!cancelled&&d.isConnected){scroll();requestAnimationFrame(tick);}};requestAnimationFrame(tick);
-  curtain.onfinish=()=>{if(cancelled)return;d.open=opening;run.cancel();scroll();};
+  if(!manual){const tick=()=>{if(!cancelled&&d.isConnected){scroll();requestAnimationFrame(tick);}};requestAnimationFrame(tick);}
+  curtain.onfinish=()=>{if(cancelled)return;d.open=opening;run.cancel();if(!manual)scroll();};
  }
  // Semantic artwork describes observed work, never grants authority or invents events.
  const traceIconPaths=Object.freeze({

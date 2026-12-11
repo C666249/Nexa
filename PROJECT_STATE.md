@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.143 (versionCode 143)
+
+- Agent-only interaction/performance patch atop 142: native IME captures bottom intent once and avoids repeated rich scheduling; skip clock-only mutation follow, coalesce latest geometry checks, cache fixed canvas size. Jump touch isolation mirrors attachment control, pure stationary opacity fade with original landing curve. Manual trace disclosure cancels automatic follow and preserves reading position; existing curtain row order, easing and height preserved. Stable signing, data, Work modules and FMV unchanged. Physical-device FPS and IME acceptance pending.
+
 ## Stable 1.0.142 (versionCode 142)
 
 - Performance-only release: replace global sheet rescans on every mutation with connected added-subtree discovery; reveal observers bind newly added elements rather than rescan every surface. Batch FLIP destination reads before animation writes in reflow and completion. Skip duplicate IME geometry updates and byte-identical successful history saves. All real writes, reminder verification, existing curves, durations, Work modules, storage keys and signing remain unchanged. Device profiling/acceptance pending. If performance still regresses, consider a new higher-version release based on pre-Work Stable137 after backing up and verifying newer data compatibility; do not overwrite user history or force-reset stable.

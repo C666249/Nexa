@@ -21,8 +21,8 @@ test('restoration builds disabled choices, never binds old callbacks, pending be
  a.match(j,/dockedChoice&&!messages.contains\(dockedChoice\)/);a.match(j,/choiceHistoryMeta.get\(n\);if\(choice\)return \{type:'choice',data:choice\}/);a.match(j,/row.type==='choice'\)restoreChoiceArchive\(row.data\)/);a.match(j,/archiveState=state;archive\(\);pending=null/);a.match(j,/dockChoice\(p\);saveSession\(\)/);
 });
 test('exact reverse curve and single motion owner; stable canvas pixels',()=>{
- a.match(c,/opacity 340ms cubic-bezier\(\.76,0,\.82,\.22\),transform 340ms cubic-bezier\(\.76,0,\.82,\.22\)/);
- a.match(c,/opacity 340ms cubic-bezier\(\.18,\.78,\.24,1\),transform 340ms cubic-bezier\(\.18,\.78,\.24,1\)/);
+ a.match(c,/opacity 340ms cubic-bezier\(\.76,0,\.82,\.22\),visibility 0s linear 340ms/);
+ a.match(c,/opacity 340ms cubic-bezier\(\.18,\.78,\.24,1\),visibility 0s/);
  a.match(c,/nexa-agent-latest:active \.nexa-agent-latest-face\{transform:none!important/);a.doesNotMatch(c,/nexa-agent-latest:active \.nexa-agent-latest-face\{transform:scale/);
  a.match(j,/jumpCanvas.clientWidth\*dpr/);a.doesNotMatch(j,/jumpCanvas.getBoundingClientRect\(\)/);a.match(j,/latestFadeTimer=setTimeout\(retire,360\)/);a.match(j,/remaining\*\(-Math\.expm1\(-dt\/65\)\)/);
  for(const p of ['nexa-agent.js','nexa.css'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
