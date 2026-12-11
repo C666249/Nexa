@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.125 (versionCode 131)
+
+- Complete memory analysis loop: complex memory queries route to model, `memory_read` and model `memory_manage` reads return current real Markdown pages as separate turn-only evidence; model continues until rich reply/output. Actual source file cards appended after reply; partial reads disclosed. Initial recall plus raw evidence capped at 12,000 characters, per page 3,600, max 8 read calls; sequential pagination, common-credential filtering, disabled recall blocks remote reads. Local simple queries and mutation confirmation preserved. Existing FMV/scroll/identity unchanged. Device and real provider validation pending.
+
 ## Stable 1.0.124 (versionCode 130)
 
 - Memory management supports normal model tool routing (`memory_manage`) in addition to precise offline commands; validated local dispatch, model-proposed adds and all edits/deletes require confirmation. Unrecognized memory wording can use normal model request when configured. Local list/read render real file content as grouped Markdown first, then live file links; distinguish initial placeholders from personal memories, show actual pending count and explicit overview truncation. Single file shows full Markdown. No extra model request for local reads. Existing reminder, 129 landing and FMV unchanged. Device/provider validation pending.
