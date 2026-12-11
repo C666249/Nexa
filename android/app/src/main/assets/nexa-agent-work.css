@@ -65,6 +65,12 @@
 .ai-chat-modal.nexa-agent .nx-plan .nx-bar{height:3px}
 .ai-chat-modal.nexa-agent .nx-plan .nx-bar i{background:var(--nx-green)}
 .ai-chat-modal.nexa-agent .nx-plan .nx-plan-rule{height:1px;background:var(--agent-rule,#e6e8eb);margin:3px 0}
+.nx-plan-body{display:flow-root;min-width:0}
+.nx-plan-reveal{display:grid;grid-template-rows:0fr;transition:grid-template-rows 360ms cubic-bezier(.22,1,.36,1)}
+.nx-plan-reveal[data-open=true]{grid-template-rows:1fr}
+.nx-plan-clip{min-height:0;overflow:hidden}
+.nx-plan-steps{display:grid;gap:12px;padding-top:12px}
+@media(prefers-reduced-motion:reduce){.nx-plan-reveal{transition:none}}
 .ai-chat-modal.nexa-agent .nx-plan .nx-step{color:inherit;gap:10px;min-height:23px}
 .ai-chat-modal.nexa-agent .nx-plan .nx-step[data-phase=queued]{color:var(--nx-muted)}
 .ai-chat-modal.nexa-agent .nx-plan .nx-step[data-phase=queued] i:before{background:transparent;border:1.5px solid #9ca4a0;box-sizing:border-box}

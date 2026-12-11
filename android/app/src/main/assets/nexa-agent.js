@@ -1229,7 +1229,10 @@
   const headState=makeTraceStateIcon(true);headState.setAttribute('aria-hidden','true');head.append(headState,title);rule.setAttribute('aria-hidden','true');
   const resume=button('继续执行',()=>{if(!busy&&!closed&&!restoringSession&&card.parentNode===messages&&['failed','paused'].includes(w.phase))launchWork(w,card);});
   bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','总体进度');count.append(num);bar.append(ink);title.setAttribute('aria-live','polite');
-  card.append(head,count,bar,rule,err,resume);messages.append(card);
+  const body=el('div','nx-plan-body'),shell=el('div','nx-plan-reveal');
+  const clip=el('div','nx-plan-clip'),list=el('div','nx-plan-steps');
+  clip.append(list);shell.append(clip);body.append(rule,shell);
+  card.append(head,count,bar,body,err,resume);messages.append(card);
   const rows=[];
   function paint(){
    const n=w.done.length,total=w.steps.length,phaseKey=w.phase;
@@ -1241,7 +1244,7 @@
    for(const [i,s] of w.steps.entries()){
     const phase=i<n?'done':i===n?w.phase:'queued';
     let row=rows[i];
-    if(!row){row=el('div','nx-step');row.append(el('i',''),el('span','',s.label),el('small',''));card.insertBefore(row,err);rows.push(row);}
+    if(!row){row=el('div','nx-step');row.append(el('i',''),el('span','',s.label),el('small',''));list.append(row);rows.push(row);}
     if(row.children[1].textContent!==s.label)row.children[1].textContent=s.label;if(row.dataset.phase===phase)continue;
     row.dataset.phase=phase;const icon=row.firstChild;
     icon.setAttribute('aria-label',({done:'已完成',queued:'待执行',failed:'未完成',paused:'已暂停',waiting:'待确认',running:'执行中'})[phase]);
@@ -1250,6 +1253,8 @@
     setTraceStateIcon(slot,({done:'success',running:'running',failed:'failure',queued:'queued',waiting:'unknown',paused:'cancelled'})[phase]||'unknown',!reduceMotion()&&!!slot.dataset.state);
     row.lastChild.textContent=({running:'执行中',waiting:'待确认',paused:'已暂停',failed:'未完成'})[phase]||'';
    }
+   const open=String(total>0);
+   if(shell.dataset.open!==open)shell.dataset.open=open;
    if(err.textContent!==(w.error||''))err.textContent=w.error||'';resume.hidden=!['failed','paused'].includes(w.phase);
   }
   workMeta.set(card,{w,paint,card});paint();return card;

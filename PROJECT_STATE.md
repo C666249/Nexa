@@ -1,5 +1,10 @@
 # Nexa Project State
 
+## Stable 1.0.148 (versionCode 148)
+
+- When a live planner returns its steps, the list opens below the existing divider over 360 ms. The receipt counter still advances only after successful execution. Restored lists open at their final height. Reduced motion presents the steps immediately.
+- Retrying after the final checkpoint could leave a fully receipted plan running indefinitely. Resume now revalidates through the existing entry point and saves the completed state without replaying tools. See `dev-logs/nexa-stable148.md`.
+
 ## Stable 1.0.147 (versionCode 147)
 
 - Compact single-record operation receipts use a single right-aligned, non-wrapping action rail with hand-inked document/detail and history/undo SVGs; accessible labels, original target metadata and actions retained. Deleted records do not expose detail; no version history action without a receipt version ID. Restored receipts use the same renderer. No change to 146 composer, reader transitions, execution, storage, signing or FMV. Physical visual acceptance pending.

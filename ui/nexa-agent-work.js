@@ -78,7 +78,9 @@
   const ensure=()=>{if(!io.active())throw Error('任务已暂停');};
   const checkpoint=()=>{ensure();io.paint();if(!io.save())throw Error('无法保存断点，请检查历史空间');};
   try{
-   w.phase='running';w.error='';checkpoint();
+   const alreadyComplete=w.steps.length>0&&w.done.length===w.steps.length;
+   w.phase=alreadyComplete?'done':'running';w.error='';checkpoint();
+   if(alreadyComplete)return;
    if(!w.steps.length){const plan=await io.plan();ensure();Object.assign(w,plan);checkpoint();}
    while(w.done.length<w.steps.length){
     const step=w.steps[w.done.length];ensure();io.paint();
