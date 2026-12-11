@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.145 (versionCode 145)
+
+- AM/PM choice uses original time expression and explicit future options. Local reminder, ordinary tool loop and Work set_reminder pause for selection then continue with the same target, preserving safety checks and receipts. No automatic next-day rollover: next-day options must be explicitly selected. Multi-line textarea grows and shrinks with a measured 220ms transition, capped at five lines, internally scrollable. Enter inserts newline; send button or Ctrl/Meta+Enter sends. Older offscreen message and collapsed trace rows use content-visibility where supported; all history, search, and model context retained. Physical keyboard/scroll and long-session performance acceptance pending. Signing, storage keys and FMV unchanged.
+
 ## Stable 1.0.144 (versionCode 144)
 
 - Chat memory document links return directly to the existing chat; sidebar workspace retains hierarchical navigation. File editing and per-file history preserve entry origin. Work plan presented as a standalone rounded receipt card with title state glyph, actual count, slim progress track, divider, filled green checkmarks with original ink animation, and existing conditional resume action. Restored checks are static. No fabricated links or progress; Work executor, persistence, 143 interaction fixes, signer and FMV unchanged. Device visual acceptance pending.

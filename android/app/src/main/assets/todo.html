@@ -3491,7 +3491,7 @@ button.icon:active,
       <button type="button" class="ai-chat__edit-cancel" id="aiChatEditCancel">取消</button>
     </div>
     <div class="ai-chat__input-row">
-      <input type="text" class="ai-chat__input" id="aiChatInput" placeholder="例如：加一条刑法的复习刑法第三章…" autocomplete="off">
+      <textarea rows="1" class="ai-chat__input" id="aiChatInput" placeholder="例如：加一条刑法的复习刑法第三章…" autocomplete="off" enterkeyhint="enter" aria-label="消息输入"></textarea>
       <button class="ai-chat__send" id="aiChatSend" aria-label="发送">➤</button>
     </div>
   </div>
@@ -8678,7 +8678,7 @@ document.getElementById('aiChatClose').addEventListener('click', closeAiChat);
 
 document.getElementById('aiChatSend').addEventListener('click', sendAiInput);
 document.getElementById('aiChatInput').addEventListener('keydown', function(e) {
-  if (e.key === 'Enter' && !e.isComposing && e.keyCode!==229) {e.preventDefault();sendAiInput();}
+  if (e.key === 'Enter' && !e.isComposing && e.keyCode!==229 && (!window.NexaAgent||e.ctrlKey||e.metaKey)) {e.preventDefault();sendAiInput();}
 });
 
 
@@ -9050,7 +9050,16 @@ function parseReminderTimeSpec(text, nowMs) {
     else if (part === '中午' && hourValue >= 1 && hourValue <= 10) hourValue += 12;
     else if ((part === '凌晨' || part === '早上' || part === '上午') && hourValue === 12) hourValue = 0;
   } else if (!colonStyle && hourValue >= 1 && hourValue <= 11) {
-    return { status:'ambiguous', message:'“' + raw + '”是上午还是下午？请说“上午/下午”，或直接用 24 小时制，例如 15点。' };
+    // Offer explicit future instants; never silently move a reminder to another day.
+    var choices = [hourValue,hourValue+12].map(function(hour,index){
+      var date=new Date(year,month-1,day,hour,minuteValue,0,0);
+      if(date.getFullYear()!==year||date.getMonth()!==month-1||date.getDate()!==day||date.getHours()!==hour)return null;
+      if(+date<=nowValue+5000&&!hasExplicitDate)date.setDate(date.getDate()+1);
+      if(+date<=nowValue+5000)return null;
+      var clock=String(date.getHours()).padStart(2,'0')+':'+String(date.getMinutes()).padStart(2,'0');
+      return {id:index?'pm':'am',label:(index?'下午 ':'上午 ')+clock,detail:aiReminderFormatDateTime(+date),time:date.getFullYear()+'年'+(date.getMonth()+1)+'月'+date.getDate()+'日'+clock};
+    }).filter(Boolean);
+    return { status:'ambiguous', choices:choices, message:'“' + raw + '”是上午还是下午？请选择具体时间。' };
   }
 
   var target = new Date(year, month - 1, day, hourValue, minuteValue, 0, 0);
@@ -9082,7 +9091,11 @@ function reminderClarificationAction(result) {
 
 function buildReminderRegexAction(timeText, action) {
   var parsed = parseReminderTimeSpec(timeText, Date.now());
-  if (!parsed || parsed.status !== 'ok') return reminderClarificationAction(parsed);
+  if (!parsed || parsed.status !== 'ok') {
+    var clarification=reminderClarificationAction(parsed);
+    if(parsed?.status==='ambiguous'){clarification.intent=Object.assign({},action,{reminderTime:String(timeText||'').trim()});}
+    return clarification;
+  }
   action.reminderAt = parsed.timestamp;
   action.reminderLabel = parsed.label;
   action.reminderTime = String(timeText || '').trim();

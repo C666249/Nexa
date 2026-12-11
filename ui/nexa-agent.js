@@ -477,6 +477,24 @@
   if(follow&&!manualScroll&&!userAway)scroll();scheduleLatestSync();
  }).observe(messages,{childList:true,subtree:true,characterData:true});
  plus.className='nexa-agent-plus';plus.setAttribute('aria-label','添加图片或文件');plus.setAttribute('aria-expanded','false');plus.innerHTML='<span class="nexa-agent-plus-rotor" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>';const composer=document.createElement('div');composer.className='nexa-agent-composer';inputRow.insertBefore(composer,input);composer.append(plus,input,sendBtn);
+ const inputSizer=document.createElement('div');inputSizer.className='nexa-agent-input-sizer';inputSizer.setAttribute('aria-hidden','true');composer.append(inputSizer);
+ let lastComposerText=null,lastComposerWidth=-1,composerSizeFrame=0;
+ function syncComposerSize(){
+  if(composerSizeFrame)return;
+  composerSizeFrame=requestAnimationFrame(()=>{
+   composerSizeFrame=0;const width=input.clientWidth,value=input.value;
+   if(!width||value===lastComposerText&&width===lastComposerWidth)return;
+   lastComposerText=value;lastComposerWidth=width;
+   inputSizer.style.width=width+'px';inputSizer.textContent=value+'\u200b';
+   const natural=inputSizer.scrollHeight,cap=124,target=Math.max(38,Math.min(cap,natural+2));
+   composer.classList.toggle('is-multiline',target>38);
+   input.classList.toggle('is-overflowing',natural+2>cap);
+   input.style.height=target+'px';
+   if(follow&&!manualScroll)scroll();
+  });
+ }
+ if(typeof ResizeObserver==='function')new ResizeObserver(syncComposerSize).observe(composer);
+ input.addEventListener('transitionend',e=>{if(e.propertyName==='height'&&follow&&!manualScroll)scroll();});
  const attachments=document.createElement('div');attachments.className='nexa-agent-attachments';attachments.hidden=true;inputRow.before(attachments);
  const attachMenu=document.createElement('div');attachMenu.className='nexa-agent-attach-menu';attachMenu.inert=true;attachMenu.setAttribute('aria-hidden','true');inputRow.append(attachMenu);
  // Rounded, lightly asymmetric pen strokes; fixed 22px icon and original capsule metrics.
@@ -901,6 +919,7 @@
  const composerInk=sendBtn.querySelector('.nexa-agent-composer-ink');
  let composerProgress=0,composerTarget=0,composerFrame=0;
  function syncComposer(){
+  syncComposerSize();
   const mode=composerAction(busy,input.value,staged.length>0),target=mode==='stop'?1:0;
   sendBtn.setAttribute('aria-label',mode==='stop'?'停止当前任务':'发送');sendBtn.dataset.mode=mode;sendBtn.disabled=false;sendBtn.hidden=false;
   if(target===composerTarget&&(!reduceMotion()||!composerFrame))return;composerTarget=target;
@@ -1030,7 +1049,12 @@
      statusText(readLabel(v.tool,v.args)+'…');const finish=beginTool(readLabel(v.tool,v.args),v.tool);let r;try{r=runtime.read(v.tool,v.args);finish(r.ok?'success':'failure',r.ok&&Number.isFinite(r.total)?(['search_notes','search_todos','list_topics'].includes(v.tool)?r.total+' 项匹配 · 本批返回 '+(Array.isArray(r.rows)?r.rows.length:0)+' 项':r.total+' 项'):'');}catch(e){finish('failure');throw e;}turn?.reads.set(key,r);if(r.ok)showRead(v.tool,v.args,r);else trace(readLabel(v.tool,v.args)+'未完成');recordResult(v.tool,r);
      if(r.ok&&turn){turn.success++;}
     }catch(e){trace(readLabel(v.tool)+'未完成');recordResult(v.tool,{ok:false,message:e.message});}}
-    else{try{const key=v.tool+JSON.stringify(v.args);if(turn?.writes.has(key)){recordResult(v.tool,{ok:false,message:'本轮已尝试该写入，请勿重复执行'});continue;}const plan=runtime.prepare(v.tool,v.args);if(canAutoExecute(plan,turn?.text,turn?.priorReply)){if(executeWrite(plan,null,token))continue;if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','提醒尚未设置成功，请查看上方失败原因。已成功的操作保留，不会重复创建。');setBusy(false);return;}confirmPlan(plan,cfg,token,remaining);return;}catch(e){recordResult(v.tool,{ok:false,message:e.message});}}
+    else{try{
+     if(v.tool==='set_reminder'&&parseReminderTimeSpec(v.args.time,Date.now()).status==='ambiguous'){
+      v.args={...v.args,time:await chooseReminderTime(v.args.time,token)};
+      if(token!==generation||closed)return;
+     }
+     const key=v.tool+JSON.stringify(v.args);if(turn?.writes.has(key)){recordResult(v.tool,{ok:false,message:'本轮已尝试该写入，请勿重复执行'});continue;}const plan=runtime.prepare(v.tool,v.args);if(canAutoExecute(plan,turn?.text,turn?.priorReply)){if(executeWrite(plan,null,token))continue;if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','提醒尚未设置成功，请查看上方失败原因。已成功的操作保留，不会重复创建。');setBusy(false);return;}confirmPlan(plan,cfg,token,remaining);return;}catch(e){if(token!==generation||closed)return;if(e.cancelled){bubble('ai','已取消本次提醒设置，已完成的操作保留。');setBusy(false);return;}recordResult(v.tool,{ok:false,message:e.message});}}
    }
    if(token===generation&&!closed){if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','已达到本轮工具调用上限，提醒尚未设置成功。已完成的操作保留。');else if(memoryAnalysisPartial('已达到本轮工具调用上限')){}else if(turn?.success)trace('已有结果已保留 · 后续分析达到上限');else bubble('ai','本轮工具调用达到上限。可以继续描述下一步。');setBusy(false);}
   }catch(e){if(token===generation&&!closed){if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','提醒尚未设置成功：'+(e.format?'模型工具格式未通过校验':e.message||'请求失败')+'。已完成的操作保留。');else if(memoryAnalysisPartial(e.format?'模型回复格式未通过校验':e.message||'请求失败')){}else if(turn?.success)trace('已有结果已保留 · '+(e.format?'后续文字未能生成':'后续请求未完成'));else bubble('ai',e.name==='AbortError'?'请求超时，请重试。':e.message||'模型请求失败');setBusy(false);}}
@@ -1043,6 +1067,28 @@
 
  // Direct reminder workflow: reuse the existing local time parser and guarded tools.
  // Do not create a second Todo while continuing an earlier reminder.
+ // An AM/PM decision pauses the existing operation, not the entire task.
+ function chooseReminderTime(raw,token,work=null,paint=null){
+  const parsed=parseReminderTimeSpec(raw,Date.now());
+  if(parsed.status!=='ambiguous')return Promise.resolve(raw);
+  if(!parsed.choices?.length)return Promise.reject(Error('原日期的两个时间均已过去，请指定未来日期'));
+  if(work){work.phase='waiting';paint?.();}
+  setBusy(true,'等待你的选择');
+  const form={title:'确认提醒时间',questions:[{id:'reminder_period',label:'请选择上午或下午（日期如下）',multiple:false,options:parsed.choices.map(({id,label,detail})=>({id,label,detail}))}]};
+  return new Promise((resolve,reject)=>{
+   const cancel=()=>reject(Object.assign(Error('已取消提醒时间选择'),{cancelled:true}));
+   choiceForm(form,answers=>{
+    if(token!==generation||closed){cancel();return;}
+    const choice=parsed.choices.find(c=>c.id===answers[0]?.selected?.[0]);
+    if(!choice){cancel();return;}
+    const check=parseReminderTimeSpec(choice.time,Date.now());
+    if(check.status!=='ok'){reject(Error(check.message||'时间已过，请重新选择'));return;}
+    recordResult('clarify',{ok:true,answers:[{id:'reminder_period',selected:[choice.id],labels:[choice.detail],time:choice.time}]});
+    if(work){work.phase='running';paint?.();}
+    setBusy(true,'继续设置提醒…');resolve(choice.time);
+   },cancel);
+  });
+ }
  function explicitReminderIntent(text){const s=String(text||'').trim();return !/不要|别|不用|取消|假设|举例|怎么|如何|是否|测试|[?？]/.test(s)&&/提醒我|(?:设置|设定|补上|补设|加上|添加|继续设置).{0,8}提醒/.test(s);}
  function localReminderIntent(text,entries){
   const s=String(text||'').trim();if(!explicitReminderIntent(s)||/并且|然后|另外|同时|以及|[；;\n]/.test(s))return null;
@@ -1062,8 +1108,13 @@
  function runLocalReminder(intent,token){
   setBusy(true,'核对提醒任务…');
   const fail=message=>{bubble('ai',message);setBusy(false);};
+  if(intent.action==='reminderClarification'&&intent.intent){
+   chooseReminderTime(intent.intent.reminderTime,token).then(time=>{if(token===generation&&!closed)runLocalReminder({...intent.intent,reminderTime:time},token);},e=>{if(token===generation&&!closed)fail(e.message);});return;
+  }
   if(intent.action==='reminderClarification'){fail(intent.message||'请确认具体提醒时间。');return;}
-  const parsed=parseReminderTimeSpec(intent.reminderTime,Date.now());if(parsed.status!=='ok'){fail(parsed.message||'提醒时间不明确');return;}
+  const parsed=parseReminderTimeSpec(intent.reminderTime,Date.now());
+  if(parsed.status==='ambiguous'&&parsed.choices?.length){chooseReminderTime(intent.reminderTime,token).then(time=>{if(token===generation&&!closed)runLocalReminder({...intent,reminderTime:time},token);},e=>{if(token===generation&&!closed)fail(e.message);});return;}
+  if(parsed.status!=='ok'){fail(parsed.message||'提醒时间不明确');return;}
   let row=null;
   try{
    if(intent.action==='resumeReminder'){
@@ -1290,6 +1341,9 @@
    if(w.receipts.some(r=>r.key===key))return;
    if(w.inflight&&w.inflight!==key)throw Error('上次写入状态不明确，已停止以避免重复');
    if(w.inflight&&name!=='set_reminder')throw Error('上次写入回执缺失，请先核查操作历史，未自动重放');
+   if(name==='set_reminder'&&parseReminderTimeSpec(args.time,Date.now()).status==='ambiguous'){
+    args={...args,time:await chooseReminderTime(args.time,token,w,paint)};ensure();
+   }
    const plan=runtime.prepare(name,args);
    if(confirm)await workConsent(w,plan.summary,false,paint);
    ensure();verifyWork(w);
@@ -1366,7 +1420,7 @@
       const reply=await ask('只完成当前步骤的分析，基于材料返回 {"reply":"Markdown 正文"}，不预告或宣称后续操作已经完成。',raw=>{const v=parseReply(raw);if(!v.reply||pendingOnly(v.reply)||NexaAgentClient.controlLike(v.reply))throw Error('未获得分析正文');return v.reply;},data);
       ensure();bubble('ai',reply);history.push({role:'assistant',content:JSON.stringify({reply})});(w.results??=[]).push({reply:reply.slice(0,6000)});
      }else if(!w.receipts.some(x=>x.key==='step'+index)){
-      const a=await ask(systemPrompt(new Date().toLocaleString('zh-CN'))+' 现在仅为第 '+(index+1)+' 步生成一个 '+tool+' 的 tool/args 对象。目的为 '+s.purpose+'。不能猜测 ID 或时间，不执行后续步骤。如信息不足输出 reply 说明缺失项。',raw=>{const v=parseReply(raw);if(v.tool!==tool)throw Error(v.reply?.slice(0,120)||'工具不符合计划');return v.args;},data);
+      const a=await ask(systemPrompt(new Date().toLocaleString('zh-CN'))+' 现在仅为第 '+(index+1)+' 步生成一个 '+tool+' 的 tool/args 对象。目的为 '+s.purpose+'。不能猜测 ID 或时间，不执行后续步骤。已知真实待办 ID、但提醒时间仅缺上午/下午时，set_reminder 的 time 使用用户原始表达，由本地选择卡片确认，禁止猜测或用 reply 追问。其他信息不足输出 reply 说明缺失项。',raw=>{const v=parseReply(raw);if(v.tool!==tool)throw Error(v.reply?.slice(0,120)||'工具不符合计划');return v.args;},data);
       ensure();
       if(readOnly(tool)){
        const r=runtime.read(tool,a);if(!r.ok)throw Error(r.message||'读取失败');
@@ -1990,7 +2044,7 @@
  function initHistory(){sessions=loadSessions();const saved=sessions[0];currentSessionId=newSession().id;currentSessionSentAt=null;if(saved)switchSession(saved.id);}
  function onOpen(){if(!closed)return;pageContext=capturePageContext();closed=false;syncAppWakeEnabled();++lifecycle;clearTimeout(hideTimer);modal.classList.remove('agent-closing');sheet.inert=false;if(!modal.contains(document.activeElement))previousFocus=document.activeElement;
   modal.classList.add('active');modal.setAttribute('aria-hidden','false');document.body.classList.add('nexa-agent-visible');
-  sheet.style.setProperty('--agent-drag','0px');void sheet.offsetWidth;modal.classList.add('agent-open');sheet.focus({preventScroll:true});jumpLatest();window.NexaAgentRich?.start();syncLatestButton();}
+  sheet.style.setProperty('--agent-drag','0px');void sheet.offsetWidth;modal.classList.add('agent-open');syncComposerSize();sheet.focus({preventScroll:true});jumpLatest();window.NexaAgentRich?.start();syncLatestButton();}
  function onClose(afterClose){
   finishSessionDissolve?.();latestEpoch++;resetLatestIntent();cancelLatestMotion();setLatestVisibility(false);
   NexaAgentOutput.closeExpanded?.();
