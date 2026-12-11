@@ -1097,7 +1097,7 @@
  function memoryListPanel(files=NexaAgentMemory.names,source=false){
   const state=memory.snapshot(),p=panel(source?'本轮读取来源':'记忆空间',source?'实际读取的 '+files.length+' 份文档 · 点击查看或编辑':'本地实际文件 · '+files.length+' 份 · 待确认 '+state.pending.length+' 条');
   memoryPanelMeta.set(p,{files:files.slice(),source});p.classList.add('nexa-agent-memory-list');
-  for(const file of files){const b=button('',()=>{if(!busy&&!memory.blocked())openMemoryDoc(file);}),info=document.createElement('span'),title=document.createElement('strong'),sub=document.createElement('small'),arrow=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(arrow.namespaceURI,'path');b.className='nexa-agent-record';title.textContent=file;const body=state.docs[file];sub.textContent=NexaAgentMemory.descriptions[file]+' · '+body.length+' 字符'+(body===NexaAgentMemory.defaults[file]?' · 初始文档':' · 已编辑');info.append(title,sub);arrow.setAttribute('viewBox','0 0 16 16');arrow.setAttribute('aria-hidden','true');path.setAttribute('d','M6 3.5 10.5 8 6 12.5');arrow.append(path);b.append(info,arrow);p.append(b);}
+  for(const file of files){const b=button('',()=>{if(!busy&&!memory.blocked())openMemoryDoc(file,'chat');}),info=document.createElement('span'),title=document.createElement('strong'),sub=document.createElement('small'),arrow=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(arrow.namespaceURI,'path');b.className='nexa-agent-record';title.textContent=file;const body=state.docs[file];sub.textContent=NexaAgentMemory.descriptions[file]+' · '+body.length+' 字符'+(body===NexaAgentMemory.defaults[file]?' · 初始文档':' · 已编辑');info.append(title,sub);arrow.setAttribute('viewBox','0 0 16 16');arrow.setAttribute('aria-hidden','true');path.setAttribute('d','M6 3.5 10.5 8 6 12.5');arrow.append(path);b.append(info,arrow);p.append(b);}
   return p;
  }
  function memoryAnalysisRead(v){
@@ -1157,28 +1157,32 @@
   if(!NexaWork.validateSaved(w))return;
   if(restored&&!['done','failed','paused'].includes(w.phase)){w.phase='paused';w.error='上次执行已中断，继续前会重新核验。';}
   const el=(tag,cls,text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
-  const card=el('section','nx-plan'),title=el('strong','nx-title'),count=el('div','nx-count','总体进度'),num=el('b',''),bar=el('div','nx-bar'),ink=el('i',''),err=el('div','nx-error');
+  const card=el('section','nx-plan'),head=el('div','nx-plan-head'),title=el('strong','nx-title'),count=el('div','nx-count','总体进度'),num=el('b',''),bar=el('div','nx-bar'),ink=el('i',''),err=el('div','nx-error'),rule=el('div','nx-plan-rule');
+  const headState=makeTraceStateIcon(true);headState.setAttribute('aria-hidden','true');head.append(headState,title);rule.setAttribute('aria-hidden','true');
   const resume=button('继续执行',()=>{if(!busy&&!closed&&!restoringSession&&card.parentNode===messages&&['failed','paused'].includes(w.phase))launchWork(w,card);});
   bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','总体进度');count.append(num);bar.append(ink);title.setAttribute('aria-live','polite');
-  card.append(title,count,bar,err,resume);messages.append(card);
+  card.append(head,count,bar,rule,err,resume);messages.append(card);
   const rows=[];
   function paint(){
-   const n=w.done.length,total=w.steps.length;
-   title.textContent=({running:'正在执行',done:'已完成',paused:'已暂停',failed:'未完成',waiting:'等待确认 · '})[w.phase]+w.title;
-   num.textContent=total?n+' / '+total:'规划中';bar.setAttribute('aria-valuemax',String(total||1));bar.setAttribute('aria-valuenow',String(n));ink.style.width=(total?100*n/total:0)+'%';
+   const n=w.done.length,total=w.steps.length,phaseKey=w.phase;
+   card.dataset.phase=phaseKey;
+   const heading=({running:'正在执行',done:'已完成',paused:'已暂停',failed:'未完成',waiting:'等待确认 · '})[phaseKey]+w.title;
+   if(title.textContent!==heading)title.textContent=heading;
+   setTraceStateIcon(headState,({running:'running',done:'success',paused:'cancelled',failed:'failure',waiting:'unknown'})[phaseKey]||'unknown',!reduceMotion()&&!!headState.dataset.state);
+   const countText=total?n+' / '+total:'规划中';if(num.textContent!==countText)num.textContent=countText;bar.setAttribute('aria-valuemax',String(total||1));bar.setAttribute('aria-valuenow',String(n));ink.style.width=(total?100*n/total:0)+'%';
    for(const [i,s] of w.steps.entries()){
     const phase=i<n?'done':i===n?w.phase:'queued';
     let row=rows[i];
     if(!row){row=el('div','nx-step');row.append(el('i',''),el('span','',s.label),el('small',''));card.insertBefore(row,err);rows.push(row);}
-    if(row.dataset.phase===phase){row.children[1].textContent=s.label;continue;}row.children[1].textContent=s.label;
+    if(row.children[1].textContent!==s.label)row.children[1].textContent=s.label;if(row.dataset.phase===phase)continue;
     row.dataset.phase=phase;const icon=row.firstChild;
     icon.setAttribute('aria-label',({done:'已完成',queued:'待执行',failed:'未完成',paused:'已暂停',waiting:'待确认',running:'执行中'})[phase]);
     let slot=icon.firstElementChild;
     if(!slot){slot=makeTraceStateIcon(true);icon.append(slot);}
-    setTraceStateIcon(slot,({done:'success',running:'running',failed:'failure',queued:'queued',waiting:'unknown',paused:'cancelled'})[phase]||'unknown',!reduceMotion()&&w.phase!=='done'||slot.dataset.state==='running'&&!reduceMotion());
+    setTraceStateIcon(slot,({done:'success',running:'running',failed:'failure',queued:'queued',waiting:'unknown',paused:'cancelled'})[phase]||'unknown',!reduceMotion()&&!!slot.dataset.state);
     row.lastChild.textContent=({running:'执行中',waiting:'待确认',paused:'已暂停',failed:'未完成'})[phase]||'';
    }
-   err.textContent=w.error||'';resume.hidden=!['failed','paused'].includes(w.phase);
+   if(err.textContent!==(w.error||''))err.textContent=w.error||'';resume.hidden=!['failed','paused'].includes(w.phase);
   }
   workMeta.set(card,{w,paint,card});paint();return card;
  }
@@ -1481,7 +1485,7 @@
  let readerOpen=false,drawerOpen=false,readerMeta=null;
  const reader=document.createElement('section');reader.className='nexa-agent-reader';reader.setAttribute('role','dialog');reader.setAttribute('aria-label','文档预览');reader.setAttribute('aria-hidden','true');reader.inert=true;
  const readerHeader=document.createElement('header'),readerTitle=document.createElement('strong'),readerHint=document.createElement('small');
- let memoryPage=null,memoryEditing=false;
+ let memoryPage=null,memoryEditing=false,memoryOrigin='workspace';
  const readerBack=button('返回',()=>readerGoBack()),readerBody=document.createElement('article'),readerActions=document.createElement('footer');
  readerHeader.append(readerBack,readerTitle);readerBody.className='nexa-agent-reader-body';reader.append(readerHeader,readerHint,readerBody,readerActions);sheet.append(reader);
  function showPdfPage(meta,index){const id='pdf_'+Date.now()+'_'+(++pdfSeq);pdfRequest={id,meta,index};readerBody.replaceChildren();const loading=document.createElement('p');loading.textContent='正在渲染实际 PDF 页面…';readerBody.append(loading);try{AndroidBridge.previewAgentPdf(id,meta.file.id,index);}catch(_){loading.textContent='无法渲染 PDF，请使用正文或外部应用查看';}}
@@ -1505,7 +1509,7 @@
   reader.append(layer);readerConfirm={layer,focus};void layer.offsetWidth;layer.classList.add('is-visible');cancel.focus({preventScroll:true});
  }
  function openReader(meta){
-  closeReaderConfirm();memoryPage=null;memoryEditing=false;readerBody.classList.remove('nexa-memory-body');
+  closeReaderConfirm();memoryPage=null;memoryEditing=false;memoryOrigin='workspace';readerBody.classList.remove('nexa-memory-body');
   toggleAttachment(false);closeMenu();closeDrawer();readerMeta=meta;readerTitle.textContent=meta.file?.name||meta.title+'.'+meta.format;readerBody.replaceChildren();readerActions.replaceChildren();
   const format=String(meta.format).toLowerCase(),content=String(meta.content||'');
   readerHint.textContent=['docx','pdf','html'].includes(format)?'正文预览 · 导出后的分页、版式可能不同':format.toUpperCase()+' · 本地预览';
@@ -1515,7 +1519,7 @@
   if(meta.file){readerActions.append(button('保存文件',()=>fileAction(meta,'save'),true),button('分享',()=>fileAction(meta,'share')),button('其他应用打开',()=>fileAction(meta,'open')));}
   readerBody.scrollTop=0;input.blur();readerOpen=true;reader.inert=false;reader.setAttribute('aria-hidden','false');reader.classList.add('is-open');syncLatestButton();readerBack.focus({preventScroll:true});if(format==='pdf'&&meta.file?.id&&typeof window.AndroidBridge?.previewAgentPdf==='function')showPdfPage(meta,0);
  }
- function closeReader(){if(!readerOpen)return;closeReaderConfirm();memoryPage=null;memoryEditing=false;readerBody.classList.remove('nexa-memory-body');if(reader.contains(document.activeElement))document.activeElement.blur();readerOpen=false;readerMeta=null;pdfRequest=null;reader.inert=true;reader.setAttribute('aria-hidden','true');reader.classList.remove('is-open');syncLatestButton();}
+ function closeReader(){if(!readerOpen)return;closeReaderConfirm();memoryPage=null;memoryEditing=false;memoryOrigin='workspace';readerBody.classList.remove('nexa-memory-body');if(reader.contains(document.activeElement))document.activeElement.blur();readerOpen=false;readerMeta=null;pdfRequest=null;reader.inert=true;reader.setAttribute('aria-hidden','true');reader.classList.remove('is-open');syncLatestButton();}
 
  // Memory workspace is an independent navigation destination, using the existing sanitized Markdown reader.
  function versionPreview(c,v){
@@ -1528,7 +1532,7 @@
  }
  function openVersions(file=null,focus=null,resultMessage=''){
   if(busy){feedback('请等待当前操作结束');return;}
-  openReader({title:'操作历史',format:'txt',content:''});memoryPage=file?'versions/'+file:'versions';
+  const origin=file?memoryOrigin:'workspace';openReader({title:'操作历史',format:'txt',content:''});memoryOrigin=origin;memoryPage=file?'versions/'+file:'versions';
   readerTitle.textContent=file?file+' · 版本历史':'操作与版本历史';readerBody.classList.add('nexa-memory-body');readerBody.replaceChildren();
   const list=versions.list().filter(e=>!file||e.changes.some(c=>c.kind==='memory'&&c.id===file));
   readerHint.textContent=versions.blocked()?'历史读取异常，已保护原文件':'本机最近 100 次变更 · 最多 150 万字符';
@@ -1586,7 +1590,7 @@
  }
  function memoryButton(title,fn,primary=false){return button(title,fn,primary);}
  function memoryError(e){readerHint.textContent=String(e?.message||'记忆操作未完成');}
- function readerGoBack(){if(closeReaderConfirm())return;if(memoryPage==='versions'){closeReader();openDrawer();return;}if(memoryPage?.startsWith('versions/')){openMemoryDoc(memoryPage.slice(9));return;}if(memoryEditing){const file=memoryPage;confirmReader('放弃编辑？','未保存的修改不会保留。',()=>openMemoryDoc(file),'放弃编辑');return;}if(memoryPage&&memoryPage!=='home'){openMemoryHome();return;}if(memoryPage==='home'){closeReader();openDrawer();return;}closeReader();}
+ function readerGoBack(){if(closeReaderConfirm())return;if(memoryPage==='versions'){closeReader();openDrawer();return;}if(memoryPage?.startsWith('versions/')){openMemoryDoc(memoryPage.slice(9),memoryOrigin);return;}if(memoryEditing){const file=memoryPage,origin=memoryOrigin;confirmReader('放弃编辑？','未保存的修改不会保留。',()=>openMemoryDoc(file,origin),'放弃编辑');return;}if(memoryPage&&memoryPage!=='home'){if(memoryOrigin==='chat')closeReader();else openMemoryHome();return;}if(memoryPage==='home'){closeReader();openDrawer();return;}closeReader();}
  function openMemoryHome(){
   if(busy){feedback('本轮任务结束后再编辑记忆');return;}
   openReader({title:'记忆空间',format:'md',content:''});memoryPage='home';readerTitle.textContent='记忆空间';readerBody.classList.add('nexa-memory-body');readerBody.replaceChildren();readerActions.replaceChildren();readerHint.textContent='本地长期记忆 · 跨会话使用';
@@ -1601,14 +1605,14 @@
   if(!state.pending.length){const empty=document.createElement('p');empty.className='nexa-memory-intro';empty.textContent='暂无候选。可以直接在对话中说“记住：以后待办按紧急程度排序”。';readerBody.append(empty);}
   for(const p of state.pending){const card=document.createElement('div'),t=document.createElement('p'),small=document.createElement('small'),actions=document.createElement('div');card.className='nexa-memory-candidate';t.textContent=p.text;small.textContent=p.file;actions.className='nexa-memory-candidate-actions';for(const [label,accept] of [['忽略',false],['确认记忆',true]]){const b=memoryButton(label,()=>{try{memory.review(p.id,accept);openMemoryHome();}catch(e){memoryError(e);}},accept);b.disabled=memory.blocked();actions.append(b);}card.append(small,t,actions);readerBody.append(card);}
  }
- function openMemoryDoc(file){
+ function openMemoryDoc(file,origin='workspace'){
   if(!NexaAgentMemory.names.includes(file))return;const text=memory.snapshot().docs[file];
-  openReader({title:file.replace(/\.md$/,''),format:'md',content:text});memoryPage=file;readerTitle.textContent=file;readerHint.textContent=NexaAgentMemory.descriptions[file]+' · Markdown';
+  openReader({title:file.replace(/\.md$/,''),format:'md',content:text});memoryOrigin=origin==='chat'?'chat':'workspace';memoryPage=file;readerTitle.textContent=file;readerHint.textContent=NexaAgentMemory.descriptions[file]+' · Markdown';
   readerActions.append(memoryButton('版本历史',()=>openVersions(file)),memoryButton('编辑',()=>editMemoryDoc(file),true),memoryButton('导出 MD',()=>exportMemoryDoc(file)));
  }
  function editMemoryDoc(file){
   if(busy||memory.blocked())return;memoryEditing=true;readerBody.replaceChildren();readerBody.classList.add('nexa-memory-body');const editor=document.createElement('textarea');editor.className='nexa-memory-editor';editor.value=memory.snapshot().docs[file];editor.maxLength=16000;editor.spellcheck=false;editor.setAttribute('aria-label','编辑 '+file);readerBody.append(editor);readerActions.replaceChildren();readerHint.textContent='编辑 Markdown 源文 · 保存后用于后续请求';
-  readerActions.append(memoryButton('取消',()=>readerGoBack()),memoryButton('保存',()=>{try{memory.edit(file,editor.value);editor.blur();openMemoryDoc(file);}catch(e){memoryError(e);}},true));
+  readerActions.append(memoryButton('取消',()=>readerGoBack()),memoryButton('保存',()=>{try{memory.edit(file,editor.value);editor.blur();openMemoryDoc(file,memoryOrigin);}catch(e){memoryError(e);}},true));
  }
  function exportMemoryDoc(file){
   const content=memory.snapshot().docs[file];if(!content.trim()){readerHint.textContent='空文档无法导出';return;}

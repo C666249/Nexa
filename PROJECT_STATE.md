@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.144 (versionCode 144)
+
+- Chat memory document links return directly to the existing chat; sidebar workspace retains hierarchical navigation. File editing and per-file history preserve entry origin. Work plan presented as a standalone rounded receipt card with title state glyph, actual count, slim progress track, divider, filled green checkmarks with original ink animation, and existing conditional resume action. Restored checks are static. No fabricated links or progress; Work executor, persistence, 143 interaction fixes, signer and FMV unchanged. Device visual acceptance pending.
+
 ## Stable 1.0.143 (versionCode 143)
 
 - Agent-only interaction/performance patch atop 142: native IME captures bottom intent once and avoids repeated rich scheduling; skip clock-only mutation follow, coalesce latest geometry checks, cache fixed canvas size. Jump touch isolation mirrors attachment control, pure stationary opacity fade with original landing curve. Manual trace disclosure cancels automatic follow and preserves reading position; existing curtain row order, easing and height preserved. Stable signing, data, Work modules and FMV unchanged. Physical-device FPS and IME acceptance pending.

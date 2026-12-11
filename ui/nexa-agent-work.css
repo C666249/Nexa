@@ -49,3 +49,28 @@
 .ai-chat-modal.nexa-agent .nx-plan .nx-step[data-phase=queued] i:before{grid-area:1/1}
 .ai-chat-modal.nexa-agent .nx-plan .nx-step[data-phase=queued] .nexa-trace-state{grid-area:1/1}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nx-plan .nx-step .nexa-trace-state *{animation:none!important;transition:none!important;stroke-dashoffset:0!important}}
+
+/* Stable 144: standalone receipt card, persistent real-state glyphs, no invented action. */
+.ai-chat-modal.nexa-agent .nx-plan{
+ --nx-green:#14723e;--nx-muted:var(--agent-muted,#74777b);--nx-track:#e9eeea;
+ background:#fff;border:1px solid var(--agent-rule,#e6e8eb);border-radius:18px;
+ box-sizing:border-box;align-self:stretch;padding:15px 14px;gap:12px;line-height:1.55;
+ color:var(--agent-ink,#232426);
+}
+.ai-chat-modal.nexa-agent .nx-plan .nx-plan-head{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.ai-chat-modal.nexa-agent .nx-plan .nx-title{font-size:20px;font-weight:720;line-height:1.4;min-width:0}
+.ai-chat-modal.nexa-agent .nx-plan .nx-plan-head>.nexa-trace-state{width:19px;height:28px;flex:0 0 19px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-count{font-size:13px;gap:8px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-count b{font-size:13px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-bar{height:3px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-bar i{background:var(--nx-green)}
+.ai-chat-modal.nexa-agent .nx-plan .nx-plan-rule{height:1px;background:var(--agent-rule,#e6e8eb);margin:3px 0}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step{color:inherit;gap:10px;min-height:23px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step[data-phase=queued]{color:var(--nx-muted)}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step[data-phase=queued] i:before{background:transparent;border:1.5px solid #9ca4a0;box-sizing:border-box}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step>small{font-size:12px}
+.ai-chat-modal.nexa-agent .nx-plan .nexa-trace-state[data-state=success]>.nexa-trace-success{color:var(--nx-green)}
+.ai-chat-modal.nexa-agent .nx-plan .nexa-trace-state[data-ring=true]>.nexa-trace-success circle{fill:currentColor;stroke:none}
+.ai-chat-modal.nexa-agent .nx-plan .nexa-trace-state[data-ring=true]>.nexa-trace-success path{stroke:#fff;stroke-width:2.25}
+.ai-chat-modal.nexa-agent .nx-plan button{justify-self:stretch;width:100%;background:transparent;border:1px solid #d9ddda;color:inherit;min-height:36px;border-radius:999px}
+@media(prefers-color-scheme:dark){.ai-chat-modal.nexa-agent .nx-plan{background:var(--agent-surface,#fafaf9);--nx-track:#8883}}
