@@ -10,9 +10,13 @@ test('compact tables have no independent vertical scroll and ordinary cells stay
 test('latest entry pin is cancelled by interaction and search preserves explicit location',()=>{
  const from=j.indexOf(' function jumpLatest('),to=j.indexOf(' const reduceMotion=',from);
  let latestEpoch=0,manualScroll=false,follow=false,closed=false,currentSessionId='a';
- const jobs=[],messages={scrollHeight:1000,scrollTop:0,classList:{add(){},remove(){}}};
- const h=new Function('messages','requestAnimationFrame','setTimeout', 'let latestEpoch=0,manualScroll=false,follow=false,closed=false,currentSessionId="a";function resetLatestIntent(){}'+j.slice(from,to)+';return {jumpLatest,cancel(){latestEpoch++;}}')(messages,f=>jobs.push(f),f=>jobs.push(f));
- h.jumpLatest();a.equal(messages.scrollTop,1000);h.cancel();messages.scrollTop=10;while(jobs.length)jobs.shift()();a.equal(messages.scrollTop,10);
+ const jobs=[];let top=0,writes=0,ime=false;
+ const messages={scrollHeight:1000,clientHeight:300,get scrollTop(){return top;},set scrollTop(v){writes++;top=Math.max(0,Math.min(v,this.scrollHeight-this.clientHeight));},classList:{add(){},remove(){}}};
+ const modal={classList:{contains:k=>k==='agent-ime-tracking'&&ime}};
+ const h=new Function('messages','requestAnimationFrame','setTimeout','modal', 'let latestEpoch=0,manualScroll=false,follow=false,closed=false,currentSessionId="a";function resetLatestIntent(){}'+j.slice(from,to)+';return {jumpLatest,cancel(){latestEpoch++;}}')(messages,f=>jobs.push(f),f=>jobs.push(f),modal);
+ h.jumpLatest();a.equal(messages.scrollTop,700);while(jobs.length)jobs.shift()();a.equal(writes,1);
+ h.jumpLatest();h.cancel();messages.scrollTop=10;while(jobs.length)jobs.shift()();a.equal(messages.scrollTop,10);
+ ime=true;h.jumpLatest();while(jobs.length)jobs.shift()();a.equal(messages.scrollTop,10);
  a.match(j,/sheet\.focus\(\{preventScroll:true\}\);jumpLatest\(\)/);
  a.match(j,/if\(query\)\{locateHistory\(query\);follow=atBottom\(\);\}else jumpLatest\(\)/);
 });
