@@ -1,0 +1,38 @@
+.ai-chat-modal.nexa-agent .nx-plan{
+ --nx-green:#22714a;--nx-muted:#646968;--nx-track:#ecefed;
+ display:grid;align-self:stretch;min-width:0;gap:13px;color:var(--agent-ink,#191b1a);
+ padding:5px 3px 10px;line-height:1.55;font-size:15px;overflow-wrap:anywhere
+}
+.nx-plan .nx-title{font-size:18px;line-height:1.45;font-weight:720;letter-spacing:.01em}
+.nx-plan .nx-count,.nx-plan .nx-step{display:flex;gap:10px;align-items:center;color:var(--nx-muted)}
+.nx-plan .nx-count b{margin-left:auto;color:var(--nx-green);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.nx-plan .nx-bar{height:5px;background:var(--nx-track);border-radius:6px;overflow:hidden}
+.nx-plan .nx-bar i{display:block;background:#649783;height:100%;border-radius:6px;transition:width 420ms cubic-bezier(.18,.78,.24,1)}
+.nx-plan .nx-step{min-height:24px}
+.nx-plan .nx-step>span{flex:1;min-width:0}
+.nx-plan .nx-step small{font-size:14px;color:var(--nx-muted)}
+.nx-plan .nx-step[data-phase=running]{color:inherit}
+.nx-plan .nx-step i{width:17px;height:17px;display:grid;place-items:center;flex:none;font-style:normal}
+.nx-plan .nx-step svg{width:17px;height:17px;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.nx-plan .nx-step[data-phase=done] i{color:var(--nx-green)}
+.nx-plan .nx-step[data-phase=done] path{stroke-dasharray:20;animation:nxCheck .34s ease-out both}
+.nx-plan .nx-step[data-phase=running] svg{animation:nxSpin .95s steps(12,end) infinite}
+.nx-plan .nx-step[data-phase=queued] i:before{content:"";width:15px;height:15px;border-radius:50%;background:#6a6e6c}
+.nx-plan .nx-step[data-phase=failed] i,.nx-plan .nx-error{color:#b34e39}
+.nx-plan .nx-error{font-size:13px}
+.nx-plan .nx-error:empty,.nx-plan button[hidden]{display:none}
+.ai-chat-modal.nexa-agent .nx-plan button{justify-self:start;border-radius:18px;background:#6497831a;color:var(--nx-green);font-weight:600;padding:9px 16px}
+.nx-revision{padding:12px;border-radius:14px;background:#87928810;overflow-wrap:anywhere}
+.nx-revision summary{white-space:pre-line;cursor:pointer;font-size:14px;font-weight:600;line-height:1.65}
+.nx-revision pre{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:14px;padding:9px;border-radius:10px;background:#c6574910}
+.nx-revision pre:nth-of-type(even){background:#47986914}
+.nx-dates{display:flex;gap:10px;flex-wrap:wrap;margin-block:10px}
+.nx-dates label{display:grid;gap:6px;font-size:13px}
+.nx-dates input{color:inherit;background:#84938a14;padding:9px;border:0;border-radius:10px;font:inherit}
+@keyframes nxSpin{to{transform:rotate(360deg)}}
+@keyframes nxCheck{from{stroke-dashoffset:20}to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.nx-plan .nx-bar i,.nx-plan .nx-step svg,.nx-plan .nx-step path{transition:none!important;animation:none!important}}
+@media(prefers-color-scheme:dark){.ai-chat-modal.nexa-agent .nx-plan{--nx-green:#52aa81;--nx-muted:#868e8c;--nx-track:#8883}}
+.nx-preview{font-size:13px;line-height:1.65}
+.nx-preview summary{color:#307354;cursor:pointer}
+.nx-preview>div{max-height:145px;overflow:auto;overflow-wrap:anywhere}

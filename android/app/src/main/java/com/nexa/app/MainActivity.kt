@@ -60,6 +60,7 @@ class MainActivity : AppCompatActivity() {
     private var agentRichImeMoving = false
     private val agentArtifacts by lazy { AgentArtifactStore(this) }
     private val agentInputs by lazy { AgentInputStore(this) }
+    private val agentVersions by lazy { AgentHistoryStore(this, "nexa_agent_versions_v1.json") }
     private val agentHistory by lazy { AgentHistoryStore(this) }
     private val agentMemory by lazy { AgentMemoryStore(this) }
     private var agentPickId: String? = null
@@ -983,6 +984,15 @@ private fun setLauncherIcon(keyRaw: String): String {
 
     inner class AndroidBridge {
         @JavascriptInterface fun setAgentWakeEnabled(enabled:Boolean) { agentWakeEnabled = enabled }
+        @JavascriptInterface fun loadAgentVersions(): String = agentVersions.load()
+        @JavascriptInterface fun saveAgentVersions(raw: String): Boolean =
+            raw.length <= 1_500_000 && agentVersions.save(raw)
+        @JavascriptInterface fun verifyAgentReminder(idRaw: String, timeRaw: String): Boolean {
+            val id = idRaw.toLongOrNull() ?: return false
+            val time = timeRaw.toLongOrNull() ?: return false
+            val record = ReminderStore.get(this@MainActivity, id) ?: return false
+            return record.reminderAt == time && !record.fired
+        }
         @JavascriptInterface fun loadAgentHistory():String = agentHistory.load()
         @JavascriptInterface fun saveAgentHistory(raw:String):Boolean = agentHistory.save(raw)
         @JavascriptInterface fun loadAgentMemory():String = agentMemory.load()

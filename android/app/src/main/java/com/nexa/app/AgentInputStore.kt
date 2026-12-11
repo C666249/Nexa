@@ -124,8 +124,8 @@ internal class AgentInputStore(private val context: Context) {
 }
 
 /** Atomic private history snapshot; legacy WebView storage is retained for migration fallback. */
-internal class AgentHistoryStore(context: Context) {
-    private val file=AtomicFile(File(context.filesDir,"agent_history_v2.json"))
+internal class AgentHistoryStore(context: Context, name: String = "agent_history_v2.json") {
+    private val file=AtomicFile(File(context.filesDir,name))
     @Synchronized fun load(): String = try { val bytes=file.readFully();require(bytes.size<=24_000_000);String(bytes,Charsets.UTF_8) } catch (_:java.io.FileNotFoundException) { if(file.baseFile.exists()||File(file.baseFile.path+".bak").exists()) "!" else "" } catch (_:Exception) { "!" }
     @Synchronized fun save(raw: String): Boolean {
         val bytes=raw.toByteArray(Charsets.UTF_8)

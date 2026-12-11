@@ -24,7 +24,7 @@
   set_todo_category:['ids (array),category','Batch categorize exact Todo records.'],
   set_reminder:['id,time (user date/time expression)','Set Todo reminder, clarify ambiguous time.']
  };
- const allowed={memory_read:['file','offset'],memory_manage:['action','file','query','text'],delete_todo:['id'],delete_note:['id'],note_activity:['period'],todo_stats:['group'],read_note:['id'],open_target:['query','kind'],search_todos:['query','status','category','today','offset'],search_notes:['query','topic_id','offset'],list_topics:['query','offset'],create_todo:['text','category','items'],create_note:['title','content','topic_id'],create_topic:['title','parent_id'],merge_todos:['source_id','target_id'],move_note:['note_id','topic_id'],set_todo_status:['ids','status'],rename_todo:['id','text'],set_todo_category:['ids','category'],set_reminder:['id','time']};
+ const allowed={memory_read:['file','offset'],memory_manage:['action','file','query','text'],delete_todo:['id'],delete_note:['id'],note_activity:['period'],todo_stats:['group'],read_note:['id'],open_target:['query','kind'],search_todos:['query','status','category','today','offset'],search_notes:['query','topic_id','offset'],list_topics:['query','offset'],create_todo:['text','category','items','plannedAt'],create_note:['title','content','topic_id'],create_topic:['title','parent_id'],merge_todos:['source_id','target_id'],move_note:['note_id','topic_id'],set_todo_status:['ids','status'],rename_todo:['id','text'],set_todo_category:['ids','category'],set_reminder:['id','time']};
  const statusLabels={todo:'未完成','in-progress':'进行中',completed:'已完成'};
  const readOnly=n=>['search_todos','search_notes','list_topics','note_activity','todo_stats','read_note'].includes(n);
  function canAutoExecute(plan,text,priorReply=''){
@@ -33,6 +33,7 @@
   const yes=/^(?:是的?|对的?|好的?|嗯|可以|行|确定|确认|就这样|都要|都创建|全部创建|直接做|直接执行)[，。！!\s]*$/.test(raw);
   const intent=yes?String(priorReply||'').slice(0,6000):raw;
   if(yes&&!/(?:需要|要不要|是否|可以|帮你|为你|给你|替你|要我|确认)/.test(intent))return false;
+  if(n==='create_todo'&&own(a,'plannedAt'))return false;
   if(n==='create_todo')return /(?:创建|添加|新增|新建|记下|记个|记为|加入|列为|设为|做成|安排|生成|加个|加一条|加到).{0,45}(?:待办|任务|清单|事项|todo)|(?:待办|任务|清单|todo).{0,30}(?:创建|添加|新增|新建|记下)/i.test(intent);
   if(n==='create_note')return /(?:创建|添加|新增|新建|写|记|保存|整理成|生成|做成).{0,35}(?:笔记|note)|(?:笔记|note).{0,20}(?:创建|添加|新增|新建)/i.test(intent);
   if(n==='create_topic')return /(?:创建|添加|新增|新建).{0,35}(?:主题|目录)/.test(intent);
@@ -86,6 +87,10 @@
    return a;
   }
   if(name==='create_todo'||name==='rename_todo')a.text=str(input.text,'待办内容',1000);
+  if(name==='create_todo'&&own(input,'plannedAt')){
+   if(!Number.isSafeInteger(input.plannedAt)||input.plannedAt<0||input.plannedAt>8640000000000000)fail('待办日期无效');
+   a.plannedAt=input.plannedAt;
+  }
   if(name==='create_todo'){a.category=own(input,'category')?str(input.category,'分类',100):'全部';if(own(input,'items')){if(!Array.isArray(input.items)||!input.items.length||input.items.length>50)fail('清单需 1–50 条子项');a.items=input.items.map(x=>str(x,'子项',1000));}}
   if(name==='create_note'||name==='create_topic')a.title=str(input.title,'标题',300);
   if(name==='create_note'){a.content=own(input,'content')?str(input.content,'正文',12000,true):'';a.topic_id=id(input.topic_id,true);}
@@ -117,7 +122,7 @@
   const candidates=raw.candidates.map(x=>{
    if(!plain(x)||Object.keys(x).some(k=>!['id','tool','args','recommended'].includes(k))||!importTools.includes(x.tool)||typeof x.recommended!=='boolean')fail('候选写入类型无效');
    const key=str(x.id,'候选标识',64);if(used.has(key))fail('重复候选');used.add(key);
-   const args=validate(x.tool,x.args);if(args.content?.length>4000||args.items?.length>20)fail('候选内容过长，请拆成独立候选');
+   const args=validate(x.tool,x.args);if(own(args,'plannedAt'))fail('附件不能指定计划日期');if(args.content?.length>4000||args.items?.length>20)fail('候选内容过长，请拆成独立候选');
    const operation=x.tool+JSON.stringify(args);if(operations.has(operation))fail('重复写入候选');operations.add(operation);
    return {id:key,tool:x.tool,args,recommended:x.recommended};
   });
@@ -155,7 +160,7 @@
   let v;try{v=JSON.parse(s);}catch(e){fail('模型未返回有效 JSON，请重试或切换模型');}
   if(typeof v==='string'){let inner;try{inner=JSON.parse(v);}catch(_){}if(plain(inner)&&Object.keys(inner).every(k=>['tool','args'].includes(k))&&(readOnly(inner.tool)||inner.tool==='set_reminder'||inner.tool==='memory_manage'||inner.tool==='memory_read'))v=inner;}
   if(!plain(v))fail('模型响应必须是 JSON 对象');
-  if(own(v,'tool')){if(Object.keys(v).some(k=>!['tool','args'].includes(k)))fail('未声明字段');return {tool:v.tool,args:validate(v.tool,v.args)};}
+  if(own(v,'tool')){if(v.args&&own(v.args,'plannedAt'))fail('计划日期只能由本机设置');if(Object.keys(v).some(k=>!['tool','args'].includes(k)))fail('未声明字段');return {tool:v.tool,args:validate(v.tool,v.args)};}
   if(Object.keys(v).length===1&&own(v,'output'))return {output:Output.validateOutput(v.output)};
   if(Object.keys(v).length===1&&own(v,'import_selection'))return {import_selection:validateImportSelection(v.import_selection)};
   if(Object.keys(v).length===1&&own(v,'clarify'))return {clarify:validateClarify(v.clarify)};

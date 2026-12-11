@@ -72,7 +72,7 @@
  function execute(name,a){
   let rows=[],message='';
   if(name==='create_todo'){
-   let seq=nextTodoId();const t={id:seq++,text:a.text,category:a.category,status:'todo',createdAt:Date.now()};
+   let seq=nextTodoId();const t={id:seq++,text:a.text,category:a.category,status:'todo',createdAt:a.plannedAt??Date.now()};
    if(a.items){t.checklist=a.items.map(text=>({id:seq++,text,done:false}));t.checklistExpanded=true;}
    todos.unshift(t);prependNewTodoOrder(t);refreshTodo();rows=[{...todoRow(t),items:(t.checklist||[]).map(x=>String(x.text))}];message='已创建待办';
   }else if(name==='create_note'){
@@ -107,7 +107,7 @@
   }else if(name==='set_reminder'){
    const t=requireTodo(a.id),time=parseReminderTimeSpec(a.time,Date.now());if(time.status!=='ok')fail(time.message);
    const result=applyAiTodoReminder(t,time.timestamp);if(!result.saved)fail(result.message||'提醒未保存');
-   rows=[todoRow(t)];if(!result.ok)return {ok:false,message:'提醒已保存，但原生调度失败，请检查权限。',rows};
+   rows=[todoRow(t)];if(!result.ok||result.nativeResult!=='ok'||window.AndroidBridge?.verifyAgentReminder?.(String(a.id),String(time.timestamp))!==true)return {ok:false,message:'提醒已保存，但原生调度失败，请检查权限。',rows};
    message='已设置提醒 · '+result.label;
   }else fail('未知写入');
   return {ok:true,message,rows};

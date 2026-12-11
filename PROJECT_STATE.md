@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.138 (versionCode 138)
+
+- Agent plans with receipt-driven cards, guarded continuation, bounded local semantic ranking with citations, operation history and memory versions. New work/versions modules load before the existing Agent. Android private version journal and reminder record readback. See dev-logs/nexa-stable138.md for scope, limits and tests. Existing Stable identity and FMV unchanged.
+
 ## Stable 1.0.137 (versionCode 137)
 
 - History activity timestamps advance only when a user message is accepted for sending (including attachments/local commands). Browsing, switching, saving drafts, model/tool responses, confirmations, renaming and pinning do not move a conversation into today's date group. Existing updated timestamps retained; new unsent drafts use creation time. Archive sorted by activity, pin order independent. Previously overwritten dates cannot be reconstructed reliably. No change to FMV, data identity, or 136 motion/card fixes.
