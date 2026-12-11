@@ -1588,7 +1588,7 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-agent-progress-dock .nexa-agent-latest{left:50%;right:auto;bottom:2px;width:48px;height:48px;min-width:48px;min-height:48px;border:0;border-radius:50%;background:transparent;box-shadow:none;transform:translateX(-50%);animation:none}
 .ai-chat-modal.nexa-agent .nexa-agent-progress-dock.has-status .nexa-agent-latest{bottom:37px}
 .nexa-agent-latest-face{display:grid;place-items:center;width:35px;height:35px;box-sizing:border-box;border-radius:50%;border:1px solid #dce3e6;background:linear-gradient(145deg,#fff,#f2f5f7);color:#47596c;box-shadow:0 1px 3px #26394714,0 4px 13px #26394724,inset 0 1px 1px #fff;animation:nexaLatestFaceIn 260ms cubic-bezier(.18,.78,.24,1) both;transition:transform 180ms cubic-bezier(.18,.78,.24,1),box-shadow 180ms ease}
-.nexa-agent-latest:active .nexa-agent-latest-face{transform:scale(.91);box-shadow:0 1px 3px #26394712,inset 0 1px 1px #fff}
+/* The jump visibility layer is the sole owner of movement; no pressed scale or shadow rebound. */
 .nexa-agent-latest-face svg{width:17px;height:17px}
 @keyframes nexaLatestFaceIn{from{opacity:0;transform:translateY(5px) scale(.88)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-agent-green-grid i,.nexa-agent-latest-face{animation:none!important;transition:none!important}}
@@ -1726,9 +1726,11 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent [data-disclosure-motion=true]>.nexa-fmv-disclosure-chevron{transition:none!important}}
 
 /* Stable 133: persistent visibility lifecycle; no display:none, no replayed entrance. */
-.ai-chat-modal.nexa-agent .nexa-agent-progress-dock .nexa-agent-latest{opacity:0;visibility:hidden;pointer-events:none;transform:translateX(-50%) translateY(5px) scale(.94);transition:opacity 260ms cubic-bezier(.25,.65,.25,1),transform 280ms cubic-bezier(.25,.65,.25,1),visibility 0s linear 280ms;will-change:opacity,transform}
+.ai-chat-modal.nexa-agent .nexa-agent-progress-dock .nexa-agent-latest{opacity:0;visibility:hidden;pointer-events:none;transform:translateX(-50%) translateY(5px) scale(.94);transition:opacity 340ms cubic-bezier(.76,0,.82,.22),transform 340ms cubic-bezier(.76,0,.82,.22),visibility 0s linear 340ms;will-change:opacity,transform}
 .ai-chat-modal.nexa-agent .nexa-agent-progress-dock .nexa-agent-latest[data-visible=true]{opacity:1;visibility:visible;pointer-events:auto;transform:translateX(-50%) translateY(0) scale(1);transition:opacity 340ms cubic-bezier(.18,.78,.24,1),transform 340ms cubic-bezier(.18,.78,.24,1),visibility 0s}
 .ai-chat-modal.nexa-agent .nexa-agent-latest-face{animation:none!important}
+.ai-chat-modal.nexa-agent .nexa-agent-progress-dock .nexa-agent-latest .nexa-agent-latest-face,.ai-chat-modal.nexa-agent .nexa-agent-progress-dock .nexa-agent-latest:active .nexa-agent-latest-face{transform:none!important;transition:none!important;animation:none!important;-webkit-tap-highlight-color:transparent}
+.ai-chat-modal.nexa-agent .nexa-agent-progress-dock .nexa-agent-latest{-webkit-tap-highlight-color:transparent}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-agent-progress-dock .nexa-agent-latest{transition:none!important}}
 
 /* Stable 135: memory audit arrow rotates as a fixed-size HTML layer, isolated from
@@ -1741,3 +1743,10 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .ai-chat-modal.nexa-agent .nexa-memory-audit-rotor>svg.nexa-memory-audit-chevron{display:block;width:12px;height:12px;margin:0;color:inherit;transform:none!important;transition:none!important;animation:none!important;stroke-dasharray:none!important;stroke-dashoffset:0!important;pointer-events:none}
 .ai-chat-modal.nexa-agent .nexa-memory-audit-rotor>svg.nexa-memory-audit-chevron path{animation:none!important;stroke-dasharray:none!important;stroke-dashoffset:0!important}
 @media(prefers-reduced-motion:reduce){.ai-chat-modal.nexa-agent .nexa-memory-audit-toggle[data-disclosure-motion=true]>.nexa-memory-audit-rotor{transition:none!important}}
+
+/* Historical choice cards are read-only, preserving selection without implying write success. */
+.ai-chat-modal.nexa-agent .nexa-agent-choice-archive .nexa-agent-choice-option:disabled{opacity:1;cursor:default;pointer-events:none}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-archive-status{border-top:1px solid #dfe3e1;margin-top:9px;padding-top:9px;font-size:11px;line-height:1.45;color:#737d78}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-archive-status[data-state=confirmed]{color:#478160}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-archive-status[data-state=interrupted],.ai-chat-modal.nexa-agent .nexa-agent-choice-archive-status[data-state=unknown]{color:#8d785e}
+.ai-chat-modal.nexa-agent .nexa-agent-choice-legacy{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.6}

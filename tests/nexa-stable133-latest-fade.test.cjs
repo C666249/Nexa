@@ -16,7 +16,7 @@ test('visibility is idempotent, exit keeps canvas alive, quick reverse cancels r
  f.setLatestVisibility(false);[...timers.values()][0]();a.equal(f.state().latestGlyphLive,false);a.deepEqual(events.at(-1),['cancel']);
 });
 test('visible fade both ways, no face animation, preserve geometry and landing',()=>{
- a.match(c,/opacity 260ms cubic-bezier/);a.match(c,/opacity 340ms cubic-bezier/);a.match(c,/visibility 0s linear 280ms/);
+ a.match(c,/opacity 340ms cubic-bezier\(\.76,0,\.82,\.22\)/);a.match(c,/opacity 340ms cubic-bezier\(\.18,\.78,\.24,1\)/);a.match(c,/visibility 0s linear 340ms/);
  a.match(c,/nexa-agent-latest-face\{animation:none!important\}/);a.match(j,/point:1\.721,depth:\.65/);a.match(j,/remaining\*\(-Math\.expm1\(-dt\/65\)\)/);
  a.match(j,/if\(!latestVisible\)\{if\(!jumpIconFrame/);
  for(const p of ['nexa-agent.js','nexa.css'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));

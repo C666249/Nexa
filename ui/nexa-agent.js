@@ -155,10 +155,68 @@
   const {path,length}=ink;path.style.transition=initial||reduceMotion()?'none':'stroke-dashoffset '+(selected?280:210)+'ms cubic-bezier(.2,.65,.3,1)';
   path.style.strokeDashoffset=String(selected?0:length);
  }
+ // Choice archive stores only inert display data, not callbacks, tool args, or executable HTML.
+ const choiceHistoryMeta=new WeakMap();
+ function normalizeChoiceArchive(raw){
+  if(!raw||!['choice','confirm','legacy'].includes(raw.kind))return null;
+  const str=(v,n)=>typeof v==='string'?v.slice(0,n):'';
+  const state=['confirmed','cancelled','interrupted','unknown','pending'].includes(raw.state)?raw.state:'unknown';
+  const base={kind:raw.kind,title:str(raw.title,300)||'历史确认',state,importMode:raw.importMode===true};
+  if(raw.kind==='legacy')return {...base,text:str(raw.text,10000),state:'unknown'};
+  if(raw.kind==='confirm')return {...base,summary:str(raw.summary,12000),records:(Array.isArray(raw.records)?raw.records:[]).slice(0,50).map(r=>({title:str(r?.title,300),detail:str(r?.detail,1000),kind:str(r?.kind,40)}))};
+  if(!Array.isArray(raw.questions))return null;
+  let budget=180000;
+  const questions=raw.questions.slice(0,12).filter(q=>q&&typeof q.id==='string'&&Array.isArray(q.options)).map(q=>{
+   const seen=new Set(),options=q.options.slice(0,50).filter(o=>o&&typeof o.id==='string'&&!seen.has(o.id)&&seen.add(o.id)).map(o=>{
+    const label=str(o.label,12000),detail=str(o.detail,24000),remaining=Math.max(0,budget-label.length);budget=Math.max(0,remaining-detail.length);
+    return {id:o.id.slice(0,100),label,detail:detail.length>remaining?detail.slice(0,remaining)+'（历史内容已截断）':detail};
+   });
+   const selected=(Array.isArray(q.selected)?q.selected:[]).filter(id=>options.some(o=>o.id===id));
+   return {id:q.id.slice(0,100),label:str(q.label,1000),multiple:q.multiple===true,options,selected:q.multiple===true?[...new Set(selected)]:selected.slice(0,1)};
+  });
+  return {...base,questions};
+ }
+ function captureChoiceArchive(form,selections,state,importMode){
+  return normalizeChoiceArchive({kind:'choice',title:form.title,state,importMode,questions:form.questions.map(q=>({id:q.id,label:q.label,multiple:q.multiple,options:q.options.map(o=>({id:o.id,label:o.label,detail:o.detail})),selected:[...(selections.get(q.id)||[])]}))});
+ }
+ function legacyChoiceArchive(text){
+  const value=String(text||'').trim(),lines=value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  // Only reconstruct the card shell when old text unmistakably contains the old confirmation controls.
+  if(lines.length<3||!lines.some(x=>x==='取消')||!lines.some(x=>/^(确认选择|确认写入|确认执行)$/.test(x)))return null;
+  if(!lines.some(x=>/（(?:单选|多选)）$/.test(x))&&lines[0]!=='确认工具操作')return null;
+  return normalizeChoiceArchive({kind:'legacy',title:lines[0],text:lines.slice(1).filter(x=>!['取消','确认选择','确认写入','确认执行','编辑','完成编辑','全选','清空'].includes(x)).join('\n'),state:'unknown'});
+ }
+ function restoreChoiceArchive(raw){
+  const parsed=normalizeChoiceArchive(raw);if(!parsed)return;
+  // A process death cannot resume an old executable callback. Retain the question, not authority.
+  const data={...parsed,state:parsed.state==='pending'?'interrupted':parsed.state};
+  const p=panel(data.title,'');p.classList.add('nexa-agent-choice','choice-settled','nexa-agent-choice-archive');if(data.importMode)p.classList.add('nexa-agent-import');choiceHistoryMeta.set(p,data);
+  if(data.kind==='choice'){
+   for(const q of data.questions){
+    const group=document.createElement('fieldset');group.className='nexa-agent-choice-group';const legend=document.createElement('legend');legend.textContent=q.label+(q.multiple?'（多选）':'（单选）');group.append(legend);
+    for(const o of q.options){
+     if(data.importMode&&data.state==='confirmed'&&!q.selected.includes(o.id))continue;
+     const b=document.createElement('button');b.type='button';b.disabled=true;b.className='nexa-agent-choice-option';const selected=q.selected.includes(o.id);b.setAttribute('aria-pressed',String(selected));
+     const text=document.createElement('span');text.textContent=o.label;if(o.detail){const small=document.createElement('small');small.textContent=o.detail;text.append(small);}
+     const mark=document.createElement('span');mark.className='nexa-agent-choice-mark';mark.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10 8 14 16 5"/></svg>';b.append(text,mark);group.append(b);drawChoiceInk(measureChoiceInk(mark,selected),selected,true);
+    }
+    p.append(group);
+   }
+  }else if(data.kind==='confirm'){
+   const body=document.createElement('p');body.textContent=data.summary;p.append(body);
+   for(const r of data.records){const row=document.createElement('div');row.className='nexa-agent-record';const label=document.createElement('span');label.textContent=r.title||'记录';const detail=document.createElement('small');detail.textContent=r.detail||r.kind;label.append(detail);row.append(label);p.append(row);}
+  }else{
+   const body=document.createElement('p');body.className='nexa-agent-choice-legacy';body.textContent=data.text;p.append(body);
+  }
+  const status=document.createElement('div');status.className='nexa-agent-choice-archive-status';status.dataset.state=data.state;status.setAttribute('role','status');
+  status.textContent=({confirmed:'已确认选择 · 查看后续执行结果',cancelled:'已取消',interrupted:'历史确认已中断 · 请重新发起请求',unknown:'旧版历史记录 · 原选中状态不可恢复'})[data.state]||'历史记录';
+  p.append(status);return p;
+ }
  function choiceForm(form,onConfirm,onCancel,config={}){
   const p=panel(form.title,''),groups=[],selections=new Map(),inks=new WeakMap(),rows=[];
   p.classList.add('nexa-agent-choice');if(config.importMode)p.classList.add('nexa-agent-import');
-  let settled=false,editing=false,editors=[];
+  let settled=false,editing=false,editors=[],archiveState='pending';
+  const archive=()=>choiceHistoryMeta.set(p,captureChoiceArchive(form,selections,archiveState,!!config.importMode));
   for(const q of form.questions){
    const group=document.createElement('fieldset');group.className='nexa-agent-choice-group';
    const legend=document.createElement('legend');legend.textContent=q.label+(q.multiple?'（多选）':'（单选）');group.append(legend);
@@ -176,8 +234,8 @@
   // One bounded cascade; no repeating entry on selection changes, and no blocking input.
   if(!reduceMotion())rows.forEach(({b},i)=>{if(b.animate)b.animate([{clipPath:'inset(0 0 100% 0)',opacity:0},{clipPath:'inset(0)',opacity:1}],{duration:240,delay:Math.min(160,i*22),easing:'cubic-bezier(.18,.78,.24,1)',fill:'backwards'});});
   const controls=document.createElement('div');controls.className='nexa-agent-controls nexa-agent-confirm-actions';
-  const confirm=button(config.importMode?'确认写入':'确认选择',()=>{if(!settle())return;const answers=form.questions.map(q=>({id:q.id,selected:[...selections.get(q.id)]}));p.classList.add('choice-settled');if(config.importMode)retireUnselected();onConfirm(answers);},true);
-  const cancel=button('取消',()=>{if(settle()){p.classList.add('choice-settled');onCancel?.();}});
+  const confirm=button(config.importMode?'确认写入':'确认选择',()=>{if(!settle('confirmed'))return;const answers=form.questions.map(q=>({id:q.id,selected:[...selections.get(q.id)]}));p.classList.add('choice-settled');if(config.importMode)retireUnselected();onConfirm(answers);},true);
+  const cancel=button('取消',()=>{if(settle('cancelled')){p.classList.add('choice-settled');onCancel?.();}});
   const editButton=config.editFields?button('编辑',()=>toggleEdit()):null;
   let countLabel=null;
   if(config.importMode){
@@ -190,6 +248,7 @@
    const total=[...selections.values()].reduce((n,x)=>n+x.size,0);
    confirm.disabled=settled||editing||(config.importMode?total===0:groups.some(g=>!g.selected.size));
    if(countLabel)countLabel.textContent='已选 '+total+' / '+rows.length;
+   archive();if(!initial&&dockedChoice===p)saveSession();
   }
   function toggleEdit(){
    if(settled)return;
@@ -214,8 +273,8 @@
     anim.onfinish=()=>{b.hidden=true;anim.cancel();};
    });
   }
-  function settle(){if(settled)return false;settled=true;pending=null;p.querySelectorAll('button,input,textarea').forEach(b=>b.disabled=true);releaseChoice(p);return true;}
-  pending={cancel:()=>{if(settle()){p.classList.add('choice-settled');onCancel?.();}}};if(editButton)controls.append(cancel,editButton,confirm);else controls.append(cancel,confirm);p.append(controls);sync(true);dockChoice(p);scroll();return p;
+  function settle(state){if(settled)return false;settled=true;archiveState=state;archive();pending=null;p.querySelectorAll('button,input,textarea').forEach(b=>b.disabled=true);releaseChoice(p);saveSession();return true;}
+  pending={cancel:()=>{if(settle('cancelled')){p.classList.add('choice-settled');onCancel?.();}}};if(editButton)controls.append(cancel,editButton,confirm);else controls.append(cancel,confirm);p.append(controls);sync(true);dockChoice(p);saveSession();scroll();return p;
  }
  function importSelection(proposal,cfg,token){
   let currentProposal=proposal;const candidates=proposal.candidates,labels={create_todo:'待办',create_note:'笔记',set_reminder:'提醒'},questions=[];
@@ -281,8 +340,9 @@
  let jumpIconFrame=0,jumpPhase=0,jumpMorph=1,jumpTarget=1,jumpLast=0,jumpFrom=1,jumpSince=0;
  let latestVisible=false,latestGlyphLive=false,latestFadeTimer=0;
  function paintLatestGlyph(){
-  const rect=jumpCanvas.getBoundingClientRect(),dpr=Math.min(3,window.devicePixelRatio||1);
-  const w=Math.round(rect.width*dpr),h=Math.round(rect.height*dpr);if(!w||!h)return;
+  // Use the untransformed layout size; a visual fade must not resize the backing canvas.
+  const dpr=Math.min(3,window.devicePixelRatio||1);
+  const w=Math.round(jumpCanvas.clientWidth*dpr),h=Math.round(jumpCanvas.clientHeight*dpr);if(!w||!h)return;
   if(jumpCanvas.width!==w||jumpCanvas.height!==h){jumpCanvas.width=w;jumpCanvas.height=h;}
   const ctx=jumpCanvas.getContext('2d');if(!ctx)return;
   ctx.setTransform(w/24,0,0,h/24,0,0);ctx.clearRect(0,0,24,24);
@@ -325,7 +385,7 @@
    latestButton.dataset.visible='false';latestButton.setAttribute('aria-hidden','true');latestButton.tabIndex=-1;
    if(document.activeElement===latestButton)latestButton.blur();
    const retire=()=>{if(latestVisible)return;latestGlyphLive=false;cancelLatestGlyph();latestFadeTimer=0;};
-   if(reduceMotion())retire();else latestFadeTimer=setTimeout(retire,300);
+   if(reduceMotion())retire();else latestFadeTimer=setTimeout(retire,360);
   }
  }
  function syncLatestButton(){
@@ -791,13 +851,14 @@
  function confirmPlan(plan,cfg,token,remaining){
   const p=panel('确认工具操作',plan.summary);addRecords(p,plan.rows);
   const controls=document.createElement('div');controls.className='nexa-agent-controls nexa-agent-confirm-actions';let decided=false;
-  function settle(){if(decided)return false;decided=true;controls.querySelectorAll('button').forEach(b=>b.disabled=true);pending=null;releaseChoice(p);return true;}
-  pending={cancel:()=>{if(settle()){p.append(document.createTextNode('已取消'));recordResult(plan.name,{ok:false,cancelled:true});}}};
+  const archive=state=>choiceHistoryMeta.set(p,normalizeChoiceArchive({kind:'confirm',title:'确认工具操作',summary:plan.summary,records:plan.rows,state}));archive('pending');
+  function settle(state){if(decided)return false;decided=true;archive(state);controls.querySelectorAll('button').forEach(b=>b.disabled=true);pending=null;releaseChoice(p);saveSession();return true;}
+  pending={cancel:()=>{if(settle('cancelled')){p.append(document.createTextNode('已取消'));recordResult(plan.name,{ok:false,cancelled:true});}}};
   controls.append(button('取消',()=>{if(pending){pending.cancel();setBusy(false);}}),button('确认执行',()=>{
-   if(token!==generation||closed||!settle())return;
+   if(token!==generation||closed||!settle('confirmed'))return;
    setBusy(true,'执行已确认的操作…');if(executeWrite(plan,p,token)&&remaining>0)loop(cfg,token,remaining);else setBusy(false);
   },true));
-  p.append(controls);setBusy(true,'等待你的确认');dockChoice(p);
+  p.append(controls);setBusy(true,'等待你的确认');dockChoice(p);saveSession();
  }
  async function loop(cfg,token,remaining=10){
   try{
@@ -1079,10 +1140,11 @@
  function persistArchive(next){if(historyBlocked)return false;try{const raw=JSON.stringify(next);if(next.length>MAX_SESSIONS||raw.length>MAX_HISTORY_BYTES){historyWarning='历史容量已满，请删除不需要的会话；本次暂未保存';return false;}if(typeof window.AndroidBridge?.saveAgentHistory==='function'){if(!AndroidBridge.saveAgentHistory(raw))throw Error('save');}else localStorage.setItem(HISTORY_KEY,raw);historyWarning='';return true;}catch(_){historyWarning='历史保存失败，原有记录保留';return false;}}
  input.addEventListener('input',()=>{clearTimeout(draftTimer);draftTimer=setTimeout(saveSession,600);});
  window.addEventListener('pagehide',()=>{clearTimeout(draftTimer);saveSession();});
- function snapshotRows(){return [...messages.children].filter(n=>!n.matches('.nexa-agent-status,.agent-stream-preview,.nexa-agent-file-success')).map(n=>{
+ function snapshotRows(){return [...messages.children,...(dockedChoice&&!messages.contains(dockedChoice)?[dockedChoice]:[])].filter(n=>!n.matches('.nexa-agent-status,.agent-stream-preview,.nexa-agent-file-success')).map(n=>{
   const box=n.querySelector('.ai-chat__bubble');if(box)return {type:'message',role:n.classList.contains('ai-chat__msg--user')?'user':'ai',text:String(box.dataset.raw||box.textContent).slice(0,50000),attachments:sentFiles.get(n)||[]};
   const mem=memoryPanelMeta.get(n);if(mem)return {type:'memory',files:mem.files,source:mem.source===true};
   const receipt=receiptMeta.get(n);if(receipt)return {type:'receipt',data:receipt};
+  const choice=choiceHistoryMeta.get(n);if(choice)return {type:'choice',data:choice};
   const tr=traceMeta.get(n);if(tr)return {type:'trace',items:tr.map(x=>({...x})),elapsed:n.dataset.elapsed===undefined?null:Number(n.dataset.elapsed),outcome:n.dataset.outcome||null};
   const art=artifactMeta.get(n);if(art)return {type:'file',meta:{...art,content:String(art.content||'').length<=180000?art.content:''}};
   const search=searchMeta.get(n);if(search)return {type:'search',data:search};
@@ -1105,10 +1167,11 @@
   else if(row.type==='visual'&&row.data)visual(row.data);
   else if(row.type==='receipt'&&row.data?.ok===true&&Array.isArray(row.data.rows)){const p=panel('','');compactReceipt(p,row.data,true);}
   else if(row.type==='memory'&&Array.isArray(row.files)){const files=NexaAgentMemory.names.filter(n=>row.files.includes(n));if(files.length)memoryListPanel(files,row.source===true);}
+  else if(row.type==='choice')restoreChoiceArchive(row.data);
   else if(row.type==='trace')restoreTrace(row.items,row.elapsed,row.outcome);
   else if(row.type==='stat'&&validStatSnapshot(row.data?.name,row.data?.a,row.data?.result)){const d=row.data;showStats(d.name,d.a,d.result,{restored:true,mode:d.mode,legacyText:typeof d.legacyText==='string'?d.legacyText:''});}
   else if(row.type==='text'&&row.text&&legacyStatKind(row.text))restoreLegacyStats(row.text,legacyStatKind(row.text));
-  else if(row.type==='text'&&row.text){const block=document.createElement('div');block.className='nexa-agent-history-text';block.textContent=String(row.text);messages.append(block);}
+  else if(row.type==='text'&&row.text){const legacyChoice=legacyChoiceArchive(row.text);if(legacyChoice)restoreChoiceArchive(legacyChoice);else{const block=document.createElement('div');block.className='nexa-agent-history-text';block.textContent=String(row.text);messages.append(block);}}
  }catch(_){/* A corrupt historical block does not break the conversation. */}}}
  const drawerLayer=document.createElement('div');drawerLayer.className='nexa-agent-history-layer';drawerLayer.inert=true;drawerLayer.setAttribute('aria-hidden','true');
  const drawerShade=document.createElement('div');drawerShade.className='nexa-agent-history-shade';drawerShade.setAttribute('aria-hidden','true');

@@ -1,5 +1,10 @@
 # Nexa Project State
 
+## Stable 1.0.136 (versionCode 136)
+
+- Latest jump button entry and exit follow the same spatial/opacity trajectory in reverse: 340ms original cubic-bezier(.18,.78,.24,1) and mathematical reverse (.76,0,.82,.22). Remove independent press-scale/shadow rebound. Keep canvas backing dimensions based on stable layout and retire glyph after fade. Landing curve unchanged.
+- Structured, inert choice archives for single/multiple selections, memory confirmations, attachment import candidates and generic tool confirmation. Persist title/options/selection/confirmation or cancellation, including docked pending form; restore interrupted pending forms as read-only, never re-run old callbacks. Receipt takes priority on successful write. Old text-only confirmation cards restored as explicitly unknown-selection archival shells. No FMV changes. Device verification pending.
+
 ## Stable 1.0.135 (versionCode 135)
 
 - Version naming unified from this build onward: versionName 1.0.N, versionCode N; native installed-version label displays only versionName. Maintain increasing versionCode, package and signing identity. Historical releases unchanged.
