@@ -152,12 +152,19 @@
   $('nexaFavoriteSearch').addEventListener('input',e=>{favoriteSearch=e.target.value;favoriteLimit=SPACE_BATCH;renderFavoriteResults();});renderFavoriteResults();
  }
  function toolButton(label,sub,attrs){return '<button class="nexa-space-tool" '+attrs+'><span><strong>'+esc(label)+'</strong><small>'+esc(sub)+'</small></span><span class="nexa-space-tool-chevron">'+spaceIcon('chevron')+'</span></button>';}
+ function installedVersionLabel(bridge){
+  try{
+   const v=JSON.parse(bridge?.getNexaInstalledVersion?.()||'{}');
+   if(typeof v.versionName==='string'&&/^\d+\.\d+\.\d+$/.test(v.versionName)&&Number.isSafeInteger(v.versionCode)&&v.versionCode>0)return '当前版本 '+v.versionName+' · Stable '+v.versionCode;
+  }catch(_){}
+  return '当前版本无法读取';
+ }
  function renderTools(el){
   el.innerHTML=pageHead('工具与设置','常用工具独立成页，不再被上百条内容推到最底部。','')+
    '<section class="nexa-paper nexa-space-tools-group"><h2>个性化</h2>'+toolButton('应用图标','星芒 / 经典 N / 暖色清单','data-nx-app-icon')+toolButton('笔记工具栏自定义','调整常驻工具和更多工具的顺序','data-nx-toolbar')+'</section>'+
    '<section class="nexa-paper nexa-space-tools-group"><h2>效率工具</h2>'+toolButton('回收站','恢复误删任务或永久清理','data-nexa-action="recycle"')+toolButton('每日总结提醒','设置每天固定时间的总结提醒','data-nexa-action="reminders"')+toolButton('使用指南','查看手势与主要功能说明','data-nexa-action="help"')+'</section>'+
    '<section class="nexa-paper nexa-space-tools-group"><h2>数据</h2>'+toolButton('数据迁移与备份','完整导出或从备份恢复 Nexa','data-nx-migration')+'</section>'+
-   (window.AndroidBridge?.hasNexaStableUpdate?.()?'<section class="nexa-paper nexa-space-tools-group"><h2>应用更新</h2>'+toolButton('检查更新','从 GitHub 下载并覆盖安装','data-nx-stable-update')+'</section>':'');
+   (window.AndroidBridge?.hasNexaStableUpdate?.()?'<section class="nexa-paper nexa-space-tools-group"><h2>应用更新</h2>'+toolButton('检查更新',installedVersionLabel(window.AndroidBridge),'data-nx-stable-update')+'</section>':'');
  }
  function renderSpace(){
   safe(sync);const el=$('nexaSpace');if(!el)return;

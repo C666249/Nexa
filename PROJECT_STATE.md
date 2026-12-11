@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.128 (versionCode 134)
+
+- Settings > Check update subtitle reads installed package versionName and versionCode from Android PackageManager, displays `当前版本 1.0.128 · Stable 134` (dynamic values). Invalid/unavailable bridge shows explicit unavailable label. Existing Stable updater, signature, data, gestures, and FMV unchanged. This is a small settings-only release, not the planned Agent engine/retrieval/undo upgrade.
+
 ## Stable 1.0.127 (versionCode 133)
 
 - Latest-message button stays mounted; explicit visible state, reversible opacity/transform transitions and delayed glyph retirement. Jump suppresses reappearance throughout landing, paints before reveal, keeps outgoing icon unchanged and canvas active until fade finishes, stops hit testing immediately on exit. No changes to landing speed curve, arrow/orbit geometry, FMV, memory analysis or data. Reduced motion supported. Device visual acceptance pending.

@@ -1051,6 +1051,14 @@ private fun setLauncherIcon(keyRaw: String): String {
         }
         @JavascriptInterface fun hasNexaStableUpdate(): Boolean = packageName == NexaStableUpdater.PACKAGE
 
+        // Read the installed package, never the remote channel or a hard-coded label.
+        @Suppress("DEPRECATION")
+        @JavascriptInterface fun getNexaInstalledVersion(): String = try {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+            JSONObject().put("versionName", info.versionName ?: "").put("versionCode", code).toString()
+        } catch (_: Exception) { "{}" }
+
         @JavascriptInterface fun checkNexaStableUpdate() = runOnUiThread {
             NexaStableUpdater.check(this@MainActivity)
         }
