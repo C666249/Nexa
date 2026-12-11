@@ -498,7 +498,7 @@
   const arrow=document.createElementNS('http://www.w3.org/2000/svg','svg');arrow.setAttribute('viewBox','0 0 16 16');arrow.setAttribute('aria-hidden','true');arrow.setAttribute('class',className+' nexa-fmv-disclosure-chevron');const path=document.createElementNS(arrow.namespaceURI,'path');path.setAttribute('d','M4 6 L8 10 L12 6');arrow.append(path);return arrow;
  }
  function setDisclosureTarget(control,expanded,animate=true){
-  if(animate&&!reduceMotion()){const arrow=control.querySelector('.nexa-fmv-disclosure-chevron');if(arrow)void getComputedStyle(arrow).transform;control.dataset.disclosureMotion='true';}
+  if(animate&&!reduceMotion()){const arrow=control.querySelector('.nexa-memory-audit-rotor')||control.querySelector('.nexa-fmv-disclosure-chevron');if(arrow)void getComputedStyle(arrow).transform;control.dataset.disclosureMotion='true';}
   else delete control.dataset.disclosureMotion;
   control.setAttribute('aria-expanded',String(expanded));
  }
@@ -533,7 +533,7 @@
   if(typeof item.memoryText==='string'&&item.memoryText&&!NexaAgentMemory.secret(item.memoryText)){
    const more=button('',()=>toggleAudit()),caption=document.createElement('span');caption.textContent='查看记忆片段';
    more.className='nexa-memory-audit-toggle';more.setAttribute('aria-expanded','false');
-   const arrow=disclosureChevron('nexa-memory-audit-chevron');more.append(caption,arrow);
+   const arrow=disclosureChevron('nexa-memory-audit-chevron'),rotor=document.createElement('span');rotor.className='nexa-memory-audit-rotor';rotor.setAttribute('aria-hidden','true');rotor.append(arrow);more.append(caption,rotor);
    const shell=document.createElement('div');shell.className='nexa-memory-audit-shell';shell.hidden=true;
    const pre=document.createElement('div');pre.className='nexa-memory-audit-content';shell.append(pre);
    let expanded=false,motion=null;

@@ -1,5 +1,10 @@
 # Nexa Project State
 
+## Stable 1.0.135 (versionCode 135)
+
+- Version naming unified from this build onward: versionName 1.0.N, versionCode N; native installed-version label displays only versionName. Maintain increasing versionCode, package and signing identity. Historical releases unchanged.
+- Memory audit disclosure uses independent 14px HTML rotor around persistent SVG; isolate direct status icon CSS from nested audit icon, suppress inherited ink/press transforms, 180deg 420ms FMV easing, fixed center. Keep successful trace header unchanged. Device visual acceptance pending. Agent engine/retrieval/undo not included.
+
 ## Stable 1.0.128 (versionCode 134)
 
 - Settings > Check update subtitle reads installed package versionName and versionCode from Android PackageManager, displays `当前版本 1.0.128 · Stable 134` (dynamic values). Invalid/unavailable bridge shows explicit unavailable label. Existing Stable updater, signature, data, gestures, and FMV unchanged. This is a small settings-only release, not the planned Agent engine/retrieval/undo upgrade.
