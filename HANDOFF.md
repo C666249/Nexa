@@ -1,5 +1,13 @@
 # Agent Core Next 交接
 
+## 阶段 B · a812b4e6e43df62c9c77acf46dfffcce2ea4d364
+
+agent-core-next 已接入 WebView。ui/todo.html 加载脚本，nexa-agent.js 的 send → runNative 复用 153 上下文、卡片、workConsent、executeVersioned 和桥。ui/nexa-agent-native.js 负责原生模式的工具提案、执行和回读。普通问答、非专用多步骤请求优先走新路径，附件、记忆专项、直接提醒、打开、富输出和原 Work 恢复仍走旧入口。原生模式每批变更需明确确认。原始 153 直接模式仅在专用路径保留。服务商不接受原生参数时只在工具开始前回退，兼容模式写入另需确认。
+
+验证：node --test "tests/*.test.cjs" "tests/*.test.js" 385/385。35 份镜像逐字节一致，所有 ui/*.js 通过 node --check，Manifest XML 可解析。tests/harness-work.test.cjs 运行真实 Host、版本快照和 153 日期解析器，模拟存储、模型与原生桥。tools/harness-smoke.cjs 用 Playwright（NODE_PATH 指向已安装模块，CHROME_PATH 指向 Chrome）加载真实 todo.html，在临时浏览器上下文发消息，空检索后取消无写入，再确认后浏览器 localStorage 有 3 条待办、模拟桥有 3 条 20:00 调度，重载零自动请求。原生 Android 和真实服务商尚未验证。阶段 0 / A 的无签名 Actions 48972123575 / 48972440212 成功。阶段 B 的构建须核对 GitHub。
+
+回退到 eed2159 可恢复 153 的聊天入口，不回放写入。下一步优先复核恢复、正文误判、重复调用和供应商差异。严禁按旧 Work 步骤恢复 native 卡片。手测用例见下方及 AGENT_ARCHITECTURE.md。
+
 ## 阶段 A · 79bebc04474a19a93309028354c69afec5286c75
 
 已在 agent-core-next 实现 ui/agent-harness.js 的流式/整包解码、逐 ID 结果、参数纠错、轮次上限、取消与超时。nexa-agent-core.js 按处理器权限生成原生工具定义并共享 153 参数校验，nexa-agent-client.js 提供 DeepSeek Flash 和 Agnes 区域配置。镜像同步。此阶段未切换 UI 入口。
