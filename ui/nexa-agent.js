@@ -268,7 +268,7 @@
   // One bounded cascade; no repeating entry on selection changes, and no blocking input.
   if(!reduceMotion())rows.forEach(({b},i)=>{if(b.animate)b.animate([{clipPath:'inset(0 0 100% 0)',opacity:0},{clipPath:'inset(0)',opacity:1}],{duration:240,delay:Math.min(160,i*22),easing:'cubic-bezier(.18,.78,.24,1)',fill:'backwards'});});
   const controls=document.createElement('div');controls.className='nexa-agent-controls nexa-agent-confirm-actions';
-  const confirm=button(config.importMode?'确认写入':'确认选择',()=>{if(!settle('confirmed'))return;const answers=form.questions.map(q=>({id:q.id,selected:[...selections.get(q.id)]}));p.classList.add('choice-settled');if(config.importMode)retireUnselected();onConfirm(answers);},true);
+  const confirm=button(config.confirmLabel||(config.importMode?'确认写入':'确认选择'),()=>{if(!settle('confirmed'))return;const answers=form.questions.map(q=>({id:q.id,selected:[...selections.get(q.id)]}));p.classList.add('choice-settled');if(config.importMode)retireUnselected();onConfirm(answers);},true);
   const cancel=button('取消',()=>{if(settle('cancelled')){p.classList.add('choice-settled');onCancel?.();}});
   const editButton=config.editFields?button('编辑',()=>toggleEdit()):null;
   let countLabel=null;
@@ -1116,6 +1116,52 @@
  // Direct reminder workflow: reuse the existing local time parser and guarded tools.
  // Do not create a second Todo while continuing an earlier reminder.
  // An AM/PM decision pauses the existing operation, not the entire task.
+ function nativeChoose(form,token){
+  setBusy(true,'等待你的选择');
+  return new Promise((resolve,reject)=>{
+   const cancel=()=>reject(Object.assign(Error('已取消本次选择'),{cancelled:true}));
+   choiceForm(form,answers=>{
+    if(token!==generation||closed){cancel();return;}
+    setBusy(true,'根据你的选择继续…');resolve(answers);
+   },cancel);
+  });
+ }
+ // Only local, confirmed versions from the latest complete creation batch may be undone here.
+ function recentCreationUndo(w,token,all){
+  let preview;
+  try{preview=versions.previewCreationUndo(w);}catch(e){bubble('ai',e.message+'。请查看操作历史核对，未执行删除。');saveSession();return;}
+  const describe=r=>r.title+(r.reminderAt?' · 提醒 '+new Date(r.reminderAt).toLocaleString('zh-CN'):'');
+  const execute=ids=>{
+   if(token!==generation||closed)return;
+   setBusy(true,'撤销已确认的操作…');
+   const finish=beginTool('撤销最近待办创建');
+   try{
+    const r=versions.undoCreationBatch(w,preview,ids);
+    finish(r.marked?'success':'unknown');turn.success++;
+    compactReceipt(panel('',''),r);recordResult('undo_creation_batch',r);
+   }catch(e){finish('failure');bubble('ai',e.message||'撤销未完成，请核对实际记录');}
+   finally{setBusy(false);}
+  };
+  const question=all?'确认撤销全部 '+preview.length+' 项？':'你想撤销刚刚创建的哪些待办？';
+  setBusy(true,'等待你的选择');
+  if(all||preview.length===1){
+   const title='确认撤销',summary='将移除下列本次创建的待办及对应提醒，不影响其他待办：\n'+preview.map(describe).join('\n');
+   const p=panel(title,summary),controls=document.createElement('div');controls.className='nexa-agent-controls nexa-agent-confirm-actions';
+   let settled=false;const archive=state=>choiceHistoryMeta.set(p,normalizeChoiceArchive({kind:'confirm',title,summary,state}));archive('pending');
+   const end=state=>{if(settled)return false;settled=true;archive(state);pending=null;controls.querySelectorAll('button').forEach(b=>b.disabled=true);releaseChoice(p);saveSession();return true;};
+   const cancel=()=>{if(end('cancelled')){p.append('已取消');setBusy(false);}};
+   pending={cancel};controls.append(button('取消',cancel),button('确认撤销',()=>{if(token===generation&&!closed&&end('confirmed'))execute(preview.map(r=>r.id));},true));p.append(controls);dockChoice(p);saveSession();return;
+  }
+  const multiple=preview.length>11;
+  const opts=preview.map((r,i)=>({id:'item'+i,label:r.title,detail:r.reminderAt?'提醒 '+new Date(r.reminderAt).toLocaleString('zh-CN'):''}));
+  if(!multiple)opts.unshift({id:'all',label:'全部撤销（'+preview.length+' 项）',detail:'撤销本次创建的所有待办和对应提醒'});
+  const form={title:'撤销刚刚的操作',questions:[{id:'scope',label:question,multiple,options:opts}]};
+  choiceForm(form,answers=>{
+   const selected=answers[0]?.selected||[];
+   const ids=selected.includes('all')?preview.map(r=>r.id):preview.filter((r,i)=>selected.includes('item'+i)).map(r=>r.id);
+   if(ids.length)execute(ids);else setBusy(false);
+  },()=>setBusy(false),{confirmLabel:'确认撤销'});
+ }
  function chooseReminderTime(raw,token,work=null,paint=null){
   const parsed=parseReminderTimeSpec(raw,Date.now());
   if(parsed.status!=='ambiguous')return Promise.resolve(raw);
@@ -1545,7 +1591,8 @@
    const result=await NexaNative.run({
     cfg:profile,goal:owner.text,messages,signal:controller.signal,active,runtime,versions:NexaVersions,pendingOnly,
     requireAlarm:owner.reminderRequired,visible:owner.visibleReminders,now:Date.now,
-    parse:parseReminderTimeSpec,chooseTime:raw=>chooseReminderTime(raw,token),
+    parse:parseReminderTimeSpec,chooseTime:raw=>chooseReminderTime(raw,token),choose:form=>nativeChoose(form,token),
+    choiceReceipt:answers=>recordResult('clarify',{ok:true,answers}),
     execute:executeVersioned,verifyAlarm:nativeAlarm,duplicate:(text,ts)=>todos.some(t=>t.text===text&&getDateKey(t.createdAt)===getDateKey(ts)),
     yieldUI:()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0))),
     checkpoint(w){
@@ -1593,10 +1640,13 @@
  function send(fromButton=false){
   if(closed||activePick||deletingSession||configOpen)return;const text=input.value.trim()||(staged.length?'请分析这些附件':'');if(!text){if(busy&&fromButton)stopTurn();return;}
   if(text.length>12000){bubble('ai','单条消息太长，请分段发送。');return;}
+  const recentUndoCommand=!staged.length&&/^(?:请|帮我)?(?:撤销刚刚的(?:操作)?|撤销刚才的(?:操作)?|撤销刚刚|撤销上一步|全部撤销|撤销全部|撤销刚刚全部|全部撤销刚刚的)[。！!\s]*$/.test(text);
+  const recentUndoWork=recentUndoCommand?snapshotRows().filter(r=>r.type==='work').at(-1)?.data:null;
+  const useRecentUndo=recentUndoCommand&&recentUndoWork?.native&&recentUndoWork?.fusion&&recentUndoWork.receipts?.some(r=>r.name==='create_todo');
   const versionCommand=!staged.length&&/^(?:请|帮我)?(?:查看操作历史|查看版本历史|操作历史|版本历史|撤销(?:上一步|上一次|刚才的|刚才|最近一次)?(?:操作|修改)?)[。！!]*$/.test(text);
   const lookup=!staged.length&&text.match(/^(?:请|帮我)?(?:搜索|检索|查找|搜一下|查一下)(?:我的)?(?:长期)?记忆(?:中|里)?[：:\s]*(.+)$/);
-  const remember=staged.length?null:NexaAgentMemory.explicit(text);let memoryCmd=staged.length||remember?null:NexaAgentMemory.command(text);const workflow=staged.length||remember||memoryCmd||lookup?null:NexaWork.intent(text);const localReminder=staged.length||remember||memoryCmd||workflow?null:localReminderIntent(text,history);const stats=staged.length?null:text==='统计笔记使用'?{period:'today'}:NexaAgentOutput.statsIntent(text);const cfg=config();if(memoryCmd?.action==='help'&&cfg.key)memoryCmd=null;const complexMemory=!staged.length&&!remember&&NexaAgentMemory.analysisIntent(text)&&(!memoryCmd||['list','read'].includes(memoryCmd.action));if(complexMemory&&cfg.key)memoryCmd=null;if(staged.some(x=>x.images.length)&&cfg.name==='deepseek')cfg.model='deepseek-flash';if(!versionCommand&&!lookup&&!remember&&!stats&&!localReminder&&!memoryCmd&&!cfg.key){bubble('ai','请长按右上角模型名称，配置有效的 '+providerBtn.textContent+' API Key。');settings();return;}
-  if(busy)stopTurn();lastWriteReceipt=null;closeConfig(true,false);closeMenu();clearEdit();const keepIme=document.activeElement===input;input.value='';if(keepIme)input.focus({preventScroll:true});bubble('user',text);currentSessionSentAt=Date.now();history.push({role:'user',content:text});if(history.length>128)history=history.slice(-96);startTurn(text);turn.memoryNeedsRead=complexMemory&&!!cfg.key;turn.memoryAnalysisOffline=complexMemory&&!cfg.key;const prevUser=history.slice(0,-1).reverse().find(m=>m.role==='user'&&m.source!=='tool');turn.importMode=staged.length>0||(/本轮附件文字摘录/.test(prevUser?.content||'')&&/创建|写入|记入|待办|笔记|提醒|^(?:是的?|对的?|好的?|可以|确认|都要)[，。！!\s]*$/.test(text));turn.inputMessage=history.at(-1);turn.inputParts=staged.length?makeInputParts(text,staged):null;if(staged.length){const attachmentContext=staged.map(x=>({name:x.name,note:x.note,text:String(x.text||'').slice(0,2000)}));turn.inputMessage.content=text+'\n本轮附件文字摘录（原图仅本轮发送）：'+JSON.stringify(attachmentContext);}turn.pageInfo=contextFor(text);if(staged.length){displaySent(messages.lastElementChild,staged);staged=[];paintAttachments();}toggleAttachment(false);saveSession();const token=++generation;if(versionCommand){
+  const remember=staged.length?null:NexaAgentMemory.explicit(text);let memoryCmd=staged.length||remember?null:NexaAgentMemory.command(text);const workflow=staged.length||remember||memoryCmd||lookup?null:NexaWork.intent(text);const localReminder=staged.length||remember||memoryCmd||workflow?null:localReminderIntent(text,history);const stats=staged.length?null:text==='统计笔记使用'?{period:'today'}:NexaAgentOutput.statsIntent(text);const cfg=config();if(memoryCmd?.action==='help'&&cfg.key)memoryCmd=null;const complexMemory=!staged.length&&!remember&&NexaAgentMemory.analysisIntent(text)&&(!memoryCmd||['list','read'].includes(memoryCmd.action));if(complexMemory&&cfg.key)memoryCmd=null;if(staged.some(x=>x.images.length)&&cfg.name==='deepseek')cfg.model='deepseek-flash';if(!versionCommand&&!recentUndoCommand&&!lookup&&!remember&&!stats&&!localReminder&&!memoryCmd&&!cfg.key){bubble('ai','请长按右上角模型名称，配置有效的 '+providerBtn.textContent+' API Key。');settings();return;}
+  if(busy)stopTurn();lastWriteReceipt=null;closeConfig(true,false);closeMenu();clearEdit();const keepIme=document.activeElement===input;input.value='';if(keepIme)input.focus({preventScroll:true});bubble('user',text);currentSessionSentAt=Date.now();history.push({role:'user',content:text});if(history.length>128)history=history.slice(-96);startTurn(text);turn.memoryNeedsRead=complexMemory&&!!cfg.key;turn.memoryAnalysisOffline=complexMemory&&!cfg.key;const prevUser=history.slice(0,-1).reverse().find(m=>m.role==='user'&&m.source!=='tool');turn.importMode=staged.length>0||(/本轮附件文字摘录/.test(prevUser?.content||'')&&/创建|写入|记入|待办|笔记|提醒|^(?:是的?|对的?|好的?|可以|确认|都要)[，。！!\s]*$/.test(text));turn.inputMessage=history.at(-1);turn.inputParts=staged.length?makeInputParts(text,staged):null;if(staged.length){const attachmentContext=staged.map(x=>({name:x.name,note:x.note,text:String(x.text||'').slice(0,2000)}));turn.inputMessage.content=text+'\n本轮附件文字摘录（原图仅本轮发送）：'+JSON.stringify(attachmentContext);}turn.pageInfo=contextFor(text);if(staged.length){displaySent(messages.lastElementChild,staged);staged=[];paintAttachments();}toggleAttachment(false);saveSession();const token=++generation;if(useRecentUndo){recentCreationUndo(recentUndoWork,token,/全部/.test(text));return;}if(recentUndoCommand&&!versionCommand){bubble('ai','没有可核验的最近创建批次。请从操作历史选择具体变更，未执行删除。');saveSession();return;}if(versionCommand){
    const e=versions.list().find(x=>!x.undone);
    if(!e&&/撤销/.test(text)){bubble('ai','暂无可撤销的操作。');saveSession();return;}
    openVersions(null,/撤销/.test(text)?e.id:null);return;

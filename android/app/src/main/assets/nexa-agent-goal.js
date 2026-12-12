@@ -15,7 +15,7 @@
  function constraints(text,requireAlarm=false,now=Date.now()){
   const s=text.normalize('NFKC').replace(/\s/g,'');
   const onlyRead=/只(?:分析|讨论|查询|查看|解释|给建议|提供建议|规划|看)|不要(?:执行|操作|创建|写入)|^(?:如何|怎么|为什么|什么是)/.test(s);
-  const action=!onlyRead&&(requireAlarm||/创建|新增|新建|添加|写入|保存|重命名|改名|修改|删除|设置|移动|归档|合并|标记|调整|更改|延后|推迟|提前|提醒我/.test(s));
+  const action=!onlyRead&&(requireAlarm||/创建|新增|新建|添加|写入|保存|重命名|改名|修改|删除|设置|移动|归档|合并|标记|调整|更改|延后|推迟|提前|撤销|提醒我/.test(s));
   const daily=s.search(/每天|每日|逐日/);
   const days=daily>=0?number(s.match(new RegExp('('+numeral+')天'))?.[1]):null;
   const count=s.match(new RegExp('('+numeral+')(?:个|条|项|份)(?:独立的?)?(?:待办|任务)'));

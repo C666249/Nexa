@@ -7,10 +7,10 @@
  const check=signal=>{if(signal?.aborted)throw cancelled();};
  const exhausted=()=>error('budget','本轮时间、请求或上下文已达上限，未继续执行');
  function budget({ttl=180000,maxRequests=10,maxChars=150000,clock=()=>performance.now()}={}){
-  const end=clock()+ttl;
+  let end=clock()+ttl;
   let requests=0;
   const remaining=()=>{const left=end-clock();if(left<=0)throw exhausted();return left;};
-  return {remaining,get requests(){return requests;},charge(length){
+  return {remaining,async waitUser(fn){remaining();const started=clock();try{return await fn();}finally{end+=Math.max(0,clock()-started);}},get requests(){return requests;},charge(length){
    remaining();
    if(requests>=maxRequests||length>maxChars)throw exhausted();
    requests++;

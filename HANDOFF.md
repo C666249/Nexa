@@ -1,5 +1,8 @@
 # Agent Core Next 交接
 
+## Stable 157 — 原生交互面板与最近创建撤销
+基线 156 Stable 350a4e47af2cf6715c7fc595613a527c36efd4e6。用户真机反馈 Agnes 已能创建并确认日程；但撤销范围、确认执行仍被模型以文字问答替代。新 native registry 注册 ask_user/ask_text，复用原有 choiceForm、底部 dock、笔画打钩、历史归档及取消机制；选择结果作为同一原生工具 ID 的回执继续，真实写入仍需本机授权。开放问题才 ask_text。人类确认时间不消耗模型执行 TTL，HTTP 次数和上下文预算不放宽。最近完成的 native 创建批次仅依据连续版本记录和实际回执预览范围，支持单项或全部撤销，选择/确认后合并版本变更、先检查全部当前状态、真实存储回读及原有原生提醒同步、一次标记历史；不以 delete_todo 替代撤销。其他撤销仍走操作历史，不自动扩大范围。156 的 Agnes 和 DeepSeek 传输不改，FMV、签名、数据键不变。新增回归测试为模拟与本地记录，不宣称真机验收完成。
+
 ## Stable 156 · 用户已授权正式发布
 
 2026-12-12 用户明确要求恢复既有 Stable 发布与应用内更新。使用已通过 Node 全量回归及 Android 编译的 Agnes 156 候选树 a82df4cfa39a5bf82e2dd2b750ab7ff50fbb8a5c（Actions 48983096570，build 成功，候选 sign 失败；未获得失败具体日志），只切换正式版本名与输出命名、对应身份测试和交接。保留 versionCode 156、com.nexa.app、原签名 pin 和原 Stable workflow/manifest 脚本；不改任何应用业务源码或镜像。155融合树以153为基础，154未获验收的其他补丁不全量混入。以原 stable 154 commit 365134fefd1f4e3b5d549550d7ae7cd2ef32994a 和候选提交作为双亲保留历史，不强推。153、154、155 RC1 及独立研究分支保留。真实 Agnes、DeepSeek 完整写入和提醒送达尚待手机验收；正式构建、签名与渠道状态以实际 Actions 和 Release 为准。

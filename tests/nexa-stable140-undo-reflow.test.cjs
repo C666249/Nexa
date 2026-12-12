@@ -38,3 +38,35 @@ test('deletion applies the reflow in the same callback before the next paint',as
  a.deepEqual(calls,['capture','capture','nexa:todo-delete-reflow','remove','reflow']);a.equal(container.dataset.nexaDeleteReflow,'true');
  timers.forEach(fn=>fn());a.equal(container.dataset.nexaDeleteReflow,undefined);a.equal(calls.at(-1),'nexa:todo-delete-reflow-end');
 });
+
+function creationFixture(){
+ const f=fixture(),w={native:true,fusion:true,approved:true,phase:'done',id:'batch',steps:[{},{}],done:[{},{}],receipts:[],expected:4};
+ for(const id of [101,102]){
+  const t={id,text:'练习 '+id,status:'todo',category:'全部',createdAt:1};
+  const save=(name,args,fn)=>{const operationId=w.id+'/'+w.receipts.length,r=f.store.write({name,args,operationId},()=>{fn();f.env.saveTodos();return {ok:true,message:name,rows:[{id}]};});w.receipts.push({name,versionId:r.versionId,changes:[{kind:'todo',id,after:JSON.parse(JSON.stringify(t)),...(name==='set_reminder'?{alarm:t.reminderAt}:{})}]});};
+  save('create_todo',{},()=>f.todos.push(t));save('set_reminder',{id},()=>t.reminderAt=Date.now()+3600000);
+ }
+ return {...f,w};
+}
+test('recent creation batch previews exact journal and undoes selected record plus reminder without deleting unrelated data',()=>{
+ const f=creationFixture(),p=f.store.previewCreationUndo(f.w);
+ a.equal(p.length,2);a.equal(f.todos.length,2);
+ const r=f.store.undoCreationBatch(f.w,p,[101]);
+ a.equal(r.count,1);a.equal(r.marked,true);a.deepEqual(f.todos.map(x=>x.id),[102]);a.deepEqual(JSON.parse(f.storage.getItem('todo')).map(x=>x.id),[102]);
+ a.ok(f.calls.some(x=>Array.isArray(x)&&x[0]==='cancel'&&x[1]==='101'));
+ a.equal(f.store.list().filter(x=>x.undone).length,2);
+ a.throws(()=>f.store.undoCreationBatch(f.w,p,[101]));
+});
+test('recent creation batch undo rejects a later edit and mismatching scope before any write',()=>{
+ const f=creationFixture(),p=f.store.previewCreationUndo(f.w);
+ a.throws(()=>f.store.undoCreationBatch(f.w,p,[999]));a.equal(f.todos.length,2);
+ f.todos[1].text='后来修改';f.env.saveTodos();
+ a.throws(()=>f.store.undoCreationBatch(f.w,p,[101,102]));a.equal(f.todos.length,2);a.equal(f.store.list().filter(x=>x.undone).length,0);
+});
+test('all recent creation records are removed with original version journal marking and rollback on save failure',()=>{
+ const f=creationFixture(),p=f.store.previewCreationUndo(f.w);f.fail();a.throws(()=>f.store.undoCreationBatch(f.w,p,[101,102]));a.equal(f.todos.length,2);a.equal(f.store.list().filter(x=>x.undone).length,0);
+ const r=f.store.undoCreationBatch(f.w,p,[101,102]);a.equal(r.count,2);a.equal(f.todos.length,0);a.equal(f.store.list().filter(x=>x.undone).length,4);
+});
+test('native choice and recent undo reuse original dock and do not introduce a text-confirmation parser',()=>{
+ a.match(j,/choose:form=>nativeChoose\(form,token\)/);a.match(j,/choiceForm\(form,answers=>/);a.match(j,/versions\.undoCreationBatch\(w,preview,ids\)/);a.match(j,/confirmLabel:'确认撤销'/);
+});

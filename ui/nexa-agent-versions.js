@@ -26,7 +26,8 @@
    save([e,...entries.slice(0,99)]);return e;
   }
   return {add,list:()=>entries.slice(),blocked:()=>blocked,clear:()=>save([]),
-   mark:id=>save(entries.map(e=>e.id===id?{...e,undone:true}:e))};
+   mark:id=>save(entries.map(e=>e.id===id?{...e,undone:true}:e)),
+   markMany:ids=>{const set=new Set(ids);save(entries.map(e=>set.has(e.id)?{...e,undone:true}:e));}};
  }
  function create(warn){
   const bridge=root.AndroidBridge;
@@ -74,7 +75,41 @@
    // Persisted record verification, not a successful click, is the undo receipt.
    return {ok:true,marked,count:changes.filter(c=>c.kind!=='bin').length,message:marked?'已撤销 · 本地数据已核验':'数据已恢复 · 历史标记保存失败，请勿重复操作'};
   }
-  return {...store,changed,write,undo};
+  // A recent native creation batch is identified by the actual version journal, not titles or model guesses.
+  function creationBatch(w){
+   if(!w?.native||!w.fusion||!w.approved||w.phase!=='done'||w.inflight||!Array.isArray(w.receipts)||!w.receipts.length||w.receipts.length!==w.expected||w.done?.length!==w.steps?.length)throw Error('最近任务尚未完整核验，不能批量撤销');
+   const entries=store.list().slice(0,w.receipts.length).reverse(),groups=new Map();
+   if(entries.length!==w.receipts.length)throw Error('操作历史不完整');
+   for(let i=0;i<entries.length;i++){
+    const e=entries[i],r=w.receipts[i],c=e.changes?.[0],saved=r.changes?.[0];
+    if(!e||e.undone||e.locked||e.id!==r.versionId||e.operationId!==w.id+'/'+i||e.operationName!==r.name||
+       !['create_todo','set_reminder'].includes(r.name)||e.changes.length!==1||r.changes.length!==1||c.kind!=='todo'||c.id!==saved?.id||!Number.isSafeInteger(c.id)||!same(canonical('todo',c.after),canonical('todo',saved.after)))
+     throw Error('最近任务与真实版本历史不一致，未撤销');
+    if(r.name==='create_todo'){
+     if(c.before!==null||!c.after||groups.has(c.id))throw Error('创建证据不完整');
+     groups.set(c.id,{id:c.id,title:c.after.text,change:copy(c),entries:[e.id]});
+    }else{
+     const g=groups.get(c.id);
+     if(!g||g.entries.length!==1||!same(canonical('todo',g.change.after),canonical('todo',c.before))||!c.after?.reminderAt||c.after.reminderAt!==saved.alarm)throw Error('提醒与创建记录不一致');
+     g.change.after=copy(c.after);g.entries.push(e.id);
+    }
+   }
+   const rows=[...groups.values()];if(!rows.length||rows.length!==w.steps.length)throw Error('撤销范围不完整');
+   guard(rows.map(g=>g.change));
+   return rows;
+  }
+  function previewCreationUndo(w){
+   return creationBatch(w).map(g=>({id:g.id,title:g.title,reminderAt:g.change.after?.reminderAt||null,versions:g.entries.slice()}));
+  }
+  function undoCreationBatch(w,preview,ids){
+   const groups=creationBatch(w),current=groups.map(g=>({id:g.id,title:g.title,reminderAt:g.change.after?.reminderAt||null,versions:g.entries.slice()}));
+   if(!same(current,preview)||!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!groups.some(g=>g.id===id)))throw Error('确认范围已变化，未撤销');
+   const chosen=groups.filter(g=>ids.includes(g.id)),changes=chosen.map(g=>g.change);
+   guard(changes);apply(changes);
+   let marked=true;try{store.markMany(chosen.flatMap(g=>g.entries));}catch(_){marked=false;warn('数据已恢复，历史标记保存失败');}
+   return {ok:true,marked,count:chosen.length,rows:chosen.map(g=>({kind:'todo',id:g.id,title:g.title,deleted:true,detail:'已撤销创建'})),message:marked?'已撤销 '+chosen.length+' 条待办创建':'数据已恢复 · 历史标记保存失败，请勿重复操作'};
+  }
+  return {...store,changed,write,undo,previewCreationUndo,undoCreationBatch};
  }
  function records(k){
   if(k==='todo')return todos;if(k==='note')return notes;if(k==='topic')return noteTopics;if(k==='bin')return recycleBin;

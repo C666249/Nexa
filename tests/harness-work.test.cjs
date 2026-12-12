@@ -203,3 +203,27 @@ test('155: a proposal cannot add another task to a completed explicit schedule',
  const f=fixture([['schedule_todos',batch()],['create_todo',{text:'额外事项'}],['还需要另建吗？']],{requireAlarm:false});
  await f.run();a.equal(f.consent.length,1);a.equal(f.todos.length,3);
 });
+
+
+test('native structured choices continue the same task and do not authorize mutation',async()=>{
+ const form={title:'请选择范围',questions:[{id:'scope',label:'选哪些',multiple:false,options:[{id:'all',label:'全部'},{id:'one',label:'一项'}]}]};
+ const f=fixture([['需要我选择哪一项？'],['ask_user',form],['schedule_todos',batch()],['已完成']],{});
+ let chosen=0,seen=[];
+ f.io.choose=async q=>{a.equal(f.todos.length,0);a.equal(f.consent.length,0);chosen++;return [{id:q.questions[0].id,selected:['all']}];};
+ f.io.choiceReceipt=x=>seen.push(x);
+ const r=await f.run();a.equal(r.state,'verified');a.equal(chosen,1);a.equal(f.consent.length,1);a.equal(f.todos.length,3);
+ a.equal(f.wire[2].messages.at(-1).role,'tool');a.deepEqual(JSON.parse(f.wire[2].messages.at(-1).content).answers[0].labels,['全部']);a.equal(seen.length,1);
+});
+test('cancelling native choice terminates without a subsequent request or mutation',async()=>{
+ const form={title:'请选择',questions:[{id:'q',label:'范围',multiple:false,options:[{id:'a',label:'全部'},{id:'b',label:'一项'}]}]};
+ const f=fixture([['ask_user',form]],{});f.io.choose=async()=>{throw Object.assign(Error('取消'),{cancelled:true});};
+ const r=await f.run();a.equal(r.state,'cancelled');a.equal(f.wire.length,1);a.equal(f.todos.length,0);
+});
+test('free-input question is explicit and never authorizes writes',async()=>{
+ const f=fixture([['ask_text',{question:'请告诉我新的标题。'}]],{goal:'修改待办标题',requireAlarm:false});f.io.choose=async()=>{throw Error('must not show choice');};
+ const r=await f.run();a.equal(r.state,'answer');a.equal(r.text,'请告诉我新的标题。');a.equal(f.todos.length,0);
+});
+test('a human decision pauses only the existing request time budget',async()=>{
+ const H=require('../ui/agent-harness');let now=0;const b=H.budget({ttl:10,maxRequests:1,clock:()=>now});
+ b.charge(1);await b.waitUser(async()=>{now=1000;});a.equal(b.remaining(),10);a.throws(()=>b.charge(1),{code:'budget'});
+});
