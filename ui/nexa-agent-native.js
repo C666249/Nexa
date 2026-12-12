@@ -32,8 +32,23 @@
  // A display-only recovery guard. The model selects and supplies the actual options via schema;
  // never derive options, IDs or authority from regex. Mere recommendations are not decisions.
  function choiceNeeded(text){
-  const tail=String(text||'').trim().slice(-700);
+  const tail=String(text||'').replace(/\*\*|__|\x60/g,'').trim().slice(-700);
+  // Generic conversational alternatives, including nonnumbered choices.
+  // This is only a signal for the model's semantic pass, not an option parser.
+  const last=tail.split(/\n+/).filter(Boolean).at(-1)||'';
+  if(/(?:你|您)(?:更)?(?:倾向|偏好|想|希望|愿意|要|选择|喜欢|觉得)[^\n]{0,150}(?:还是|或是|或)[^\n]{1,150}[？?。！!]?$/.test(last)&&/[？?]$|还是|或是/.test(last))return true;
+  if(/(?:which (?:option|one)|would you (?:prefer|like)|choose|pick|select)[^\n]{0,150}(?:\bor\b|[?])/i.test(last))return true;
   return /(?:请选择|请(?:你)?(?:选(?:择)?(?:其一|一项|一个|方案|[12一二AB])|确认是否|决定是否|告诉我(?:你)?(?:选|选择|要用|想用))|告诉我(?:你)?(?:选|选择|要|想用)|回复(?:数字|编号|序号|[12一二AB])|(?:你|您)(?:更)?(?:想|要|选|倾向)(?:选|择|用)?(?:哪|哪个|哪种|哪项)|(?:选|选择)(?:方案)?\s*[1一A]\s*(?:还是|或)\s*(?:方案)?\s*[2二B]|是否(?:继续|执行|采用)|要不要(?:继续|执行|采用)|哪一项[？?])/.test(tail);
+ }
+ // Host authorization for attachment proposals. Never use image text or a model reply as a new instruction.
+ // An ordinary analysis request must not advertise an import/write capability.
+ function attachmentWriteIntent(goal,priorReply='',contract=G.constraints(String(goal||''))){
+  const text=String(goal||'').trim();
+  if(!text||contract.onlyRead||/不要(?:写入|创建|添加|执行)|无需(?:写入|创建|添加)|仅(?:分析|查看|识别|提取文字)|只(?:分析|查看|识别|提取文字)/.test(text))return false;
+  const C=core();
+  if(['create_todo','create_note','set_reminder'].some(name=>C.canAutoExecute({name,args:{}},text,priorReply)))return true;
+  if(/(?:整理|提取|提炼|转化|转换|归纳|记录|录入|导入|写入|记入|保存|转成|做成|生成).{0,36}(?:待办|笔记|提醒|任务|清单)/.test(text)&&!/(?:如何|怎么|为什么|是否支持)/.test(text))return true;
+  return !!(contract.creates||contract.alarms);
  }
  // Legacy specialist routes can ask the same native question tool without exposing any write tools.
  async function choiceFromReply(cfg,goal,reply,options={}){
@@ -340,9 +355,11 @@
   try{
    const importing=io.importMode===true;
    const registry=[...(contract.onlyRead||importing?C.nativeRegistry({read}):[...C.nativeRegistry({read,write}),...proposals(write)]),...interaction()];
-   if(importing&&!contract.onlyRead&&io.canImport===true)registry.push({
+   if(importing&&io.canImport===true&&attachmentWriteIntent(io.goal,io.priorReply,contract))registry.push({
     name:'select_import_items',access:'interaction',description:'从当前附件真实内容提取独立候选，供用户多选、编辑并确认写入。只允许创建待办、创建笔记或给已检索真实待办设提醒；不猜时间、不执行未选项。仅在用户要求写入时使用；纯图片分析直接自然语言回答。',parameters:importSchema,normalize:C.validateImportSelection,
-    execute:proposal=>{ensure();importProposal=proposal;return {ok:true,terminal:'import_preview'};}
+    execute:proposal=>{ensure();
+     for(const item of proposal.candidates)for(const [kind,id] of C.references(item.tool,item.args))if(!observed.has(kind+':'+id))return {ok:false,code:'not_found',message:'请先检索并核对候选关联的真实待办或主题，再提交筛选。'};
+     importProposal=proposal;return {ok:true,terminal:'import_preview'};}
    });
    function event(e){
     if(e.type==='tool_result'&&registry.some(t=>t.name===e.name&&t.access==='write')){
@@ -390,6 +407,6 @@
  function claimsWrite(text){
   return /(?:^|[。！!，,\n])[*#✅\s]*(?:我|操作|任务|全部|均|都)?(?:已经?|成功)(?:为你|帮你|替你)?(?:完成(?!的)|创建|添加|删除|修改|设置|设好|保存|写入|安排|更新|执行)|(?:待办|提醒|笔记).{0,8}已(?:设好|设置|创建|添加)/.test(text);
  }
- const api={run,prompt,reconcile,claimsWrite,choiceNeeded,choiceFromReply};
+ const api={run,prompt,reconcile,claimsWrite,choiceNeeded,choiceFromReply,attachmentWriteIntent};
  if(node)module.exports=api;else root.NexaNative=api;
 })(globalThis);

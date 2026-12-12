@@ -270,3 +270,21 @@ test('161 pure read-only attachment never exposes import/write tool',async()=>{
  f.io.importMode=true;f.io.canImport=true;await f.run();
  a.ok(!f.wire[0].tools.some(t=>['select_import_items','create_todo'].includes(t.function.name)));
 });
+
+test('162 ordinary attachment analysis cannot expose import candidates even if provider attempts to call them',async()=>{
+ for(const name of ['agnes','deepseek']){
+  const proposal={title:'候选',candidates:[{id:'a',tool:'create_todo',args:{text:'未经要求的写入'},recommended:true}]};
+  const f=fixture([['select_import_items',proposal],['这张图片是学习资料。']],{goal:'请分析这些附件',requireAlarm:false});
+  f.io.cfg=client.nativeProfile({name,key:'fixture'});f.io.importMode=true;f.io.canImport=true;
+  const r=await f.run();a.equal(r.state,'answer');a.equal(f.todos.length,0);a.equal(f.consent.length,0);
+  a.ok(!f.wire[0].tools.some(t=>t.function.name==='select_import_items'));
+  a.equal(JSON.parse(f.wire[1].messages.at(-1).content).code,'unknown_tool');
+ }
+});
+test('162 attachment reminder candidate needs a real observed target before preview',async()=>{
+ const p={title:'选择提醒',candidates:[{id:'a',tool:'set_reminder',args:{id:42,time:'2099年4月1日20:00'},recommended:true}]};
+ const f=fixture([['select_import_items',p],['search_todos',{query:'晨跑'}],['select_import_items',p]],{goal:'根据图片设置待办提醒',todos:[{id:42,text:'晨跑',status:'todo'}],requireAlarm:false});
+ f.io.importMode=true;f.io.canImport=true;
+ const r=await f.run();a.equal(r.state,'import_preview');a.equal(r.proposal.candidates[0].args.id,42);
+ a.equal(JSON.parse(f.wire[1].messages.at(-1).content).code,'not_found');a.equal(f.alarms.size,0);
+});

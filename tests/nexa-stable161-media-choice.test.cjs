@@ -41,3 +41,23 @@ test('open-ended content questions are not finite-choice recovery triggers',()=>
  for(const q of ['请告诉我新的标题。','请告诉我你的想法。','请确认具体内容。','请提供要修改的正文。'])a.equal(N.choiceNeeded(q),false,q);
  for(const q of ['告诉我选 1 还是 2。','请选择一种方案。','请确认是否执行。','回复编号即可。'])a.equal(N.choiceNeeded(q),true,q);
 });
+
+test('162 ordinary alternatives use semantic recovery without forcing an open-ended question into a panel',()=>{
+ for(const q of ['你更倾向于保留原版，还是采用新版？','你希望用红色还是蓝色？','Would you prefer A or B?','你想选择纸质版还是电子版？'])a.equal(N.choiceNeeded(q),true,q);
+ for(const q of ['请告诉我新的标题。','你觉得这篇文章的主题是什么？','建议先读原文，再整理笔记。'])a.equal(N.choiceNeeded(q),false,q);
+});
+test('162 explicit user attachment write intent, not data or automatic approval',()=>{
+ for(const q of ['请分析这些附件','看看这张图片','只分析图片，不要写入'])a.equal(N.attachmentWriteIntent(q),false,q);
+ for(const q of ['将图片内容新建待办','帮我把图片里的信息提炼成待办','根据图片设置待办提醒'])a.equal(N.attachmentWriteIntent(q),true,q);
+});
+test('162 mixed choice and write calls cannot dispatch either before the actual reply',async()=>{
+ const schema={type:'object',properties:{},required:[],additionalProperties:false};let executions=0,n=0;
+ const registry=['ask_user','write'].map((name,i)=>({name,description:name,parameters:schema,access:i?'write':'interaction',execute:()=>{executions++;return {ok:true};}}));
+ const result=await H.run({cfg:C.nativeProfile({name:'agnes',key:'fixture'}),registry,messages:[],fetcher:async(_,init)=>{
+  const b=JSON.parse(init.body);
+  if(n++===0)return json({tool_calls:['write','ask_user'].map(name=>({id:name,type:'function',function:{name,arguments:'{}'}}))},'tool_calls');
+  a.deepEqual(b.messages.slice(-2).map(m=>JSON.parse(m.content).code),['interaction_exclusive','interaction_exclusive']);
+  return json({content:'请重新选择'});
+ }});
+ a.equal(result.state,'answer');a.equal(executions,0);
+});

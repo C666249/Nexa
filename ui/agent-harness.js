@@ -259,6 +259,12 @@
     messages.push({role:'user',content:feedback});continue;
    }
    if(count+message.tool_calls.length>maxTools)return {state:'budget',round,count};
+   // User interaction must be a separate round. A preplanned mutation cannot run
+   // before the actual choice is known, including when it appears earlier in the batch.
+   if(message.tool_calls.length>1&&message.tool_calls.some(call=>registry.some(t=>t.name===call.function.name&&t.access==='interaction'))){
+    for(const call of message.tool_calls){count++;const result={ok:false,code:'interaction_exclusive',message:'用户交互必须独立调用。先取得真实选择，再规划下一步。'};messages.push({role:'tool',tool_call_id:call.id,content:JSON.stringify(result)});event({type:'tool_result',name:call.function.name,id:call.id,ok:false,code:result.code});}
+    continue;
+   }
    for(const call of message.tool_calls){
     check(signal);account.remaining();count++;
     const name=call.function.name;
