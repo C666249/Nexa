@@ -3,6 +3,7 @@
  'use strict';
  const node=typeof module==='object'&&module.exports;
  const H=node?require('./agent-harness.js'):root.AgentHarness;
+ const G=node?require('./nexa-agent-goal.js'):root.NexaGoal;
  const core=()=>node?require('./nexa-agent-core.js'):root.NexaAgentCore;
  const W=node?require('./nexa-agent-work.js'):root.NexaWork;
  const problem=(code,message)=>Object.assign(Error(message),{code,recoverable:true});
@@ -26,7 +27,9 @@
  function proposals(write){
   return [
    {name:'schedule_todos',description:'一次预览并确认 1–12 个独立待办，date 为 YYYY-MM-DD，time 为可选的 24 小时 HH:mm 提醒。items 为子项。只在用户要求创建时使用。',
-    parameters:object({tasks:{type:'array',minItems:1,maxItems:12,items:task}})},
+    parameters:object({tasks:{type:'array',minItems:1,maxItems:12,items:task},objective:object({
+     todos:{type:'integer',minimum:1,maximum:12},days:{type:'integer',minimum:1,maximum:12},reminders:{type:'integer',minimum:0,maximum:12}
+    })},['tasks'])},
    {name:'shift_reminder',description:'调整真实待办提醒。base=original 相对原提醒，now 相对当前时间。minutes 为有符号分钟数。',
     parameters:object({id:{type:'integer',minimum:1},base:{type:'string',enum:['original','now']},minutes:{type:'integer',minimum:-525600,maximum:525600}})}
   ].map(s=>({...s,access:'write',execute:args=>write(s.name,args)}));
@@ -85,7 +88,7 @@
    if(id!==p.args.id||!p.alarm||after.reminderAt!==p.alarm)return;
    change.alarm=p.alarm;
   }else return;
-  const receipt={name:p.name,versionId:e.id,changes:[change],rows:[{kind,id,title:after.text,reminderAt:after.reminderAt}]};
+  const receipt={name:p.name,effectId:p.effectId,versionId:e.id,changes:[change],rows:[{kind,id,title:after.text,reminderAt:after.reminderAt}]};
   verify([...w.receipts,receipt],io);
   w.receipts.push(receipt);w.inflight=null;
  }
@@ -94,6 +97,7 @@
   try{
    if(w.inflight)recover(w,io);
    verify(w.receipts,io);
+   if(!G.verify(w))return 'unknown';
    // The app may close between saving the last receipt and painting its checkmark.
    if(!w.inflight&&w.expected===w.receipts.length&&w.done.length+1===w.steps.length){
     w.done.push({tool:w.steps[w.done.length].tool,ok:true});
@@ -105,7 +109,12 @@
  async function run(io){
   const C=core();
   const {runtime,signal}=io;
-  const ensure=()=>{if(signal?.aborted||!io.active())throw Object.assign(Error('已取消'),{cancelled:true});};
+  const contract=G.constraints(io.goal,io.requireAlarm),account=H.budget(io.limits),start=io.now();
+  const ensure=()=>{
+   if(signal?.aborted||!io.active())throw Object.assign(Error('已取消'),{cancelled:true});
+   account.remaining();
+  };
+  let approved='',fulfilled=false;
   const receipts=[],observed=new Map(),seen=new Set(),unresolved=new Set();
   let current=null,uncertain=false,started=false,toolAttempted=false;
   const observe=rows=>{for(const r of rows||[])observed.set(r.kind+':'+r.id,r);};
@@ -137,17 +146,28 @@
    for(const [kind,id] of C.references(name==='shift_reminder'?'set_reminder':name,args)){
     if(!observed.has(kind+':'+id))throw problem('not_found','目标未经本轮核对，请先检索真实记录');
    }
+   if(name==='shift_reminder'||name==='set_reminder'){
+    if(receipts.some(r=>r.name==='set_reminder'&&r.changes[0].id===args.id))throw problem('duplicate','此 ID 的提醒已经核验，禁止重复改写');
+    if(contract.anchor){
+     const duration=io.goal.split(/从现在|延后|推迟|提前/).at(-1);
+     const relative=io.parse(duration.replace(/(?:[。！!，,\s]|后)+$/,'')+'后',start);
+     if(relative.kind==='relative'){
+      const minutes=contract.sign*Math.round((relative.timestamp-start)/60000);
+      args={id:args.id,minutes,base:contract.anchor};name='shift_reminder';
+     }else if(name==='shift_reminder'&&args.base!==contract.anchor)throw problem('time','请核对原提醒与当前时间');
+    }
+   }
    if(name==='shift_reminder'){
-    const base=args.base==='now'?io.now():observed.get('todo:'+args.id)?.reminderAt;
+    const base=args.base==='now'?start:observed.get('todo:'+args.id)?.reminderAt;
     if(!base)throw problem('not_found','未查到原提醒时间，请读取待办');
     args={id:args.id,time:stamp(base+args.minutes*60000)};name='set_reminder';
    }
    let alarm;
    if(name==='set_reminder'){
-    const raw=io.parse(args.time,io.now());
+    const raw=io.parse(args.time,start);
     if(raw.status==='ambiguous'&&io.chooseTime)args={...args,time:await io.chooseTime(args.time)};
     ensure();
-    const time=io.parse(args.time,io.now());
+    const time=io.parse(args.time,start);
     if(time.status!=='ok')throw problem('time',time.message||'请明确提醒日期和时间');
     args={id:args.id,time:stamp(time.timestamp)};
     alarm=io.parse(args.time,io.now()).timestamp;
@@ -165,7 +185,11 @@
    const fresh=runtime.prepare(name,args);
    if(fresh.guard!==plan.guard||fresh.summary!==plan.summary)throw Error('确认后目标或内容已变化，未执行');
    const index=current.receipts.length;
-   current.inflight={name,index};
+   const effect=current.scope.effects[index];
+   if(!current.approved||JSON.stringify(current.scope)!==approved||effect?.tool!==name||
+      (effect.after?current.receipts.find(r=>r.effectId===effect.after)?.changes[0].id!==args.id:JSON.stringify(effect.args)!==JSON.stringify(args))||
+      (effect.alarm??null)!==(alarm??null))throw Error('操作超出授权范围');
+   current.inflight={name,index,effectId:effect.id};
    if(name==='create_todo'||name==='set_reminder'){
     plan.operationId=current.id+'/'+index;
     Object.assign(current.inflight,{operationId:plan.operationId,args,alarm});
@@ -190,7 +214,7 @@
      if(name==='set_reminder'&&(row.id!==args.id||!alarm||row.reminderAt!==alarm))throw Error('提醒目标或时间与确认内容不一致');
      return {kind:row.kind,id:row.id,after,...(alarm?{alarm}:{})};
     });
-    const receipt={name,changes,rows:r.rows,versionId:r.versionId};
+    const receipt={name,effectId:effect.id,changes,rows:r.rows,versionId:r.versionId};
     verify([...receipts,receipt],io);
     receipts.push(receipt);current.receipts.push(receipt);observe(r.rows);
     current.inflight=null;uncertain=false;
@@ -202,7 +226,10 @@
    ensure();started=true;toolAttempted=true;
    let jobs;
    try{
+    if(contract.creates&&(contract.days||contract.todos>1||contract.alarms)&&name!=='schedule_todos'&&!receipts.length)
+     throw problem('coverage','请使用 schedule_todos 提交完整清单：'+G.describe(contract));
     jobs=name==='schedule_todos'?schedule(args,io):await prepare(name,args);
+    if(name==='schedule_todos')G.check(contract,args.tasks,args.objective);
     if(name==='create_todo'&&io.requireAlarm)throw problem('required','用 schedule_todos 一次提交创建及对应的提醒时间');
     if(name==='schedule_todos'&&receipts.some(r=>r.name==='create_todo'))throw problem('duplicate','本轮已创建待办，请核查已有回执');
    }catch(e){
@@ -215,8 +242,15 @@
    if(receipts.length+expected>24)throw Error('本轮已达到本地操作上限');
    const steps=jobs.map(j=>({tool:batch?'create_todo':j.plan.name,label:j.label.slice(0,100)}));
    const w=current={...W.make(io.goal,{title:batch?'日程安排':'本地操作',steps}),native:true,expected,phase:'waiting'};
+   w.fusion=true;w.goalState='proposed';w.scope=G.scope(w,contract,jobs,batch);
+   const preview=JSON.stringify(w.scope);
    checkpoint();
-   await io.confirm(w,jobs.map(j=>[j.label,j.details].filter(Boolean).join('\n')).join('\n\n'));
+   const summary='原始请求：'+io.goal+'\n'+(batch?'本次授权：'+jobs.length+' 条待办、'+(expected-jobs.length)+' 条提醒 · '+w.scope.zone+'\n':'')+
+    jobs.map(j=>[j.label,j.details].filter(Boolean).join('\n')).join('\n\n');
+   await io.confirm(w,summary);
+   ensure();
+   if(preview!==JSON.stringify(w.scope)||preview!==JSON.stringify(G.scope(w,contract,jobs,batch)))throw Error('授权范围已变化，请重新确认');
+   approved=preview;w.approved=true;w.goalState='executing';
    if(jobs.some(j=>j.alarm&&j.alarm<=io.now()+5000))throw Error('确认期间提醒时间已过，请重新选择');
    ensure();w.phase='running';checkpoint();
    const rows=[];
@@ -231,12 +265,15 @@
     w.done.push({tool:steps[w.done.length].tool,ok:true});checkpoint();
    }
    if(reconcile(w,io)!=='verified')throw Error('未能核对全部写入');
+   fulfilled=batch&&!!contract.todos&&!!contract.days;
+   w.goalState=fulfilled?'fulfilled':'scope_verified';
    w.phase='done';checkpoint();current=null;
    return {ok:true,rows,verified:expected};
   }
   function review(text){
    // No prose can advance a card. Suppress unsupported direct completion claims.
    text=display(text);
+   if(contract.action&&!receipts.length&&!/[？?]$/.test(text.trim()))return '未取得任何写入证据。请提交完整提案，或向用户提出需要澄清的问题。'+G.describe(contract);
    if(unresolved.size&&!/[？?]/.test(text))return '尚未核验以下操作：'+[...unresolved].join('、')+'。请核对工具反馈，修正或说明需要用户补充的信息。';
    if(io.pendingOnly?.(text))return '请给出实际答复或使用工具，不能只承诺稍后执行。';
    if(!receipts.length&&(
@@ -248,10 +285,11 @@
   function outcome(state,message){
    const n=receipts.filter(r=>r.name==='create_todo').length,m=receipts.filter(r=>r.name==='set_reminder').length;
    const counts=[n&&n+' 条待办',m&&m+' 条原生提醒',receipts.length-n-m&&(receipts.length-n-m)+' 项其他操作'].filter(Boolean);
-   return {state,text:(counts.length?'已核验 '+counts.join('、')+'。':'')+message,count:receipts.length};
+   const goalState=state==='verified'?(fulfilled?'fulfilled':'scope_verified'):state==='answer'?'answered':state;
+   return {state,goalState,text:(counts.length?'已核验 '+counts.join('、')+'。':'')+message,count:receipts.length};
   }
   try{
-   const registry=[...C.nativeRegistry({read,write}),...proposals(write)];
+   const registry=contract.onlyRead?C.nativeRegistry({read}):[...C.nativeRegistry({read,write}),...proposals(write)];
    function event(e){
     if(e.type==='tool_result'&&registry.some(t=>t.name===e.name&&t.access==='write')){
      if(e.ok){
@@ -262,7 +300,9 @@
     }
     io.event?.(e);
    }
-   const result=await H.run({cfg:io.cfg,signal,fetcher:io.fetcher,messages:io.messages,registry,review,event});
+   const messages=io.messages.slice();
+   if(G.describe(contract))messages.unshift({role:'system',content:'本机提取的显式约束：'+G.describe(contract)+'。如涉及多个日期，用 schedule_todos，objective 填原目标数量。'});
+   const result=await H.run({cfg:io.cfg,signal,fetcher:io.fetcher,messages,registry,review,event,account});
    ensure();verify(receipts,io);
    if(result.state==='answer'){
     if(receipts.length)return unresolved.size?outcome('partial','还有操作未完成，请核对。'):outcome('verified','');
@@ -274,6 +314,7 @@
    if(!started&&e.code==='unsupported')return {state:'unsupported'};
    const message=stopped?'已取消后续操作。':(e.message||'本轮中断')+'。';
    if(current){
+    current.goalState=receipts.length?'partial':uncertain?'unknown':stopped?'cancelled':'failed';
     current.phase=stopped?'paused':'failed';
     current.error=message+(current.inflight?'结果待核验，未重放。':'');
     if(io.active())io.checkpoint(current);

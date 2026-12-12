@@ -115,7 +115,7 @@ test('reject a stale preview before creating even one orphan task',async()=>{
  const r=await f.run();a.equal(f.todos.length,0);a.equal(r.state,'failed');
 });
 test('lost final acknowledgement reconciles only an exact independent journal entry and correct native schedule',async()=>{
- const one={tasks:batch().tasks.slice(0,1)},f=fixture([['schedule_todos',one]]),exec=f.io.execute;
+ const one={tasks:batch().tasks.slice(0,1)},f=fixture([['schedule_todos',one]],{goal:'创建一条待办并设置提醒'}),exec=f.io.execute;
  f.io.execute=plan=>{const r=exec(plan);if(plan.name==='set_reminder')throw Error('lost');return r;};
  a.equal((await f.run()).state,'partial');const saved=JSON.stringify(f.cards[0]);
  const original=f.io.journal(),read=entries=>N.reconcile(JSON.parse(saved),{...f.io,journal:()=>entries});
@@ -127,7 +127,7 @@ test('lost final acknowledgement reconciles only an exact independent journal en
 });
 test('write result for a different target cannot be counted',async()=>{
  const rows=[{id:1,text:'任务 A',status:'todo'},{id:2,text:'任务 B',status:'todo'}];
- const f=fixture([['search_todos',{}],['rename_todo',{id:1,text:'改名'}]],{todos:rows,requireAlarm:false});
+ const f=fixture([['search_todos',{}],['rename_todo',{id:1,text:'改名'}]],{todos:rows,goal:'把任务 A 改名',requireAlarm:false});
  f.io.execute=()=>({ok:true,rows:[{kind:'todo',id:2,title:'任务 B'}]});
  a.equal((await f.run()).state,'unknown');a.equal(f.cards[0].done.length,0);
 });
@@ -146,4 +146,48 @@ test('invalid target yields a new lookup instead of writing to a stale id',async
  const f=fixture([['rename_todo',{id:404,text:'误改'}],['search_todos',{query:'旧标题'}],['rename_todo',{id:2,text:'新标题'}],['ok']],{goal:'重命名待办',requireAlarm:false,todos:[{id:2,text:'旧标题',status:'todo'}]});
  const r=await f.run();a.equal(r.state,'verified');a.equal(f.todos[0].text,'新标题');a.equal(f.consent.length,1);
  a.equal(JSON.parse(f.wire[1].messages.at(-1).content).code,'not_found');
+});
+test('155: a short proposal cannot reach consent; corrected distinct dates, reminders and receipt IDs cover the goal',async()=>{
+ const single={tasks:batch().tasks.slice(0,1)},wrongDay=batch(),wrongTime=batch();
+ wrongDay.tasks[2].date=wrongDay.tasks[1].date;wrongTime.tasks[0].time='21:00';
+ const f=fixture([['schedule_todos',single],['schedule_todos',wrongDay],['schedule_todos',wrongTime],['schedule_todos',batch()],['ok']]);
+ const result=await f.run();a.equal(f.consent.length,1);a.equal(f.todos.length,3);
+ for(const request of f.wire.slice(1,4))a.equal(JSON.parse(request.messages.at(-1).content).code,'coverage');
+ a.equal(result.goalState,'fulfilled');a.equal(f.cards[0].goalState,'fulfilled');
+ const card=JSON.parse(JSON.stringify(f.cards[0]));card.receipts[3]=card.receipts[1];a.equal(N.reconcile(card,f.io),'unknown');
+});
+test('155: non-study quantities and a subset cannot turn into success',async()=>{
+ for(const goal of ['未来五天每天创建一个独立待办，晚上八点提醒。','创建 4 条待办，各自设置提醒','请帮我添加两项任务并提醒']){
+  const f=fixture([['schedule_todos',batch()],['都弄好了'],['都弄好了'],['都弄好了']],{goal});
+  const result=await f.run();a.equal(f.consent.length,0);a.equal(f.todos.length,0);a.notEqual(result.goalState,'fulfilled');
+ }
+});
+test('155: no write capability in pure analysis and no bare claim on action goals',async()=>{
+ const f=fixture([['create_todo',{text:'偷写'}],['这是建议。']],{goal:'只分析这份计划，不要执行',requireAlarm:false});
+ await f.run();a.equal(f.todos.length,0);a.equal(f.consent.length,0);
+ a.ok(!f.wire[0].tools.some(t=>t.function.name==='create_todo'));
+ const r=await fixture(Array(3).fill(['三个待办和提醒都创建好了'])).run();
+ a.equal(r.state,'unverified');a.doesNotMatch(r.text,/创建好了/);
+});
+test('155: a mutation of the saved proposal during approval fails closed',async()=>{
+ const f=fixture([['schedule_todos',batch()]],{confirm(rows,w){w.scope.effects[0].args.text='变更';}});
+ const r=await f.run();a.equal(r.state,'failed');a.match(r.text,/授权范围/);a.equal(f.todos.length,0);
+});
+test('155: repeated writes to a reminder ID never move the same alarm twice',async()=>{
+ const initial=+new Date('2099-03-21T07:00:00'),todos=[{id:1,text:'晨跑',status:'todo',reminderAt:initial}];
+ const f=fixture([['search_todos',{}],['shift_reminder',{id:1,base:'original',minutes:60}],['shift_reminder',{id:1,base:'original',minutes:60}],['好了'],['好了'],['好了']],{todos,goal:'把晨跑的原提醒延后一小时'});
+ await f.run();a.equal(f.alarms.get(1),initial+3600000);a.equal(f.consent.length,1);
+});
+test('155: the original clock wins over a provider proposing an inconsistent base',async()=>{
+ const now=+new Date('2099-03-21T07:00:00'),initial=now+86400000;
+ for(const original of [true,false]){
+  const todos=[{id:1,text:'晨跑',status:'todo',reminderAt:initial}];
+  const f=fixture([['search_todos',{}],['set_reminder',{id:1,time:'1小时后'}],['ok']],{todos,goal:original?'把晨跑的提醒延后1小时':'把晨跑的提醒改为从现在开始1小时后'});
+  f.io.now=()=>now;await f.run();a.equal(f.alarms.get(1),(original?initial:now)+3600000);
+ }
+});
+test('155: expiry during approval cannot trigger even a first write',async()=>{
+ let tick=0;
+ const f=fixture([['schedule_todos',batch()]],{confirm(){tick=1001;}});
+ f.io.limits={clock:()=>tick,ttl:1000};await f.run();a.equal(f.todos.length,0);
 });

@@ -1269,8 +1269,8 @@
   if(!NexaWork.validateSaved(w))return;
   if(restored&&w.native){
    const state=NexaNative.reconcile(w,{versions:NexaVersions,verifyAlarm:nativeAlarm,journal:versions.list});
-   if(state==='verified'){w.phase='done';w.error='';}
-   else if(w.receipts.length||w.inflight){w.phase='paused';w.error='记录或调度待核验，请检查实际数据。未重放写入。';}
+   if(state==='verified'){w.phase='done';w.error='';if(w.fusion)w.goalState=w.scope.goal.todos&&w.scope.goal.days?'fulfilled':'scope_verified';}
+   else if(w.receipts.length||w.inflight){w.phase='paused';w.goalState='unknown';w.error='记录或调度待核验，请检查实际数据。未重放写入。';}
    else if(w.phase!=='failed'){w.phase='paused';w.error='未取得已确认写入，未自动继续。';}
   }
   if(restored&&!['done','failed','paused'].includes(w.phase)){w.phase='paused';w.error='上次执行已中断，继续前会重新核验。';}
@@ -1287,7 +1287,11 @@
   function paint(){
    const n=w.done.length,total=w.steps.length,phaseKey=w.phase;
    card.dataset.phase=phaseKey;
-   const heading=({running:'正在执行',done:'已完成',paused:'已暂停',failed:'未完成',waiting:'等待确认 · '})[phaseKey]+w.title;
+   const prefix=w.fusion&&phaseKey==='done'?(w.goalState==='fulfilled'?'已核验目标 · ':'已核验本次操作 · '):
+    w.fusion&&phaseKey==='failed'&&w.receipts.length?'部分完成 · ':
+    ({running:'正在执行',done:'已完成',paused:'已暂停',failed:'未完成',waiting:'等待确认 · '})[phaseKey];
+   if(w.fusion)card.dataset.goal=w.goalState;
+   const heading=prefix+w.title;
    if(title.textContent!==heading)title.textContent=heading;
    setTraceStateIcon(headState,({running:'running',done:'success',paused:'cancelled',failed:'failure',waiting:'unknown'})[phaseKey]||'unknown',!reduceMotion()&&!!headState.dataset.state);
    const countText=total?n+' / '+total:'规划中';if(num.textContent!==countText)num.textContent=countText;bar.setAttribute('aria-valuemax',String(total||1));bar.setAttribute('aria-valuenow',String(n));ink.style.width=(total?100*n/total:0)+'%';
@@ -1597,7 +1601,10 @@
    openVersions(null,/撤销/.test(text)?e.id:null);return;
   }if(lookup){searchMemory(lookup[1]);return;}
   // Keep 153's dedicated memory, media, import, navigation and document owners.
-  const dedicated=turn.importMode||complexMemory||remember||memoryCmd||stats||localReminder||/记忆|打开|跳转|思维导图|脑图|图表|表格|导出|文件|文档|附件|PDF|Word/i.test(text);
+  const constraints=NexaGoal.constraints(text,turn.reminderRequired);
+  const localOnly=localReminder&&!constraints.anchor&&!text.includes('确认')&&!constraints.onlyRead;
+  const dedicated=turn.importMode||complexMemory||remember||memoryCmd||stats||localOnly||
+   (!workflow&&/记忆|打开|跳转|思维导图|脑图|图表|表格|导出|文件|文档|附件|PDF|Word/i.test(text));
   if(cfg.key&&!dedicated){
    if(!workflow)try{if(memory.suggest(text))trace('已发现可能的长期习惯 · 等待你确认');}catch(_){}
    runNative(cfg,token);return;
