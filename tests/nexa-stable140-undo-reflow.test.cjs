@@ -38,3 +38,21 @@ test('deletion applies the reflow in the same callback before the next paint',as
  a.deepEqual(calls,['capture','capture','nexa:todo-delete-reflow','remove','reflow']);a.equal(container.dataset.nexaDeleteReflow,'true');
  timers.forEach(fn=>fn());a.equal(container.dataset.nexaDeleteReflow,undefined);a.equal(calls.at(-1),'nexa:todo-delete-reflow-end');
 });
+test('undo after scheduling refuses a false cancel success and verifies both native and local rollback',()=>{
+ const f=fixture(),time=Date.now()+300000,t={id:104,text:'复习',status:'todo'};
+ f.todos.push(t);f.env.saveTodos();let nativeAt=null,staleCancel=true;
+ Object.assign(f.root.AndroidBridge,{
+  cancelTodoReminder(){if(!staleCancel)nativeAt=null;return 'ok';},
+  scheduleTodoReminder(_id,_text,_status,at){nativeAt=Number(at);return 'ok';},
+  verifyAgentReminder(_id,at){return nativeAt===Number(at);},
+  verifyAgentReminderAbsent(){return nativeAt===null;}
+ });
+ const r=f.store.write({name:'set_reminder',args:{id:104}},()=>{
+  t.reminderAt=time;nativeAt=time;f.env.saveTodos();return {ok:true,message:'已设置提醒',rows:[{id:104}]};
+ });
+ a.throws(()=>f.store.undo(r.versionId,{}),/移除.*核验/);
+ a.equal(f.todos[0].reminderAt,time);a.equal(nativeAt,time);a.ok(!f.store.list()[0].undone);
+ staleCancel=false;
+ a.equal(f.store.undo(r.versionId,{}).ok,true);a.equal(nativeAt,null);
+ a.equal(JSON.parse(f.storage.getItem('todo'))[0].reminderAt,undefined);a.ok(f.store.list()[0].undone);
+});

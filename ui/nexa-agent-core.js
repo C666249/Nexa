@@ -10,7 +10,7 @@
   todo_stats:['group? (status,category)','Actual counts of current top-level Todo records.'],
   read_note:['id','Read selected real note plain text only for user-requested summary, map or document; search first.'],
   open_target:['query,kind? (todo,note,topic,all)','Open an explicitly requested existing record; local host resolves exact matches or offers choices.'],
-  search_todos:['query?,status? (all, todo, in-progress, completed, pending),category?,today? (boolean),offset?','Search Todo titles and checklist items, ranked exact/omission/typo/related candidates, return real IDs and match evidence.'],
+  search_todos:['query?,status? (all, todo, in-progress, completed, pending),category?,today? (boolean),offset?','Search Todo titles and checklist items, ranked candidates with real IDs, status and match evidence. On zero hits, try a shorter distinctive term or a semantic rewrite, varying filters; keep quantities, compare IDs and status to user goal. Never invent a replacement.'],
   search_notes:['query?,topic_id? (null=unfiled),offset?','Search Note title/body locally, return titles and topic paths, not full content.'],
   list_topics:['query?,offset?','List Note topic tree with full paths and real IDs.'],
   delete_todo:['id','Delete one exact Todo to the existing recycle bin; always confirm.'],
@@ -23,7 +23,7 @@
   set_todo_status:['ids (array),status (todo, in-progress, completed)','Batch update tasks. Checklist status is derived from child completion.'],
   rename_todo:['id,text','Rename exact Todo.'],
   set_todo_category:['ids (array),category','Batch categorize exact Todo records.'],
-  set_reminder:['id,time (user date/time expression)','Set Todo reminder, clarify ambiguous time.']
+  set_reminder:['id,time (user date/time expression)','Use the original time expression, not a guessed translation. Local calculation distinguishes shifts from original time vs. now. Clarify ambiguous targets or clocks.']
  };
  const allowed={memory_read:['file','offset'],memory_manage:['action','file','query','text'],delete_todo:['id'],delete_note:['id'],note_activity:['period'],todo_stats:['group'],read_note:['id'],open_target:['query','kind'],search_todos:['query','status','category','today','offset'],search_notes:['query','topic_id','offset'],list_topics:['query','offset'],create_todo:['text','category','items','plannedAt'],create_note:['title','content','topic_id'],create_topic:['title','parent_id'],merge_todos:['source_id','target_id'],move_note:['note_id','topic_id'],set_todo_status:['ids','status'],rename_todo:['id','text'],set_todo_category:['ids','category'],set_reminder:['id','time']};
  const statusLabels={todo:'未完成','in-progress':'进行中',completed:'已完成'};
@@ -201,18 +201,36 @@
  }
  // Local candidate retrieval; matching evidence is not write authorization.
  function searchText(s){return String(s||'').normalize('NFKC').toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu,'').slice(0,600);}
+ // Counts are identity constraints, not edit-distance noise. Normalize before
+ // substring matching ("2篇" must not match "12篇"). Leave dates/times alone.
+ function countTerms(s){
+  return s.replace(/([零〇一二两三四五六七八九十百千万\d]+)(?=[篇道个次份项题章页套节本])/gu,raw=>{
+   if(/^\d+$/.test(raw))return raw.replace(/^0+(?=\d)/,'');
+   const digits='零一二三四五六七八九',n=raw.replace(/两/g,'二').replace(/〇/g,'零');
+   if(/^[一二三四五六七八九]?十[一二三四五六七八九]?$/.test(n)){
+    const [t,u]=n.split('十');return String((t?digits.indexOf(t):1)*10+(u?digits.indexOf(u):0));
+   }
+   return n.length===1&&digits.includes(n)?String(digits.indexOf(n)):n;
+  });
+ }
+ function countConflict(value,query){
+  const counts=s=>countTerms(s).match(/[零一二三四五六七八九十百千万\d]+[篇道个次份项题章页套节本]/gu)||[];
+  const expected=counts(query);if(!expected.length)return false;
+  const actual=counts(value);
+  return expected.some(x=>actual.some(y=>y.slice(-1)===x.slice(-1))&&!actual.includes(x));
+ }
  function searchConcepts(s){
-  return s.replace(/英语|英文/g,'英语').replace(/阅读理解|阅读题|仔细阅读|精读/g,'阅读').replace(/^(?:完成|做完|做)/,'').replace(/明天早上|明日早晨|明早|明天上午/g,'明早').replace(/[一二两三四五六七八九](?=[篇道个次份项题章])/g,x=>'一二两三四五六七八九'.indexOf(x)===2?'2':String('一二两三四五六七八九'.indexOf(x)+('一二两三四五六七八九'.indexOf(x)<2?1:0)));
+  return countTerms(s).replace(/英语|英文/g,'英语').replace(/阅读理解|阅读题|仔细阅读|精读/g,'阅读').replace(/^(?:完成|做完|做)/,'').replace(/明天早上|明日早晨|明早|明天上午/g,'明早');
  }
  function subsequence(q,s){let i=0;for(const x of s)if(x===q[i])i++;return i===q.length;}
  function distance(a,b){let prev=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const cur=[i];for(let j=1;j<=b.length;j++)cur[j]=Math.min(cur[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=cur;}return prev[b.length];}
  function searchScore(value,query){
   const s=searchText(value),q=searchText(query);if(!s||!q)return null;
   if(s===q)return {mode:'exact',score:100};
+  if(countConflict(s,q))return null;
   if(s.includes(q))return {mode:'contains',score:90+Math.min(8,q.length/s.length*8)};
   if(q.length<3)return null;
-  const x=searchConcepts(s),y=searchConcepts(q),nums=v=>v.match(/\d+[篇道个次份项题章]/g)||[],qn=nums(y),sn=nums(x);
-  if(qn.length&&sn.length&&qn.some(n=>!sn.includes(n)))return null;
+  const x=searchConcepts(s),y=searchConcepts(q);
   if(q.length>=5&&s.length>=q.length&&s.length-q.length<=Math.max(4,q.length*.4)&&subsequence(q,s))return {mode:'omission',score:82+Math.min(5,q.length/s.length*5)};
   if(y.length>=3&&x.includes(y))return {mode:'related',score:72+Math.min(6,y.length/x.length*6)};
   if(y.length>=4&&x.length>=y.length&&x.length-y.length<=Math.max(6,y.length*.6)&&subsequence(y,x))return {mode:'related',score:70};
@@ -236,20 +254,112 @@
   return hits.sort((a,b)=>b.match.score-a.match.score);
  }
  function createRuntime(host){
-  const known=new Set(),plans=new WeakSet();
-  const remember=rows=>{for(const r of rows||[])if(['todo','note','topic'].includes(r.kind)&&Number.isSafeInteger(r.id))known.add(r.kind+':'+r.id);};
-  function check(name,args){const a=validate(name,args);for(const [kind,n] of references(name,a))if(!known.has(kind+':'+n))fail('请先检索目标 '+kind+'，不要猜测 ID');return a;}
+  // Historical card links remain openable; only evidence observed for this
+  // operation may be used by tools. Never reuse a previous turn's plan.
+  const known=new Set(),observed=new Map(),risk=new Set(),visible=new Map(),written=new Set();
+  let plans=new WeakMap(),scope=null;
+  const key=r=>r.kind+':'+r.id;
+  function beginTurn(text){
+   scope={text:String(text||''),at:host.now?.()??Date.now()};
+   plans=new WeakMap();observed.clear();risk.clear();visible.clear();written.clear();
+  }
+  function remember(rows,source='context',total=rows?.length,query=''){
+   for(const r of rows||[]){
+    if(!['todo','note','topic'].includes(r?.kind)||!Number.isSafeInteger(r.id))continue;
+    const k=key(r);known.add(k);
+    if(!scope)continue;
+    const old=observed.get(k);
+    if(source==='visible'){
+     visible.set(k,r.reminderAt);
+     // A banner is a contextual candidate, not permission to edit it when
+     // the user named an unrelated task. A fresh title search can still help.
+     if(total!==1||!/(?:这[个条]|刚[刚才].*弹|上面|当前|屏幕|弹窗)/.test(scope.text)&&!searchText(scope.text).includes(searchText(r.title)))risk.add(k);
+    }
+    if(source==='write'){written.add(k);visible.delete(k);}
+    if(source==='search'){
+     const m=r.match;
+     // A model may narrow its own second query to one guessed title. That
+     // cannot remove a prior ambiguity or substitute for the user's words.
+     if(total!==1||m?.field!=='title'||!['exact','contains','omission'].includes(m.mode)||
+       !searchText(scope.text).includes(searchText(query)))risk.add(k);
+    }
+    if(old&&source!=='write'&&old.rev!==r.rev)risk.add(k);
+    observed.set(k,{...r});
+   }
+  }
+  function check(name,args){
+   const a=validate(name,args);
+   for(const [kind,n] of references(name,a)){
+    const k=kind+':'+n,row=observed.get(k);
+    if(!known.has(k)||scope&&!row)fail('请先在本轮重新检索目标 '+kind+'，不要猜测 ID');
+    if(!scope||!host.resolveRecord)continue;
+    const live=host.resolveRecord(kind,n);
+    if(!sameRecord(row,live))fail('检索到的目标已变化，请重新检索确认');
+    if(visible.has(k)&&!host.activeReminders().some(x=>key(x)===k&&sameRecord(row,x)))fail('原提醒已不在屏幕上，请重新指定目标');
+    if(kind==='todo'&&!readOnly(name)&&!written.has(k)&&countConflict(searchText(live.title),searchText(scope.text)))risk.add(k);
+   }
+   if(scope&&name==='set_reminder'&&written.has('alarm:'+a.id))fail('本轮已为此待办设置提醒，请勿重复修改');
+   return a;
+  }
+  function sameRecord(row,live){
+   return !!(row&&live&&key(row)===key(live)&&row.title===live.title&&row.reminderAt===live.reminderAt&&
+    (!row.status||row.status===live.status)&&(!row.rev||row.rev===live.rev));
+  }
+  function followUp(entries,text){
+   if(!/(?:刚才|刚刚|上(?:一条|一个|次)|[这那](?:一?[个条篇]|个提醒)|它|再(?:改|延|推|提)|继续设置|补设|补上)/.test(text))return null;
+   // Stop at the preceding real user input. Neither assistant claims nor
+   // arbitrary pasted tool-shaped JSON may establish a record identity.
+   for(const e of (entries||[]).slice(-24).reverse()){
+    if(e.role!=='user')continue;
+    if(e.source!=='tool')break;
+    try{
+     const {tool_result:name,result:r}=JSON.parse(e.content);
+     if(!own(definitions,name)||!Array.isArray(r?.rows))continue;
+     if(!r.ok||r.rows.length!==1||r.rows[0].deleted||r.total>1)return null;
+     const row=r.rows[0],live=host.resolveRecord(row.kind,row.id);
+     if(!sameRecord(row,live))return null;
+     remember([live],readOnly(name)?'search':'receipt',1,'');
+     if(readOnly(name))risk.add(key(row));
+     return {...live,source:name};
+    }catch(_){return null;}
+   }
+   return null;
+  }
   return {
-   resolveOpen(args){const a=validate('open_target',args),r=host.resolveOpen(a);remember(r.rows);return r;},
+   beginTurn,followUp,
+   reminderArgs(args){return scope&&host.reminderArgs?host.reminderArgs(args,scope):args;},
+   resolveOpen(args){const a=validate('open_target',args),r=host.resolveOpen(a);remember(r.rows,'search',r.total,a.query);return r;},
    resolveRecord(kind,n){if(!['todo','note','topic'].includes(kind)||!known.has(kind+':'+id(n)))fail('目标未检索或已失效');return host.resolveRecord(kind,n);},
-   read(name,args){const a=check(name,args);if(!readOnly(name))fail('不是只读工具');const result=host.read(name,a);remember(result.rows);return result;},
-   prepare(name,args){const a=check(name,args);if(readOnly(name)||name==='open_target')fail('不是写入工具');const p=host.prepare(name,a);const plan={name,args:a,guard:p.guard,summary:p.summary,rows:p.rows||[]};plans.add(plan);return plan;},
-   execute(plan){if(!plans.delete(plan))fail('操作已执行或无效');const a=check(plan.name,plan.args),p=host.prepare(plan.name,a);if(p.guard!==plan.guard)fail('目标已变化，请重新检索确认');const result=host.execute(plan.name,a);if(result.ok&&['delete_todo','delete_note'].includes(plan.name))known.delete((plan.name==='delete_todo'?'todo':'note')+':'+a.id);else remember(result.rows);return result;},
-   remember,clear(){known.clear();}
+   read(name,args){
+    const a=check(name,args);if(!readOnly(name))fail('不是只读工具');
+    const result=host.read(name,a);remember(result.rows,'search',result.total,a.query);return result;
+   },
+   prepare(name,args){
+    const a=check(name,args);if(readOnly(name)||name==='open_target')fail('不是写入工具');
+    const p=host.prepare(name,a,scope),rows=p.rows||[];
+    const requiresConfirmation=!!p.requiresConfirmation||references(name,a).some(([kind,id])=>risk.has(kind+':'+id));
+    const plan={name,args:a,guard:p.guard,summary:p.summary,rows,requiresConfirmation};
+    plans.set(plan,{name,raw:JSON.stringify(a),guard:p.guard,time:p.time});return plan;
+   },
+   execute(plan){
+    const proof=plans.get(plan);if(!proof||!plans.delete(plan))fail('操作已执行或无效');
+    const a=check(plan.name,plan.args);
+    if(proof.name!==plan.name||proof.raw!==JSON.stringify(a))fail('待执行参数已变化');
+    const p=host.prepare(plan.name,a,scope,proof.time);
+    if(p.guard!==proof.guard)fail('目标已变化，请重新检索确认');
+    const result=host.execute(plan.name,a,proof.time);
+    if(result.ok&&['delete_todo','delete_note'].includes(plan.name)){
+     const k=(plan.name==='delete_todo'?'todo':'note')+':'+a.id;known.delete(k);observed.delete(k);
+    }else if(result.ok){
+     remember(result.rows,'write');
+     if(plan.name==='set_reminder')written.add('alarm:'+a.id);
+    }
+    return result;
+   },
+   remember,clear(){known.clear();beginTurn('');scope=null;}
   };
  }
 
- // Conversation evidence is bounded, text-only and never an executable queue.
  function boundedHistory(entries,limit=80000,max=96){
   const out=[];let used=0;
   for(const m of (Array.isArray(entries)?entries:[]).slice(-max).reverse()){
@@ -263,7 +373,7 @@
   const r=result&&typeof result==='object'?result:{};
   const raw=JSON.stringify({tool_result:name,result:r});
   if(raw.length<=22000)return raw;
-  const rows=Array.isArray(r.rows)?r.rows.slice(0,40).map(x=>({kind:x.kind,id:x.id,title:String(x.title||'').slice(0,300),detail:String(x.detail||'').slice(0,300),...(Number.isFinite(x.reminderAt)?{reminderAt:x.reminderAt}:{}),...(x.match?{match:x.match}:{})})):[];
+  const rows=Array.isArray(r.rows)?r.rows.slice(0,40).map(x=>({kind:x.kind,id:x.id,title:String(x.title||'').slice(0,300),detail:String(x.detail||'').slice(0,300),...(Number.isFinite(x.reminderAt)?{reminderAt:x.reminderAt}:{}),...(x.match?{match:x.match}:{}),...(x.status?{status:x.status}:{}),...(x.rev?{rev:x.rev}:{})})):[];
   return JSON.stringify({tool_result:name,result:{ok:r.ok,message:String(r.message||'').slice(0,1000),title:String(r.title||'').slice(0,300),rows,total:r.total,content:typeof r.content==='string'?r.content.slice(0,4000):undefined,truncated:true,next_offset:r.next_offset}});
  }
  function historyFromRows(rows){

@@ -1,0 +1,5 @@
+# Nexa Stable 154 · selected reliability backport
+
+Baseline: user-confirmed Stable 153 tag `nexa-stable-153`, commit c3a9dc371bd8ec593c9db4d6177c0582260be165. Source: 151→152 patch df4aeb9af4b5bc8054b624311701a5416facf801...c966357f757a902b7786d0c280dd88b8db8776d0. Selective hunks, not full merge. Keep the 153 memory module and original memory-routing/history logic. The shared Agent file receives only transport-adjacent rendering, target/context and Work changes; memory-specific hunks and memory tests excluded. Preserve mirrored assets and existing FMV, signing and update flow.
+
+Verification: use existing CI plus the four original 152 non-memory regression suites and undo test. Optional browser harness is supplied, not a physical handset test. User acceptance needed on the same provider, with long chat, cancellation, relative reminder changes, interruption and undo; unknown Work receipts must stop rather than replay. No claim of fixing provider rate limits. No claim of device performance or native alarm delivery before manual acceptance.

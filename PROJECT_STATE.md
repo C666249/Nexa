@@ -1,5 +1,10 @@
 # Nexa Project State
 
+## Stable 1.0.154 (versionCode 154) — selective reliability upgrade
+
+- User-confirmed rollback baseline: Stable 153, published tag `nexa-stable-153`, commit `c3a9dc371bd8ec593c9db4d6177c0582260be165`. Preserve its history and release. If regressions occur, restore this exact tree with a higher version code only after user approval.
+- Backport five selected 152 changes: lazy archived trace rows and stream coalescing; bounded transport/cancellation; reminder time origin, target revision and stale occurrence guards; durable Work intent plus correlated journal receipt; native absence verification on undo. Keep 153 memory engine, permission routing, evidence and model-history behavior; exclude 150/152 memory rewrite. No FMV changes. Same signing, storage and publication workflow. See `dev-logs/nexa-stable154.md`.
+
 ## Stable 1.0.153 (versionCode 153) — 149 baseline + selective retrieval backport
 
 - Restore the exact officially published Stable 149 source tree (`dbe26de46a3b5b78e0e26f007bb1b2470150f77e`). Selectively transplant the Stable 150→151 retrieval diff: ranked exact/omission/typo/related matching, real visible reminder ID context, bounded search recovery, candidate ambiguity checks and simple reminder routing. Keep the original 149 transport, memory permissions and UI/motion; do not import 150 memory changes or 152 engine changes. Same Stable package, signing and release workflow. Preserve Git history; backup before moving from 150–152; newer data compatibility and physical device behavior require validation.
