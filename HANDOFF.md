@@ -2,6 +2,12 @@
 
 ## 当前 · 阶段 C · agent-core-next
 
+**构建验证完成，尚未发布。** [3566aa5 的 GitHub Actions](https://github.com/C666249/Nexa/actions/runs/48973465028) 在 2 分 28 秒内通过，包含资源比对、Node 回归和 :app:assembleRelease。此后的本次收尾提交只更新交接说明。未签名、未上传可安装 APK、未触发 Stable 发布。runner 对 checkout@v4、setup-node@v4、setup-java@v4、setup-android@v3 给出旧 Node 运行时警告，setup-java 另有 v4 弃用提示，后续单独验证升级。
+
+交接时远端 stable 保持 365134fefd1f4e3b5d549550d7ae7cd2ef32994a，正式 nexa-stable-153 标签仍是 c3a9dc3，Release 非草稿、非预发布。不要从远端 stable 重新起步。依次查看 [研究](AGENT_RESEARCH.md)、[技术决策](AGENT_DESIGN_DECISIONS.md)、[运行链与手测](AGENT_ARCHITECTURE.md)。应用代码可用 git log -1 -- ui 定位。
+
+提醒证据边界见 android/app/src/main/java/com/nexa/app/MainActivity.kt 的 scheduleTodoReminder 与 verifyAgentReminder。前者写 ReminderStore 后请求调度，后者仅查同一 ID、时间一致且尚未 fired。即使通过也不保证通知送达。历史提醒触发或后来被修改后，恢复复查可能显示待核验。不要据此新建替代项。
+
 最新应用提交 1d7496d3d74d104bfc36587be17956cd4e091f78。回退到 7cedf70 是阶段 B，eed2159 是旧入口，c3a9dc371bd8ec593c9db4d6177c0582260be165 是用户认可基线。回退应另建分支，保留数据备份与稳定标签，不改远端历史。下方是按时间倒序的阶段记录。
 
 - ui/nexa-agent-native.js 检查本轮目标、操作对象、过期确认和未解决的写入错误。ui/nexa-agent-core.js 共享 ID 引用规则。ui/nexa-agent-versions.js 只对原生创建和提醒的成功版本附加操作编号、工具名。ui/nexa-agent.js 在恢复时查询独立版本日志。无匹配、重复、已撤销、时间或内容变化均不能补记。仅对账，无中断后自动续写。所有镜像同步。
