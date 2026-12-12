@@ -50,7 +50,11 @@
    }
    if(plan.name==='delete_todo')changes.push({kind:'bin',id:ids[0],before:null,after:snapshot('bin',ids[0]).value});
    const attachment=plan.name==='delete_note'&&pre.some(p=>extractNoteImageNames(p.value?.content).length||extractNoteFileNames(p.value?.content).length);
-   const v=log(result.ok?result.message:'部分写入 · '+result.message,changes,attachment?{locked:'带附件的删除仅支持原有短时撤销'}:{});
+   const extra=attachment?{locked:'带附件的删除仅支持原有短时撤销'}:{};
+   if(result.ok===true&&plan.operationId){
+    extra.operationId=plan.operationId;extra.operationName=plan.name;
+   }
+   const v=log(result.ok?result.message:'部分写入 · '+result.message,changes,extra);
    if(v)result.versionId=v.id;
    return result;
   }

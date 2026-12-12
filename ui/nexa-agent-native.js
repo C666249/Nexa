@@ -62,10 +62,42 @@
    if(alarm&&(!live||live.reminderAt!==alarm||io.verifyAlarm(String(id),String(alarm))!==true))throw Error('原生提醒未通过回读');
   }
  }
+ function matchesCreation(after,args){
+  return after&&after.text===args.text&&after.category===args.category&&
+   (args.plannedAt==null||after.createdAt===args.plannedAt)&&
+   JSON.stringify((after.checklist||[]).map(x=>x.text))===JSON.stringify(args.items||[]);
+ }
+ // Reconcile a lost acknowledgement only against a separately persisted version.
+ // Neither the model call ID nor a title search is sufficient evidence.
+ function recover(w,io){
+  const p=w.inflight;
+  if(!p?.operationId||p.index!==w.receipts.length||p.operationId!==w.id+'/'+p.index)return;
+  const entries=io.journal?.().filter(e=>e.operationId===p.operationId);
+  if(entries?.length!==1)return;
+  const e=entries[0];
+  if(e.undone||e.operationName!==p.name||e.changes.length!==1)return;
+  const {kind,id,before,after}=e.changes[0];
+  if(kind!=='todo'||!Number.isSafeInteger(id)||after?.id!==id)return;
+  const change={kind,id,after};
+  if(p.name==='create_todo'){
+   if(before!=null||!matchesCreation(after,p.args))return;
+  }else if(p.name==='set_reminder'){
+   if(id!==p.args.id||!p.alarm||after.reminderAt!==p.alarm)return;
+   change.alarm=p.alarm;
+  }else return;
+  const receipt={name:p.name,versionId:e.id,changes:[change],rows:[{kind,id,title:after.text,reminderAt:after.reminderAt}]};
+  verify([...w.receipts,receipt],io);
+  w.receipts.push(receipt);w.inflight=null;
+ }
  // A restored card is evidence only. No serialized invocation is ever executable.
  function reconcile(w,io){
   try{
+   if(w.inflight)recover(w,io);
    verify(w.receipts,io);
+   // The app may close between saving the last receipt and painting its checkmark.
+   if(!w.inflight&&w.expected===w.receipts.length&&w.done.length+1===w.steps.length){
+    w.done.push({tool:w.steps[w.done.length].tool,ok:true});
+   }
    if(w.inflight||!w.receipts.length||w.done.length!==w.steps.length||w.expected!==w.receipts.length)return 'unknown';
    return 'verified';
   }catch(_){return 'unknown';}
@@ -74,7 +106,7 @@
   const C=core();
   const {runtime,signal}=io;
   const ensure=()=>{if(signal?.aborted||!io.active())throw Object.assign(Error('已取消'),{cancelled:true});};
-  const receipts=[],observed=new Map(),seen=new Set();
+  const receipts=[],observed=new Map(),seen=new Set(),unresolved=new Set();
   let current=null,uncertain=false,started=false,toolAttempted=false;
   const observe=rows=>{for(const r of rows||[])observed.set(r.kind+':'+r.id,r);};
   observe(io.visible);
@@ -84,10 +116,14 @@
   }
   function read(name,args){
    ensure();started=true;
-   const r=runtime.read(name,args);
-   if(r.ok)observe(r.rows);
-   io.record(name,r,args);
-   return JSON.parse(C.compactToolResult(name,r)).result;
+   const finish=io.begin?.(name);
+   try{
+    const r=runtime.read(name,args);
+    if(r.ok)observe(r.rows);
+    io.record(name,r,args);
+    finish?.(r.ok?'success':'failure',Number.isInteger(r.total)?r.total+' 项':'');
+    return JSON.parse(C.compactToolResult(name,r)).result;
+   }catch(e){finish?.('failure');throw e;}
   }
   function target(plan){
    for(const row of plan.rows){
@@ -98,6 +134,9 @@
    return plan;
   }
   async function prepare(name,args){
+   for(const [kind,id] of C.references(name==='shift_reminder'?'set_reminder':name,args)){
+    if(!observed.has(kind+':'+id))throw problem('not_found','目标未经本轮核对，请先检索真实记录');
+   }
    if(name==='shift_reminder'){
     const base=args.base==='now'?io.now():observed.get('todo:'+args.id)?.reminderAt;
     if(!base)throw problem('not_found','未查到原提醒时间，请读取待办');
@@ -115,7 +154,7 @@
     if(!Number.isFinite(alarm)||alarm<=io.now())throw problem('time','提醒时间必须在未来');
    }
    const plan=target(runtime.prepare(name,args));
-   return [{plan,alarm,label:plan.summary,details:plan.rows.map(r=>r.title+' · '+r.detail).join('\n')}];
+   return [{plan,alarm,label:plan.summary,details:plan.rows.map(r=>r.title+' · '+r.detail+' · #'+r.id+(r.reminderAt?' · 原提醒 '+stamp(r.reminderAt):'')).join('\n')}];
   }
   async function commit(plan,alarm){
    await io.yieldUI();ensure();
@@ -125,18 +164,29 @@
    if(name==='create_todo'&&io.duplicate(args.text,args.plannedAt??io.now()))throw Error('当天已有相同待办，请先核对');
    const fresh=runtime.prepare(name,args);
    if(fresh.guard!==plan.guard||fresh.summary!==plan.summary)throw Error('确认后目标或内容已变化，未执行');
-   current.inflight={name,index:current.receipts.length};
+   const index=current.receipts.length;
+   current.inflight={name,index};
+   if(name==='create_todo'||name==='set_reminder'){
+    plan.operationId=current.id+'/'+index;
+    Object.assign(current.inflight,{operationId:plan.operationId,args,alarm});
+   }
    checkpoint();ensure();seen.add(key);uncertain=true;
    const finish=io.begin?.(name);
    try{
     const r=io.execute(plan);
     if(!r?.ok||!r.rows?.length)throw Error(r?.message||'写入缺少真实回执');
+    const expected=args.ids??(args.id?[args.id]:args.note_id?[args.note_id]:null);
+    const kind=name.endsWith('_note')?'note':name.endsWith('_topic')?'topic':'todo';
+    if(r.rows.some(row=>row.kind!==kind)||expected&&(r.rows.length!==expected.length||expected.some(id=>!r.rows.some(row=>row.id===id)))||
+      !expected&&r.rows.length!==1)throw Error('回执目标与确认对象不一致');
     const changes=r.rows.map(row=>{
      if(!Number.isSafeInteger(row.id)||!row.kind)throw Error('无效的记录标识');
      const after=io.versions.snapshot(row.kind,row.id).value;
      if(!row.deleted&&!after||row.deleted&&after)throw Error('记录与回执不一致');
-     if(name==='create_todo'&&(after.text!==args.text||args.plannedAt!=null&&after.createdAt!==args.plannedAt||
-       JSON.stringify((after.checklist||[]).map(x=>x.text))!==JSON.stringify(args.items||[])))throw Error('待办内容回读不符');
+     if(name==='create_todo'&&!matchesCreation(after,args))throw Error('待办内容回读不符');
+     if(name==='rename_todo'&&after.text!==args.text||name==='set_todo_category'&&after.category!==args.category||
+        name==='set_todo_status'&&after.status!==args.status||name==='move_note'&&after.topicId!==args.topic_id||
+        name.startsWith('delete_')&&!row.deleted)throw Error('写入与预期变化不符');
      if(name==='set_reminder'&&(row.id!==args.id||!alarm||row.reminderAt!==alarm))throw Error('提醒目标或时间与确认内容不一致');
      return {kind:row.kind,id:row.id,after,...(alarm?{alarm}:{})};
     });
@@ -167,6 +217,7 @@
    const w=current={...W.make(io.goal,{title:batch?'日程安排':'本地操作',steps}),native:true,expected,phase:'waiting'};
    checkpoint();
    await io.confirm(w,jobs.map(j=>[j.label,j.details].filter(Boolean).join('\n')).join('\n\n'));
+   if(jobs.some(j=>j.alarm&&j.alarm<=io.now()+5000))throw Error('确认期间提醒时间已过，请重新选择');
    ensure();w.phase='running';checkpoint();
    const rows=[];
    for(const job of jobs){
@@ -185,8 +236,11 @@
   }
   function review(text){
    // No prose can advance a card. Suppress unsupported direct completion claims.
+   text=display(text);
+   if(unresolved.size&&!/[？?]/.test(text))return '尚未核验以下操作：'+[...unresolved].join('、')+'。请核对工具反馈，修正或说明需要用户补充的信息。';
+   if(io.pendingOnly?.(text))return '请给出实际答复或使用工具，不能只承诺稍后执行。';
    if(!receipts.length&&(
-    /(?:已经?|成功)(?:为你|帮你|替你)?(?:完成创建|创建|添加|删除|修改|设置|设好|保存|写入|安排|更新|执行|完成了?操作)|(?:待办|提醒|笔记).{0,8}已(?:完成|设好|设置|创建|添加)/.test(text)||
+    claimsWrite(text)||
     toolAttempted&&!/[？?]/.test(text)))return '当前没有核验通过的写入。请纠正工具参数或明确询问缺失信息，不能宣告完成。';
    if(io.requireAlarm&&receipts.length&&!receipts.some(r=>r.name==='set_reminder'))return '还没有已核验的提醒。请根据已创建的 ID 设置，禁止重复创建。';
    return '';
@@ -198,11 +252,21 @@
   }
   try{
    const registry=[...C.nativeRegistry({read,write}),...proposals(write)];
-   const result=await H.run({cfg:io.cfg,signal,fetcher:io.fetcher,messages:io.messages,registry,review,event:io.event});
+   function event(e){
+    if(e.type==='tool_result'&&registry.some(t=>t.name===e.name&&t.access==='write')){
+     if(e.ok){
+      unresolved.delete(e.name);
+      if(e.name==='schedule_todos'){unresolved.delete('create_todo');unresolved.delete('set_reminder');}
+      if(e.name==='shift_reminder')unresolved.delete('set_reminder');
+     }else unresolved.add(e.name);
+    }
+    io.event?.(e);
+   }
+   const result=await H.run({cfg:io.cfg,signal,fetcher:io.fetcher,messages:io.messages,registry,review,event});
    ensure();verify(receipts,io);
    if(result.state==='answer'){
-    if(receipts.length)return outcome('verified','');
-    return outcome('answer',result.text);
+    if(receipts.length)return unresolved.size?outcome('partial','还有操作未完成，请核对。'):outcome('verified','');
+    return outcome('answer',display(result.text));
    }
    return outcome(receipts.length?'partial':result.state,'未完成全部请求，请核对目标和所需信息。');
   }catch(e){
@@ -218,6 +282,17 @@
     message+(uncertain?'写入结果待核验，请检查操作历史。':''));
   }
  }
- const api={run,prompt,reconcile};
+ function display(text){
+  try{
+   const v=JSON.parse(text);
+   if(v&&typeof v.reply==='string'&&Object.keys(v).length===1)return v.reply;
+  }catch(_){}
+  return text;
+ }
+ // A display guard, never used to infer arguments, authorize, or prove success.
+ function claimsWrite(text){
+  return /(?:^|[。！!，,\n])[*#✅\s]*(?:我|操作|任务|全部|均|都)?(?:已经?|成功)(?:为你|帮你|替你)?(?:完成(?!的)|创建|添加|删除|修改|设置|设好|保存|写入|安排|更新|执行)|(?:待办|提醒|笔记).{0,8}已(?:设好|设置|创建|添加)/.test(text);
+ }
+ const api={run,prompt,reconcile,claimsWrite};
  if(node)module.exports=api;else root.NexaNative=api;
 })(globalThis);

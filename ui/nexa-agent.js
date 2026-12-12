@@ -1242,7 +1242,7 @@
  function mountWork(w,restored=false){
   if(!NexaWork.validateSaved(w))return;
   if(restored&&w.native){
-   const state=NexaNative.reconcile(w,{versions:NexaVersions,verifyAlarm:nativeAlarm});
+   const state=NexaNative.reconcile(w,{versions:NexaVersions,verifyAlarm:nativeAlarm,journal:versions.list});
    if(state==='verified'){w.phase='done';w.error='';}
    else if(w.receipts.length||w.inflight){w.phase='paused';w.error='记录或调度待核验，请检查实际数据。未重放写入。';}
    else if(w.phase!=='failed'){w.phase='paused';w.error='未取得已确认写入，未自动继续。';}
@@ -1513,7 +1513,7 @@
    const recall=NexaAgentMemory.contextMessage(owner.memoryRecall);if(recall)messages.push(recall);
    messages.push({role:'user',content:owner.text});
    const result=await NexaNative.run({
-    cfg:profile,goal:owner.text,messages,signal:controller.signal,active,runtime,versions:NexaVersions,
+    cfg:profile,goal:owner.text,messages,signal:controller.signal,active,runtime,versions:NexaVersions,pendingOnly,
     requireAlarm:owner.reminderRequired,visible:owner.visibleReminders,now:Date.now,
     parse:parseReminderTimeSpec,chooseTime:raw=>chooseReminderTime(raw,token),
     execute:executeVersioned,verifyAlarm:nativeAlarm,duplicate:(text,ts)=>todos.some(t=>t.text===text&&getDateKey(t.createdAt)===getDateKey(ts)),

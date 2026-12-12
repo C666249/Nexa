@@ -22,7 +22,7 @@ function fixture(steps,options={}){
  new Function(...Object.keys(verEnv),src('nexa-agent-versions.js'))(...Object.values(verEnv));
  const versions=win.NexaVersions.create(()=>{}),runtime=C.createRuntime(win.NexaAgentHost);
  const io={runtime,parse,verifyAlarm,versions:win.NexaVersions,now:()=>Date.now(),active:()=>true,
-  execute:p=>versions.write(p,()=>runtime.execute(p)),duplicate:(text,ts)=>todos.some(t=>t.text===text&&new Date(t.createdAt).toDateString()===new Date(ts).toDateString()),
+  execute:p=>versions.write(p,()=>runtime.execute(p)),journal:()=>versions.list(),duplicate:(text,ts)=>todos.some(t=>t.text===text&&new Date(t.createdAt).toDateString()===new Date(ts).toDateString()),
   confirm:async(w,summary)=>{consent.push(summary);if(options.confirm)await options.confirm(todos,w,summary);},
   checkpoint:w=>{if(!cards.includes(w))cards.push(w);return options.save!==false;},
   record:(name,r)=>records.push([name,r]),yieldUI:async()=>{},
@@ -77,7 +77,7 @@ test('missing native evidence produces partial result, no replay, no later jobs'
 test('interrupted write with no receipt is quarantined; completed plan is rechecked on restore',async()=>{
  const f=fixture([['schedule_todos',batch()]]),execute=f.io.execute;
  f.io.execute=p=>{execute(p);throw Error('lost acknowledgement');};
- a.equal((await f.run()).state,'unknown');a.equal(f.todos.length,1);a.equal(N.reconcile(f.cards[0],f.io),'unknown');
+ a.equal((await f.run()).state,'unknown');a.equal(f.todos.length,1);a.equal(N.reconcile(f.cards[0],{...f.io,journal:()=>[]}),'unknown');
  const complete=fixture([['schedule_todos',batch()],['ok']]);await complete.run();
  a.equal(N.reconcile(complete.cards[0],complete.io),'verified');complete.alarms.clear();
  a.equal(N.reconcile(complete.cards[0],complete.io),'unknown');a.equal(complete.todos.length,3);
@@ -103,4 +103,47 @@ test('app entry binds native loop before fixed Work; native cards cannot resume 
  const ui=src('nexa-agent.js'),send=ui.slice(ui.indexOf(' function send(fromButton=false)'));
  a.match(send,/runNative\(cfg,token/);a.ok(send.indexOf('runNative(cfg,token')<send.indexOf('launchWork(NexaWork.make'));
  a.match(ui,/resume.hidden=!!w.native/);a.match(ui,/NexaNative.reconcile/);
+});
+test('no evidence for bare completion; factual advice mentioning a prior write stays ordinary prose',async()=>{
+ const r=await fixture(Array(3).fill(['已完成。'])).run();
+ a.equal(r.state,'unverified');a.equal(r.count,0);
+ const text='如果已经创建待办，可以在详情页查看。';
+ a.equal((await fixture([[text]],{goal:'如何核对？',requireAlarm:false}).run()).text,text);
+});
+test('reject a stale preview before creating even one orphan task',async()=>{
+ const f=fixture([['schedule_todos',batch()]],{confirm(){f.io.now=()=>+new Date('2099-04-01T20:01:00');}});
+ const r=await f.run();a.equal(f.todos.length,0);a.equal(r.state,'failed');
+});
+test('lost final acknowledgement reconciles only an exact independent journal entry and correct native schedule',async()=>{
+ const one={tasks:batch().tasks.slice(0,1)},f=fixture([['schedule_todos',one]]),exec=f.io.execute;
+ f.io.execute=plan=>{const r=exec(plan);if(plan.name==='set_reminder')throw Error('lost');return r;};
+ a.equal((await f.run()).state,'partial');const saved=JSON.stringify(f.cards[0]);
+ const original=f.io.journal(),read=entries=>N.reconcile(JSON.parse(saved),{...f.io,journal:()=>entries});
+ a.equal(read([]),'unknown');a.equal(read(original.map(e=>({...e,operationId:'wrong'}))),'unknown');
+ a.equal(read([...original,...original]),'unknown');a.equal(read(original.map(e=>({...e,undone:true}))),'unknown');
+ const restored=JSON.parse(saved);a.equal(N.reconcile(restored,f.io),'verified');a.equal(restored.receipts.length,2);a.equal(restored.done.length,1);
+ a.equal(N.reconcile(restored,f.io),'verified');a.equal(f.todos.length,1);
+ f.alarms.clear();a.equal(read(original),'unknown');
+});
+test('write result for a different target cannot be counted',async()=>{
+ const rows=[{id:1,text:'任务 A',status:'todo'},{id:2,text:'任务 B',status:'todo'}];
+ const f=fixture([['search_todos',{}],['rename_todo',{id:1,text:'改名'}]],{todos:rows,requireAlarm:false});
+ f.io.execute=()=>({ok:true,rows:[{kind:'todo',id:2,title:'任务 B'}]});
+ a.equal((await f.run()).state,'unknown');a.equal(f.cards[0].done.length,0);
+});
+test('display wrapper is inert and a read-only status summary is not a mutation',async()=>{
+ const answer=await fixture([['{"reply":"普通答复"}']],{goal:'如何安排？',requireAlarm:false}).run();
+ a.equal(answer.text,'普通答复');
+ const stat=fixture([['todo_stats',{}],['已完成的待办有 0 条。']],{goal:'查看待办统计',requireAlarm:false});
+ a.equal((await stat.run()).text,'已完成的待办有 0 条。');
+});
+test('unknown execution claims after failed mutations remain partial; no automatic replay',async()=>{
+ const f=fixture([['create_todo',{text:'写报告'}],['rename_todo',{id:999,text:'改名'}],['已完成。'],['已完成。'],['已完成。']],{goal:'创建待办并改名',requireAlarm:false});
+ const r=await f.run();a.equal(r.state,'partial');a.equal(r.count,1);a.equal(f.todos.length,1);
+ a.equal(JSON.parse(f.wire[2].messages.at(-1).content).code,'not_found');
+});
+test('invalid target yields a new lookup instead of writing to a stale id',async()=>{
+ const f=fixture([['rename_todo',{id:404,text:'误改'}],['search_todos',{query:'旧标题'}],['rename_todo',{id:2,text:'新标题'}],['ok']],{goal:'重命名待办',requireAlarm:false,todos:[{id:2,text:'旧标题',status:'todo'}]});
+ const r=await f.run();a.equal(r.state,'verified');a.equal(f.todos[0].text,'新标题');a.equal(f.consent.length,1);
+ a.equal(JSON.parse(f.wire[1].messages.at(-1).content).code,'not_found');
 });
