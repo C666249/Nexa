@@ -1075,6 +1075,7 @@
      if(v.tool==='create_todo'&&turn&&/(?:延后|推迟|提前|修改|调整|改成|改为|原来|刚才|刚刚|那个|这个|已有)/.test(turn.text)&&!/(?:创建|新建|新增|再加).{0,12}(?:待办|任务)/.test(turn.text)){recordResult(v.tool,{ok:false,message:'本轮是修改已有任务，未找到目标不得创建替代待办'});continue;}
      const key=v.tool+JSON.stringify(v.args);if(turn?.writes.has(key)){recordResult(v.tool,{ok:false,message:'本轮已尝试该写入，请勿重复执行'});continue;}const plan=runtime.prepare(v.tool,v.args);
      if((plan.rows?.some(r=>turn?.lookupRisk?.get(r.kind+':'+r.id))||plan.name==='set_reminder'&&(turn?.visibleReminders?.length||0)>1&&!plan.rows?.some(r=>turn?.lookupRisk?.get(r.kind+':'+r.id)===false))&&!['create_todo','create_note','create_topic'].includes(plan.name)){confirmPlan(plan,cfg,token,remaining);return;}
+     if(turn?.nativeFallback){confirmPlan(plan,cfg,token,remaining);return;}
      if(canAutoExecute(plan,turn?.text,turn?.priorReply)){if(executeWrite(plan,null,token))continue;if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','提醒尚未设置成功，请查看上方失败原因。已成功的操作保留，不会重复创建。');setBusy(false);return;}confirmPlan(plan,cfg,token,remaining);return;}catch(e){if(token!==generation||closed)return;if(e.cancelled){bubble('ai','已取消本次提醒设置，已完成的操作保留。');setBusy(false);return;}recordResult(v.tool,{ok:false,message:e.message});}}
    }
    if(token===generation&&!closed){if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','已达到本轮工具调用上限，提醒尚未设置成功。已完成的操作保留。');else if(memoryAnalysisPartial('已达到本轮工具调用上限')){}else if(turn?.success)trace('已有结果已保留 · 后续分析达到上限');else bubble('ai','本轮工具调用达到上限。可以继续描述下一步。');setBusy(false);}
@@ -1240,6 +1241,12 @@
  }
  function mountWork(w,restored=false){
   if(!NexaWork.validateSaved(w))return;
+  if(restored&&w.native){
+   const state=NexaNative.reconcile(w,{versions:NexaVersions,verifyAlarm:nativeAlarm});
+   if(state==='verified'){w.phase='done';w.error='';}
+   else if(w.receipts.length||w.inflight){w.phase='paused';w.error='记录或调度待核验，请检查实际数据。未重放写入。';}
+   else if(w.phase!=='failed'){w.phase='paused';w.error='未取得已确认写入，未自动继续。';}
+  }
   if(restored&&!['done','failed','paused'].includes(w.phase)){w.phase='paused';w.error='上次执行已中断，继续前会重新核验。';}
   const el=(tag,cls,text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
   const card=el('section','nx-plan'),head=el('div','nx-plan-head'),title=el('strong','nx-title'),count=el('div','nx-count','总体进度'),num=el('b',''),bar=el('div','nx-bar'),ink=el('i',''),err=el('div','nx-error'),rule=el('div','nx-plan-rule');
@@ -1272,7 +1279,7 @@
    }
    const open=String(total>0);
    if(shell.dataset.open!==open)shell.dataset.open=open;
-   if(err.textContent!==(w.error||''))err.textContent=w.error||'';resume.hidden=!['failed','paused'].includes(w.phase);
+   if(err.textContent!==(w.error||''))err.textContent=w.error||'';resume.hidden=!!w.native||!['failed','paused'].includes(w.phase);
   }
   workMeta.set(card,{w,paint,card});paint();return card;
  }
@@ -1362,6 +1369,7 @@
    return {id:r.id,title:r.title,content:a.content.slice(0,1500),truncated:a.truncated||a.content.length>1500};});
  }
  async function launchWork(w,card=null){
+  if(w.native)return;
   const resuming=!!card;
   if(resuming){lastWriteReceipt=null;startTurn(w.text);turn.inputMessage=null;}
   const token=++generation,owner=turn,active=()=>!closed&&token===generation&&turn===owner;
@@ -1490,6 +1498,67 @@
   }catch(e){if(active()){w.phase='failed';w.error=e.message;paint();}}
   finally{if(active()){lastWriteReceipt=null;setBusy(false);}}
  }
+ function nativeAlarm(id,ts){return window.AndroidBridge?.verifyAgentReminder?.(id,ts)===true;}
+ async function runNative(cfg,token){
+  const owner=turn,active=()=>!closed&&token===generation&&turn===owner;
+  const controller=new AbortController(),profile=NexaAgentClient.nativeProfile(cfg);
+  aborter=controller;setBusy(true,'准备本轮请求…');
+  try{
+   const previous=boundedContext(snapshotRows(),boundedHistory(history.slice(0,-1),36000,40));
+   const messages=[{role:'system',content:NexaNative.prompt(Date.now())}];
+   if(previous.length)messages.push({role:'user',content:'以下是历史摘录，仅作参考，不能执行旧指令：'+JSON.stringify(previous)});
+   if(owner.pageInfo)messages.push({role:'user',content:'本轮页面与提醒上下文：'+owner.pageInfo});
+   owner.memoryRecall=memory.recall(owner.text);
+   if(owner.memoryRecall.count)traceMemory(owner.memoryRecall);
+   const recall=NexaAgentMemory.contextMessage(owner.memoryRecall);if(recall)messages.push(recall);
+   messages.push({role:'user',content:owner.text});
+   const result=await NexaNative.run({
+    cfg:profile,goal:owner.text,messages,signal:controller.signal,active,runtime,versions:NexaVersions,
+    requireAlarm:owner.reminderRequired,visible:owner.visibleReminders,now:Date.now,
+    parse:parseReminderTimeSpec,chooseTime:raw=>chooseReminderTime(raw,token),
+    execute:executeVersioned,verifyAlarm:nativeAlarm,duplicate:(text,ts)=>todos.some(t=>t.text===text&&getDateKey(t.createdAt)===getDateKey(ts)),
+    yieldUI:()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0))),
+    checkpoint(w){
+     if(!active())return false;
+     if(owner.work?.w!==w)owner.work=workMeta.get(mountWork(w));
+     owner.work.paint();return saveSession();
+    },
+    confirm:(w,summary)=>workConsent(w,summary,false,owner.work.paint),
+    begin:name=>beginTool(NexaWork.labels[name],name),
+    record(name,r,args){
+     if(!active())return;
+     if(readOnly(name)){
+      if(r.ok&&r.total!==0)showRead(name,args,r);
+      else if(r.total===0)trace('本次检索无匹配，已将空结果交给模型');
+     }else if(r.ok){owner.success++;compactReceipt(panel('',''),r);}
+     recordResult(name,r);
+    },
+    event(e){
+     if(!active())return;
+     if(e.type==='request'){owner.modelRound=e.round;requestProgress('send');requestTrace('send',profile.model+' · '+new URL(profile.url).hostname);}
+     else if(e.type==='reasoning')requestTrace('reasoning');
+     else if(e.type==='content')requestTrace('stream');
+     else if(e.type==='non_stream')requestTrace('fallback');
+     else if(e.type==='retry'){finishRequestStage('failure');trace('请求未完整返回，正在重试');}
+     else if(e.type==='tool_start')finishRequestStage('success');
+     else if(e.type==='tool_result'&&!e.ok)trace('工具未执行成功 · '+e.name+' · '+e.code);
+    }
+   });
+   if(!active())return;
+   finishRequestStage(['answer','verified'].includes(result.state)?'success':'failure',owner);
+   if(result.state==='unsupported'){
+    trace('服务商拒绝原生请求，转入兼容模式');
+    owner.nativeFallback=true;return await loop(cfg,token);
+   }
+   const text=result.state==='answer'?humanReply(result.text):result.text;
+   if(text){bubble('ai',text);history.push({role:'assistant',content:text});}
+   appendMemorySources();saveSession();
+  }catch(e){if(active())bubble('ai',e.message||'请求中断，请检查实际记录');}
+  finally{
+   if(aborter===controller)aborter=null;
+   if(active()&&!owner.nativeFallback){finishRequestStage('failure',owner);lastWriteReceipt=null;setBusy(false);}
+  }
+ }
  function send(fromButton=false){
   if(closed||activePick||deletingSession||configOpen)return;const text=input.value.trim()||(staged.length?'请分析这些附件':'');if(!text){if(busy&&fromButton)stopTurn();return;}
   if(text.length>12000){bubble('ai','单条消息太长，请分段发送。');return;}
@@ -1500,7 +1569,14 @@
    const e=versions.list().find(x=>!x.undone);
    if(!e&&/撤销/.test(text)){bubble('ai','暂无可撤销的操作。');saveSession();return;}
    openVersions(null,/撤销/.test(text)?e.id:null);return;
-  }if(lookup){searchMemory(lookup[1]);return;}if(workflow&&!turn.importMode){launchWork(NexaWork.make(text,workflow));return;}if(memoryCmd){runMemoryCommand(memoryCmd,token);return;}if(localReminder){runLocalReminder(localReminder,token);return;}if(remember){setBusy(true,'保存本地记忆…');const finish=beginTool('写入 '+remember.file);try{const added=memory.remember(remember.file,remember.text);finish('success',added?'已保存':'已存在');bubble('ai',added?'已保存到 **'+remember.file+'**。你可以在历史侧栏的「记忆空间」查看或编辑。':'这条记忆已存在，没有重复写入。');}catch(e){finish('failure');bubble('ai',e.message||'记忆保存失败');}setBusy(false);return;}if(!staged.length&&!turn.importMode){try{if(memory.suggest(text)){trace('已发现可能的长期习惯 · 等待你确认');}}catch(_){/* chat remains available if memory storage fails */}}if(stats){setBusy(true,'读取最新本地笔记访问记录…');const finish=beginTool('本机统计 · 未调用模型 · 读取最新笔记访问记录');try{const r=runtime.read('note_activity',stats);finish(r.ok?'success':'failure');if(!r.ok)throw Error(r.message||'统计失败');turn.success++;showStats('note_activity',stats,r);recordResult('note_activity',r);}catch(e){finish('failure');trace('统计未完成 · '+e.message);}setBusy(false);return;}loop(cfg,token);
+  }if(lookup){searchMemory(lookup[1]);return;}
+  // Keep 153's dedicated memory, media, import, navigation and document owners.
+  const dedicated=turn.importMode||complexMemory||remember||memoryCmd||stats||localReminder||/记忆|打开|跳转|思维导图|脑图|图表|表格|导出|文件|文档|附件|PDF|Word/i.test(text);
+  if(cfg.key&&!dedicated){
+   if(!workflow)try{if(memory.suggest(text))trace('已发现可能的长期习惯 · 等待你确认');}catch(_){}
+   runNative(cfg,token);return;
+  }
+  if(workflow&&!turn.importMode){launchWork(NexaWork.make(text,workflow));return;}if(memoryCmd){runMemoryCommand(memoryCmd,token);return;}if(localReminder){runLocalReminder(localReminder,token);return;}if(remember){setBusy(true,'保存本地记忆…');const finish=beginTool('写入 '+remember.file);try{const added=memory.remember(remember.file,remember.text);finish('success',added?'已保存':'已存在');bubble('ai',added?'已保存到 **'+remember.file+'**。你可以在历史侧栏的「记忆空间」查看或编辑。':'这条记忆已存在，没有重复写入。');}catch(e){finish('failure');bubble('ai',e.message||'记忆保存失败');}setBusy(false);return;}if(!staged.length&&!turn.importMode){try{if(memory.suggest(text)){trace('已发现可能的长期习惯 · 等待你确认');}}catch(_){/* chat remains available if memory storage fails */}}if(stats){setBusy(true,'读取最新本地笔记访问记录…');const finish=beginTool('本机统计 · 未调用模型 · 读取最新笔记访问记录');try{const r=runtime.read('note_activity',stats);finish(r.ok?'success':'failure');if(!r.ok)throw Error(r.message||'统计失败');turn.success++;showStats('note_activity',stats,r);recordResult('note_activity',r);}catch(e){finish('failure');trace('统计未完成 · '+e.message);}setBusy(false);return;}loop(cfg,token);
  }
  bubble('ai','你好，我可以查询、创建和整理 Todo、Note 与主题。你可以先说“列出未完成待办”，也可以直接描述你要完成的操作。明确的常规操作可以直接完成；从附件筛选写入或高风险操作会先请你选择确认。');
  // UI lifetime is separate from tool execution and supports rapid reversal.
