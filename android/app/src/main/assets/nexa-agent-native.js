@@ -33,7 +33,7 @@
  // never derive options, IDs or authority from regex. Mere recommendations are not decisions.
  function choiceNeeded(text){
   const tail=String(text||'').trim().slice(-700);
-  return /(?:请选择|请(?:你)?(?:选|确认|决定|告诉我)|告诉我(?:你)?(?:选|选择|要|想用)|回复(?:数字|编号|序号|[12一二AB])|(?:你|您)(?:更)?(?:想|要|选|倾向)(?:选|择|用)?(?:哪|哪个|哪种|哪项)|(?:选|选择)(?:方案)?\s*[1一A]\s*(?:还是|或)\s*(?:方案)?\s*[2二B]|是否(?:继续|执行|采用)|要不要(?:继续|执行|采用)|哪一项[？?])/.test(tail);
+  return /(?:请选择|请(?:你)?(?:选(?:择)?(?:其一|一项|一个|方案|[12一二AB])|确认是否|决定是否|告诉我(?:你)?(?:选|选择|要用|想用))|告诉我(?:你)?(?:选|选择|要|想用)|回复(?:数字|编号|序号|[12一二AB])|(?:你|您)(?:更)?(?:想|要|选|倾向)(?:选|择|用)?(?:哪|哪个|哪种|哪项)|(?:选|选择)(?:方案)?\s*[1一A]\s*(?:还是|或)\s*(?:方案)?\s*[2二B]|是否(?:继续|执行|采用)|要不要(?:继续|执行|采用)|哪一项[？?])/.test(tail);
  }
  // Legacy specialist routes can ask the same native question tool without exposing any write tools.
  async function choiceFromReply(cfg,goal,reply,options={}){

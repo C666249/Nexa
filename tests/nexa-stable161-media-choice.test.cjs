@@ -36,3 +36,8 @@ test('UI connects live image content and native import preview, keeps photo byte
  a.match(j,/function displaySent\(row,items\)\{if\(!items.length\)return;const names=items.map\(x=>\(\{name:String\(x.name\),note:String\(x.note\|\|''\)\}\)\)/);
  for(const p of ['nexa-agent.js','nexa-agent-native.js','agent-harness.js'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
 });
+
+test('open-ended content questions are not finite-choice recovery triggers',()=>{
+ for(const q of ['请告诉我新的标题。','请告诉我你的想法。','请确认具体内容。','请提供要修改的正文。'])a.equal(N.choiceNeeded(q),false,q);
+ for(const q of ['告诉我选 1 还是 2。','请选择一种方案。','请确认是否执行。','回复编号即可。'])a.equal(N.choiceNeeded(q),true,q);
+});
