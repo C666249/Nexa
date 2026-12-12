@@ -162,6 +162,23 @@
   }catch(e){if(e instanceof SyntaxError)throw invalid('P_JSON');if(e instanceof TypeError)throw invalid('P_UTF8_OR_STREAM');throw e;}
   finally{signal.removeEventListener('abort',stop);stop();}
  }
+ // Image bytes are not text tokens. Keep the original 150k text/control budget,
+ // and independently cap current-turn encoded images to the attachment picker limit.
+ function mediaChars(messages){
+  let total=0;
+  for(const m of messages){
+   if(!Array.isArray(m?.content))continue;
+   if(m.role!=='user')throw error('media','图片只能随用户消息发送');
+   for(const part of m.content){
+    if(part?.type==='text'&&typeof part.text==='string')continue;
+    const url=part?.type==='image_url'&&part.image_url?.url;
+    if(typeof url!=='string'||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(url))throw error('media','附件图片格式无效');
+    total+=url.length;
+    if(total>8000000)throw error('media','图片总量过大，请分次发送');
+   }
+  }
+  return total;
+ }
  async function request(cfg,options){
   const {signal,event=()=>{},fetcher=root.fetch.bind(root),messages,tools}=options;
   if(!cfg.key)throw error('auth','请先配置 API Key');
@@ -181,7 +198,7 @@
     if(agnes)event({type:'transport',mode:stream?'sse':'json'});
     check(signal);check(controller.signal);arm();
     const body=JSON.stringify({model:cfg.model,messages,tools,tool_choice:'auto',max_tokens:options.maxTokens||4000,stream,...cfg.fields});
-    account.charge(body.length);
+    account.charge(body.length-mediaChars(messages));
     const response=await bounded(fetcher(cfg.url,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',signal:controller.signal,
      headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.key},
      body}),controller.signal);

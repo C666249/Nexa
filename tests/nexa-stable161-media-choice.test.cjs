@@ -1,0 +1,38 @@
+const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs');
+const H=require('../ui/agent-harness'),N=require('../ui/nexa-agent-native'),C=require('../ui/nexa-agent-client');
+const j=fs.readFileSync('ui/nexa-agent.js','utf8');
+const json=(message,finish_reason='stop')=>Response.json({choices:[{message,finish_reason}]});
+test('multimodal payload has a separate encoded image cap without relaxing text/control budget',async()=>{
+ for(const name of ['agnes','deepseek']){
+  const cfg=C.nativeProfile({name,key:'fixture'});let sent=0;
+  const fetcher=async()=>{sent++;return json({content:'图片分析'});};
+  const msg=(url,text='查看图片')=>[{role:'user',content:[{type:'text',text},{type:'image_url',image_url:{url}}]}];
+  const url='data:image/jpeg;base64,'+'A'.repeat(200000);
+  a.equal((await H.request(cfg,{messages:msg(url),tools:[],fetcher})).content,'图片分析');
+  await a.rejects(H.request(cfg,{messages:msg(url,'x'.repeat(160000)),tools:[],fetcher}),{code:'budget'});
+  await a.rejects(H.request(cfg,{messages:msg('data:image/jpeg;base64,'+'A'.repeat(8000000)),tools:[],fetcher}),{code:'media'});
+  await a.rejects(H.request(cfg,{messages:msg('https://example.com/p.jpg'),tools:[],fetcher}),{code:'media'});
+  a.equal(sent,1);
+ }
+});
+test('legacy specialist decision conversion uses only native ask_user, validated semantic options',async()=>{
+ const form={title:'请选择',questions:[{id:'q',label:'选哪个方案',multiple:false,options:[{id:'a',label:'手动改'},{id:'b',label:'重新操作'}]}]};
+ for(const name of ['agnes','deepseek']){
+  let count=0;const cfg=C.nativeProfile({name,key:'fixture'}),fetcher=async(_,init)=>{
+   count++;const b=JSON.parse(init.body);a.deepEqual(b.tools.map(t=>t.function.name),['ask_user']);
+   return json({tool_calls:[{id:'choice',type:'function',function:{name:'ask_user',arguments:JSON.stringify(form)}}]},'tool_calls');
+  };
+  const result=await N.choiceFromReply(cfg,'帮我处理笔记','方案一：手动改。方案二：重新操作。告诉我选 1 还是 2。',{fetcher});
+  a.deepEqual(result.questions[0].options.map(o=>o.label),['手动改','重新操作']);
+  a.equal(await N.choiceFromReply(cfg,'比较两种方法','方案一成本低，方案二更灵活。',{fetcher}),null);a.equal(count,1);
+ }
+});
+test('UI connects live image content and native import preview, keeps photo bytes out of persisted history',()=>{
+ a.match(j,/content:owner.inputParts\?\.length\?owner.inputParts:owner.text/);
+ a.match(j,/const dedicated=!turn.importMode&&/);
+ a.match(j,/importSelection\(result.proposal,cfg,token\);handedOff=true/);
+ a.match(j,/if\(active\(\)&&!handedOff\)/);
+ a.match(j,/NexaNative.choiceFromReply\(NexaAgentClient.nativeProfile/);
+ a.match(j,/function displaySent\(row,items\)\{if\(!items.length\)return;const names=items.map\(x=>\(\{name:String\(x.name\),note:String\(x.note\|\|''\)\}\)\)/);
+ for(const p of ['nexa-agent.js','nexa-agent-native.js','agent-harness.js'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
+});

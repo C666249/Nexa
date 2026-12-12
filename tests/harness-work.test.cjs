@@ -235,3 +235,38 @@ test('158 plan display carries the full title and date/time independently of the
  a.equal(f.cards[0].steps[0].display.date,'2099-04-01');a.equal(f.cards[0].steps[0].display.time,'20:00');
  a.ok(f.cards[0].steps[0].label.length<=100);
 });
+
+test('161 native ordinary choice is semantic, uses same tool and returns selection in same turn',async()=>{
+ const form={title:'选择处理方式',questions:[{id:'q',label:'希望采用哪种方式',multiple:false,options:[{id:'a',label:'手动修改'},{id:'b',label:'重新整理'}]}]};
+ const f=fixture([['我可以手动修改或重新整理。告诉我选 1 还是 2。'],['ask_user',form],['好的，提供重新整理后的建议。']],{goal:'给我两个方案',requireAlarm:false});
+ f.io.choose=async()=>[{id:'q',selected:['b']}];
+ const r=await f.run();a.equal(r.state,'answer');a.match(r.text,/建议/);
+ a.equal(f.wire[2].messages.at(-1).tool_call_id,'id_ask_user');a.equal(f.todos.length,0);
+ a.equal(f.consent.length,0);
+});
+test('161 attachment image is actual user multimodal part; ordinary text needs no JSON and no write tools',async()=>{
+ const f=fixture([['图片中有一条阅读练习。']],{goal:'请分析这些附件',requireAlarm:false});
+ f.io.importMode=true;f.io.canImport=true;
+ const image='data:image/jpeg;base64,'+'A'.repeat(160000);
+ f.io.messages=[{role:'user',content:[{type:'text',text:'请分析这些附件'},{type:'image_url',image_url:{url:image}}]}];
+ const r=await f.run();a.equal(r.state,'answer');a.match(r.text,/阅读练习/);
+ a.equal(f.wire[0].messages.at(-1).content[1].image_url.url,image);
+ a.ok(!f.wire[0].tools.some(t=>t.function.name==='create_todo'||t.function.name==='schedule_todos'));
+ a.equal(f.todos.length,0);
+});
+test('161 image write is validated native preview, not direct mutation; both providers use same schema',async()=>{
+ const proposal={title:'选择要写入的事项',candidates:[{id:'a',tool:'create_todo',args:{text:'阅读练习',category:'全部'},recommended:true},{id:'b',tool:'create_note',args:{title:'笔记',content:'内容',topic_id:null},recommended:false}]};
+ for(const name of ['agnes','deepseek']){
+  const f=fixture([['select_import_items',proposal]],{goal:'将图片内容新建待办',requireAlarm:false});
+  f.io.cfg=client.nativeProfile({name,key:'fixture'});f.io.importMode=true;f.io.canImport=true;
+  const r=await f.run();a.equal(r.state,'import_preview');a.equal(r.proposal.candidates.length,2);
+  a.equal(f.todos.length,0);a.equal(f.consent.length,0);
+  a.ok(f.wire[0].tools.some(t=>t.function.name==='select_import_items'));
+  a.ok(!f.wire[0].tools.some(t=>t.function.name==='create_todo'));
+ }
+});
+test('161 pure read-only attachment never exposes import/write tool',async()=>{
+ const f=fixture([['这是图片说明。']],{goal:'只分析图片，不要写入',requireAlarm:false});
+ f.io.importMode=true;f.io.canImport=true;await f.run();
+ a.ok(!f.wire[0].tools.some(t=>['select_import_items','create_todo'].includes(t.function.name)));
+});
