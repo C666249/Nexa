@@ -109,7 +109,7 @@
  async function run(io){
   const C=core();
   const {runtime,signal}=io;
-  const contract=G.constraints(io.goal,io.requireAlarm),account=H.budget(io.limits),start=io.now();
+  const start=io.now(),contract=G.constraints(io.goal,io.requireAlarm,start),account=H.budget(io.limits);
   const ensure=()=>{
    if(signal?.aborted||!io.active())throw Object.assign(Error('已取消'),{cancelled:true});
    account.remaining();
@@ -226,6 +226,8 @@
    ensure();started=true;toolAttempted=true;
    let jobs;
    try{
+    if(contract.todos&&receipts.filter(r=>r.name==='create_todo').length>=contract.todos&&
+       (name==='create_todo'||name==='schedule_todos'))throw problem('coverage','已达到原目标的待办数量，不能重复创建');
     if(contract.creates&&(contract.days||contract.todos>1||contract.alarms)&&name!=='schedule_todos'&&!receipts.length)
      throw problem('coverage','请使用 schedule_todos 提交完整清单：'+G.describe(contract));
     jobs=name==='schedule_todos'?schedule(args,io):await prepare(name,args);

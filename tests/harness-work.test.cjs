@@ -21,7 +21,7 @@ function fixture(steps,options={}){
  const verEnv={...hostEnv,globalThis:win,localStorage:storage,STORAGE_KEY:'todos',NOTE_DOCS_KEY:'notes',NOTE_TOPICS_KEY:'topics',RECYCLE_KEY:'bin'};
  new Function(...Object.keys(verEnv),src('nexa-agent-versions.js'))(...Object.values(verEnv));
  const versions=win.NexaVersions.create(()=>{}),runtime=C.createRuntime(win.NexaAgentHost);
- const io={runtime,parse,verifyAlarm,versions:win.NexaVersions,now:()=>Date.now(),active:()=>true,
+ const io={runtime,parse,verifyAlarm,versions:win.NexaVersions,now:()=>+new Date('2099-03-31T09:00:00'),active:()=>true,
   execute:p=>versions.write(p,()=>runtime.execute(p)),journal:()=>versions.list(),duplicate:(text,ts)=>todos.some(t=>t.text===text&&new Date(t.createdAt).toDateString()===new Date(ts).toDateString()),
   confirm:async(w,summary)=>{consent.push(summary);if(options.confirm)await options.confirm(todos,w,summary);},
   checkpoint:w=>{if(!cards.includes(w))cards.push(w);return options.save!==false;},
@@ -174,7 +174,7 @@ test('155: a mutation of the saved proposal during approval fails closed',async(
  const r=await f.run();a.equal(r.state,'failed');a.match(r.text,/授权范围/);a.equal(f.todos.length,0);
 });
 test('155: repeated writes to a reminder ID never move the same alarm twice',async()=>{
- const initial=+new Date('2099-03-21T07:00:00'),todos=[{id:1,text:'晨跑',status:'todo',reminderAt:initial}];
+ const initial=+new Date('2099-04-21T07:00:00'),todos=[{id:1,text:'晨跑',status:'todo',reminderAt:initial}];
  const f=fixture([['search_todos',{}],['shift_reminder',{id:1,base:'original',minutes:60}],['shift_reminder',{id:1,base:'original',minutes:60}],['好了'],['好了'],['好了']],{todos,goal:'把晨跑的原提醒延后一小时'});
  await f.run();a.equal(f.alarms.get(1),initial+3600000);a.equal(f.consent.length,1);
 });
@@ -190,4 +190,16 @@ test('155: expiry during approval cannot trigger even a first write',async()=>{
  let tick=0;
  const f=fixture([['schedule_todos',batch()]],{confirm(){tick=1001;}});
  f.io.limits={clock:()=>tick,ttl:1000};await f.run();a.equal(f.todos.length,0);
+});
+test('155: totals do not multiply twice and an unrelated week cannot satisfy a near-term request',async()=>{
+ const goal='未来三天创建3条待办，每天一条，晚上8点提醒我';
+ const shifted=batch();for(const t of shifted.tasks)t.date=t.date.replace('-04-','-05-');
+ const f=fixture([['schedule_todos',shifted],['schedule_todos',batch()],['好']],{goal});
+ const r=await f.run();a.equal(r.goalState,'fulfilled');a.equal(f.consent.length,1);
+ a.equal(JSON.parse(f.wire[1].messages.at(-1).content).code,'coverage');
+ a.ok(f.todos.every(t=>new Date(t.createdAt).getMonth()===3));
+});
+test('155: a proposal cannot add another task to a completed explicit schedule',async()=>{
+ const f=fixture([['schedule_todos',batch()],['create_todo',{text:'额外事项'}],['还需要另建吗？']],{requireAlarm:false});
+ await f.run();a.equal(f.consent.length,1);a.equal(f.todos.length,3);
 });

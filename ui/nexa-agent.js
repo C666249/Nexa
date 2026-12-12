@@ -1,7 +1,7 @@
 /* Keyboard-aware Agent sheet and bounded model/tool loop. */
 (function(){
  'use strict';
- const {createRuntime,parseReply,systemPrompt,readOnly,canAutoExecute,groupHistoryDates,composerAction,composerMorphPath,reviseImportCandidates,selectedImportCandidates,importWriteRequiresSelection,own,boundedHistory,compactToolResult,historyFromRows,historicalKnownRows}=NexaAgentCore;
+ const {createRuntime,parseReply,systemPrompt,readOnly,groupHistoryDates,composerAction,composerMorphPath,reviseImportCandidates,selectedImportCandidates,importWriteRequiresSelection,own,boundedHistory,compactToolResult,historyFromRows,historicalKnownRows}=NexaAgentCore;
  const versions=NexaVersions.create(feedback);
  const memory=NexaAgentMemory.createStore({changed:versions.changed,load:()=>typeof window.AndroidBridge?.loadAgentMemory==='function'?AndroidBridge.loadAgentMemory():localStorage.getItem(NexaAgentMemory.key),save:raw=>{if(typeof window.AndroidBridge?.saveAgentMemory==='function')return AndroidBridge.saveAgentMemory(raw);localStorage.setItem(NexaAgentMemory.key,raw);return true;}});
  const runtime=createRuntime(NexaAgentHost),$=id=>document.getElementById(id);
@@ -1100,9 +1100,9 @@
      }
      if(v.tool==='create_todo'&&turn&&/(?:延后|推迟|提前|修改|调整|改成|改为|原来|刚才|刚刚|那个|这个|已有)/.test(turn.text)&&!/(?:创建|新建|新增|再加).{0,12}(?:待办|任务)/.test(turn.text)){recordResult(v.tool,{ok:false,message:'本轮是修改已有任务，未找到目标不得创建替代待办'});continue;}
      const key=v.tool+JSON.stringify(v.args);if(turn?.writes.has(key)){recordResult(v.tool,{ok:false,message:'本轮已尝试该写入，请勿重复执行'});continue;}const plan=runtime.prepare(v.tool,v.args);
-     if((plan.rows?.some(r=>turn?.lookupRisk?.get(r.kind+':'+r.id))||plan.name==='set_reminder'&&(turn?.visibleReminders?.length||0)>1&&!plan.rows?.some(r=>turn?.lookupRisk?.get(r.kind+':'+r.id)===false))&&!['create_todo','create_note','create_topic'].includes(plan.name)){confirmPlan(plan,cfg,token,remaining);return;}
+     // Even the remaining JSON paths must preview model-proposed writes.
 
-     if(canAutoExecute(plan,turn?.text,turn?.priorReply)){if(executeWrite(plan,null,token))continue;if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','提醒尚未设置成功，请查看上方失败原因。已成功的操作保留，不会重复创建。');setBusy(false);return;}confirmPlan(plan,cfg,token,remaining);return;}catch(e){if(token!==generation||closed)return;if(e.cancelled){bubble('ai','已取消本次提醒设置，已完成的操作保留。');setBusy(false);return;}recordResult(v.tool,{ok:false,message:e.message});}}
+     confirmPlan(plan,cfg,token,remaining);return;}catch(e){if(token!==generation||closed)return;if(e.cancelled){bubble('ai','已取消本次提醒设置，已完成的操作保留。');setBusy(false);return;}recordResult(v.tool,{ok:false,message:e.message});}}
    }
    if(token===generation&&!closed){if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','已达到本轮工具调用上限，提醒尚未设置成功。已完成的操作保留。');else if(memoryAnalysisPartial('已达到本轮工具调用上限')){}else if(turn?.success)trace('已有结果已保留 · 后续分析达到上限');else bubble('ai','本轮工具调用达到上限。可以继续描述下一步。');setBusy(false);}
   }catch(e){if(token===generation&&!closed){if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','提醒尚未设置成功：'+(e.format?'模型工具格式未通过校验':e.message||'请求失败')+'。已完成的操作保留。');else if(memoryAnalysisPartial(e.format?'模型回复格式未通过校验':e.message||'请求失败')){}else if(turn?.success)trace('已有结果已保留 · '+(e.format?'后续文字未能生成':'后续请求未完成'));else bubble('ai',e.name==='AbortError'?'请求超时，请重试。':e.message||'模型请求失败');setBusy(false);}}
@@ -1603,13 +1603,14 @@
   // Keep 153's dedicated memory, media, import, navigation and document owners.
   const constraints=NexaGoal.constraints(text,turn.reminderRequired);
   const localOnly=localReminder&&!constraints.anchor&&!text.includes('确认')&&!constraints.onlyRead;
+  if(localReminder&&!localOnly&&!cfg.key){bubble('ai','此请求需要核对目标或确认范围。尚未写入，请配置模型后再试。');return;}
   const dedicated=turn.importMode||complexMemory||remember||memoryCmd||stats||localOnly||
    (!workflow&&/记忆|打开|跳转|思维导图|脑图|图表|表格|导出|文件|文档|附件|PDF|Word/i.test(text));
   if(cfg.key&&!dedicated){
    if(!workflow)try{if(memory.suggest(text))trace('已发现可能的长期习惯 · 等待你确认');}catch(_){}
    runNative(cfg,token);return;
   }
-  if(workflow&&!turn.importMode){launchWork(NexaWork.make(text,workflow));return;}if(memoryCmd){runMemoryCommand(memoryCmd,token);return;}if(localReminder){runLocalReminder(localReminder,token);return;}if(remember){setBusy(true,'保存本地记忆…');const finish=beginTool('写入 '+remember.file);try{const added=memory.remember(remember.file,remember.text);finish('success',added?'已保存':'已存在');bubble('ai',added?'已保存到 **'+remember.file+'**。你可以在历史侧栏的「记忆空间」查看或编辑。':'这条记忆已存在，没有重复写入。');}catch(e){finish('failure');bubble('ai',e.message||'记忆保存失败');}setBusy(false);return;}if(!staged.length&&!turn.importMode){try{if(memory.suggest(text)){trace('已发现可能的长期习惯 · 等待你确认');}}catch(_){/* chat remains available if memory storage fails */}}if(stats){setBusy(true,'读取最新本地笔记访问记录…');const finish=beginTool('本机统计 · 未调用模型 · 读取最新笔记访问记录');try{const r=runtime.read('note_activity',stats);finish(r.ok?'success':'failure');if(!r.ok)throw Error(r.message||'统计失败');turn.success++;showStats('note_activity',stats,r);recordResult('note_activity',r);}catch(e){finish('failure');trace('统计未完成 · '+e.message);}setBusy(false);return;}loop(cfg,token);
+  if(workflow&&!turn.importMode){launchWork(NexaWork.make(text,workflow));return;}if(memoryCmd){runMemoryCommand(memoryCmd,token);return;}if(localOnly){runLocalReminder(localReminder,token);return;}if(remember){setBusy(true,'保存本地记忆…');const finish=beginTool('写入 '+remember.file);try{const added=memory.remember(remember.file,remember.text);finish('success',added?'已保存':'已存在');bubble('ai',added?'已保存到 **'+remember.file+'**。你可以在历史侧栏的「记忆空间」查看或编辑。':'这条记忆已存在，没有重复写入。');}catch(e){finish('failure');bubble('ai',e.message||'记忆保存失败');}setBusy(false);return;}if(!staged.length&&!turn.importMode){try{if(memory.suggest(text)){trace('已发现可能的长期习惯 · 等待你确认');}}catch(_){/* chat remains available if memory storage fails */}}if(stats){setBusy(true,'读取最新本地笔记访问记录…');const finish=beginTool('本机统计 · 未调用模型 · 读取最新笔记访问记录');try{const r=runtime.read('note_activity',stats);finish(r.ok?'success':'failure');if(!r.ok)throw Error(r.message||'统计失败');turn.success++;showStats('note_activity',stats,r);recordResult('note_activity',r);}catch(e){finish('failure');trace('统计未完成 · '+e.message);}setBusy(false);return;}loop(cfg,token);
  }
  bubble('ai','你好，我可以查询、创建和整理 Todo、Note 与主题。你可以先说“列出未完成待办”，也可以直接描述你要完成的操作。明确的常规操作可以直接完成；从附件筛选写入或高风险操作会先请你选择确认。');
  // UI lifetime is separate from tool execution and supports rapid reversal.
