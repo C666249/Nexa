@@ -1072,9 +1072,9 @@
       v.args={...v.args,time:await chooseReminderTime(v.args.time,token)};
       if(token!==generation||closed)return;
      }
-     if(v.tool==='create_todo'&&turn?.emptyLookup?.name==='search_todos'&&/(?:延后|推迟|提前|修改|调整|改成|改为|原来|刚才|刚刚|那个|这个|已有)/.test(turn.text)&&!/(?:创建|新建|新增|再加).{0,12}(?:待办|任务)/.test(turn.text)){recordResult(v.tool,{ok:false,message:'本轮是修改已有任务，未找到目标不得创建替代待办'});continue;}
+     if(v.tool==='create_todo'&&turn&&/(?:延后|推迟|提前|修改|调整|改成|改为|原来|刚才|刚刚|那个|这个|已有)/.test(turn.text)&&!/(?:创建|新建|新增|再加).{0,12}(?:待办|任务)/.test(turn.text)){recordResult(v.tool,{ok:false,message:'本轮是修改已有任务，未找到目标不得创建替代待办'});continue;}
      const key=v.tool+JSON.stringify(v.args);if(turn?.writes.has(key)){recordResult(v.tool,{ok:false,message:'本轮已尝试该写入，请勿重复执行'});continue;}const plan=runtime.prepare(v.tool,v.args);
-     if(plan.rows?.some(r=>turn?.lookupRisk?.get(r.kind+':'+r.id))&&!['create_todo','create_note','create_topic'].includes(plan.name)){confirmPlan(plan,cfg,token,remaining);return;}
+     if((plan.rows?.some(r=>turn?.lookupRisk?.get(r.kind+':'+r.id))||plan.name==='set_reminder'&&(turn?.visibleReminders?.length||0)>1&&!plan.rows?.some(r=>turn?.lookupRisk?.get(r.kind+':'+r.id)===false))&&!['create_todo','create_note','create_topic'].includes(plan.name)){confirmPlan(plan,cfg,token,remaining);return;}
      if(canAutoExecute(plan,turn?.text,turn?.priorReply)){if(executeWrite(plan,null,token))continue;if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','提醒尚未设置成功，请查看上方失败原因。已成功的操作保留，不会重复创建。');setBusy(false);return;}confirmPlan(plan,cfg,token,remaining);return;}catch(e){if(token!==generation||closed)return;if(e.cancelled){bubble('ai','已取消本次提醒设置，已完成的操作保留。');setBusy(false);return;}recordResult(v.tool,{ok:false,message:e.message});}}
    }
    if(token===generation&&!closed){if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','已达到本轮工具调用上限，提醒尚未设置成功。已完成的操作保留。');else if(memoryAnalysisPartial('已达到本轮工具调用上限')){}else if(turn?.success)trace('已有结果已保留 · 后续分析达到上限');else bubble('ai','本轮工具调用达到上限。可以继续描述下一步。');setBusy(false);}
@@ -1110,7 +1110,7 @@
    },cancel);
   });
  }
- function explicitReminderIntent(text){const s=String(text||'').trim();return !/不要|别|不用|取消|假设|举例|怎么|如何|是否|测试|[?？]/.test(s)&&/提醒我|(?:设置|设定|补上|补设|加上|添加|继续设置).{0,8}提醒/.test(s);}
+ function explicitReminderIntent(text){const s=String(text||'').trim();return !/不要|别|不用|取消|假设|举例|怎么|如何|是否|测试|[?？]/.test(s)&&/提醒我|(?:设置|设定|补上|补设|加上|添加|继续设置).{0,8}提醒|(?:延后|推迟|提前|修改|调整).{0,30}(?:提醒|闹钟)|(?:提醒|闹钟).{0,30}(?:延后|推迟|提前|改成|改为|调整)/.test(s);}
  function localReminderIntent(text,entries){
   const s=String(text||'').trim();if(!explicitReminderIntent(s)||/并且|然后|另外|同时|以及|[；;\n]/.test(s))return null;
   const direct=parseReminderRegexCommand(s);if(direct&&['addTodo','setReminder','reminderClarification'].includes(direct.action))return direct;
@@ -1158,7 +1158,10 @@
       },()=>{if(token===generation&&!closed)fail('已取消，本次没有修改待办。');});return;
      }else throw Error('找到相似待办但无法唯一确定，未创建重复待办。');
     }
-    else if(intent.action==='setReminder')throw Error('未找到唯一同名待办，请明确目标名称。');
+    else if(intent.action==='setReminder'){
+     const cfg=config();if(cfg.key){turn.emptyLookup={name:'search_todos',args:{query:title,status:'all',offset:0}};recordResult('search_todos',r);loop(cfg,token);return;}
+     throw Error('未找到对应待办，请明确目标名称。');
+    }
     else{
      const plan=runtime.prepare('create_todo',{text:title,category:intent.category||'全部'});
      if(!executeWrite(plan,null,token)||!turn.lastCreatedTodo){fail('待办创建未确认成功，因此没有继续设置提醒。');return;}

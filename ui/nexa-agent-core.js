@@ -263,7 +263,7 @@
   const r=result&&typeof result==='object'?result:{};
   const raw=JSON.stringify({tool_result:name,result:r});
   if(raw.length<=22000)return raw;
-  const rows=Array.isArray(r.rows)?r.rows.slice(0,40).map(x=>({kind:x.kind,id:x.id,title:String(x.title||'').slice(0,300),detail:String(x.detail||'').slice(0,300)})):[];
+  const rows=Array.isArray(r.rows)?r.rows.slice(0,40).map(x=>({kind:x.kind,id:x.id,title:String(x.title||'').slice(0,300),detail:String(x.detail||'').slice(0,300),...(Number.isFinite(x.reminderAt)?{reminderAt:x.reminderAt}:{}),...(x.match?{match:x.match}:{})})):[];
   return JSON.stringify({tool_result:name,result:{ok:r.ok,message:String(r.message||'').slice(0,1000),title:String(r.title||'').slice(0,300),rows,total:r.total,content:typeof r.content==='string'?r.content.slice(0,4000):undefined,truncated:true,next_offset:r.next_offset}});
  }
  function historyFromRows(rows){

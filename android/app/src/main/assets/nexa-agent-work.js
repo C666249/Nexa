@@ -28,6 +28,8 @@
   const text=String(raw||'').trim();
   if(!text||/举例|假设|测试一下|怎么操作|如何操作|仅解释|只想了解|不要执行|不要操作|不要读取/.test(text))return null;
   const specific=study(text);if(specific)return specific;
+  // Search/verify are implementation steps of one reminder operation, not a Work plan.
+  if(/提醒|闹钟/.test(text)&&!/(?:创建|新建|新增|添加|写入|保存|生成|制定|安排).{0,16}(?:待办|任务|清单|笔记|主题|日程|计划)|(?:整理|规划|总结|归纳|分析|统计|移动|归档|合并|重命名|分类|标记|删除)/.test(text))return null;
   if(!/笔记|待办|清单|主题|提醒|日程|todo|note|任务|记忆/i.test(text)||/附件|导出|文件|思维导图|脑图|图表|表格|pdf|word|写入记忆|删除记忆|记住/i.test(text))return null;
   const actions=text.match(/查找|查询|找出|搜索|检索|列出|读取|查看|分析|统计|整理|规划|总结|归纳|生成|制定|创建|新建|添加|写入|保存|设置|提醒|移动|归档|合并|重命名|分类|标记|删除|安排/g)||[];
   if(actions.length<2||!/(然后|接着|再|并|同时|之后|最后|以及|[，,；;\n]|先.+后)/.test(text))return null;

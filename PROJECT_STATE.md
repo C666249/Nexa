@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.151 (versionCode 151)
+
+- Ranked local title/checklist/body/path search: exact, substring, missing characters, limited typo and related vocabulary candidates; no embedding API. Visible native Todo reminder IDs are joined to real local records for reminder-related requests. Zero results suppress empty cards and trigger up to two model recovery attempts before clarification. Weak or ambiguous mutation candidates require confirmation; local reminder route selects existing candidates and avoids duplicate creation. Simple reminders retain the existing nine-grid trace rather than a Work plan. 150 memory permissions, signing and storage unchanged. Device/provider acceptance pending.
+
 ## Stable 1.0.150 (versionCode 150)
 
 - Memory permission separation: local inventory, explicit writes and local search remain available with automatic recall disabled. Explicit model analysis requests prompt for one-turn, file-scoped permission before sending file evidence; no persistent switch change. Unsolicited disabled model reads return a local explanation. Natural language append accepts spaced/case-insensitive Markdown file selectors. Existing atomic storage, revision history, and 149 transport preserved. Physical device acceptance pending.
