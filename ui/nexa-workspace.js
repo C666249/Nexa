@@ -155,7 +155,7 @@
  function installedVersionLabel(bridge){
   try{
    const v=JSON.parse(bridge?.getNexaInstalledVersion?.()||'{}');
-   if(typeof v.versionName==='string'&&/^\d+\.\d+\.\d+$/.test(v.versionName)&&Number.isSafeInteger(v.versionCode)&&v.versionCode>0)return '当前版本 '+v.versionName;
+   if(typeof v.versionName==='string'&&/^\d+\.\d+\.\d+(?:-rc\.\d+)?$/.test(v.versionName)&&Number.isSafeInteger(v.versionCode)&&v.versionCode>0)return '当前版本 '+v.versionName;
   }catch(_){}
   return '当前版本无法读取';
  }
