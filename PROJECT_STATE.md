@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 1.0.150 (versionCode 150)
+
+- Memory permission separation: local inventory, explicit writes and local search remain available with automatic recall disabled. Explicit model analysis requests prompt for one-turn, file-scoped permission before sending file evidence; no persistent switch change. Unsolicited disabled model reads return a local explanation. Natural language append accepts spaced/case-insensitive Markdown file selectors. Existing atomic storage, revision history, and 149 transport preserved. Physical device acceptance pending.
+
 ## Stable 1.0.149 (versionCode 149)
 
 - Agent transport validates UTF-8 and completion signals before returning a response to either the ordinary chat or Work executor. Visible previews come from a reply string. Completed plain-text responses remain supported. Display-only JSON wrappers are decoded before rendering, and internal event text and leading reasoning tags enter the existing format-repair path.

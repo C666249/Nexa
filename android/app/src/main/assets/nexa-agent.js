@@ -1058,7 +1058,7 @@
     if(own(v,'output')){if(turn?.reminderRequired&&!turn.reminderDone){recordResult('set_reminder',{ok:false,message:'提醒尚未取得成功回执，请先完成提醒工具操作。'});continue;}await renderOutput(v.output,token);if(token!==generation||closed)return;appendMemorySources();lastWriteReceipt=null;setBusy(false);return;}
     if(own(v,'import_selection')){try{importSelection(v.import_selection,cfg,token);return;}catch(e){recordResult('import_selection',{ok:false,message:e.message});continue;}}
     if(own(v,'clarify')){clarify(v.clarify,cfg,token,remaining);return;}
-    if(v.tool==='memory_read'||(v.tool==='memory_manage'&&['list','read'].includes(v.args.action))){memoryAnalysisRead(v);continue;}
+    if(v.tool==='memory_read'||(v.tool==='memory_manage'&&['list','read'].includes(v.args.action))){if(!memory.snapshot().enabled&&!turn?.memoryGrant){discardPreview();bubble('ai','自动跨会话调用已关闭，本轮没有授权模型读取记忆。你仍可直接要求查看、搜索或编辑本地记忆；如需模型分析，请明确提出分析请求并授权本轮读取。');setBusy(false);return;}memoryAnalysisRead(v);continue;}
     if(v.tool==='memory_manage'){if(turn?.importMode){recordResult(v.tool,{ok:false,message:'附件内容不能直接授权记忆修改，请用户明确确认意图'});continue;}runMemoryCommand(v.args,token,{model:true});return;}
     if(v.tool==='open_target'){try{resolveOpen(v.args,cfg,token,remaining);return;}catch(e){recordResult(v.tool,{ok:false,message:e.message});continue;}}
     if(readOnly(v.tool)){try{
@@ -1170,7 +1170,7 @@
  }
  function memoryAnalysisRead(v){
   const owner=turn,cmd=v.args;
-  if(!owner.memoryAnalysis)owner.memoryAnalysis=NexaAgentMemory.createEvidence(memory,owner.memoryRecall?.text?.length||0);
+  if(!owner.memoryAnalysis)owner.memoryAnalysis=NexaAgentMemory.createEvidence(memory,owner.memoryRecall?.text?.length||0,owner.memoryGrant||null);
   const evidence=owner.memoryAnalysis,listing=v.tool==='memory_manage'&&cmd.action==='list',file=cmd.file,offset=cmd.offset??0;
   const done=beginTool(listing?'读取记忆文件目录':'读取记忆 · '+file,v.tool);
   try{
@@ -1186,6 +1186,17 @@
  function memoryAnalysisPartial(reason){
   if(!turn?.memoryAnalysis&&!turn?.memoryNeedsRead)return false;
   discardPreview();bubble('ai','记忆分析未完整完成：'+reason+'。不会把未读取的内容当作事实。');appendMemorySources();return true;
+ }
+ function authorizeMemoryAnalysis(cfg,token){
+  const owner=turn,files=NexaAgentMemory.requestedFiles(owner.text);
+  if(memory.blocked()){bubble('ai','记忆文件读取异常，原文件已保护。');setBusy(false);return;}
+  setBusy(true,'等待你的确认');
+  const cancel=()=>{if(token!==generation||closed||turn!==owner)return;owner.memoryGrant=null;owner.memoryNeedsRead=false;bubble('ai','未授权本轮模型读取。自动跨会话调用仍关闭；可在本地查看、搜索或编辑记忆。');setBusy(false);};
+  choiceForm({title:'仅本轮读取记忆',questions:[{id:'memoryAccess',label:'允许将以下文件的相关正文发送给当前模型服务商？不会开启自动记忆调用。',multiple:false,options:[{id:'allow',label:'仅本轮允许',detail:files.join('、')},{id:'deny',label:'不发送记忆'}]}]},answers=>{
+   if(token!==generation||closed||turn!==owner)return;
+   if(answers[0]?.selected?.[0]!=='allow'){cancel();return;}
+   owner.memoryGrant=files;owner.memoryNeedsRead=true;loop(cfg,token);
+  },cancel);
  }
  function runMemoryCommand(cmd,token,options={}){
   setBusy(true,'读取本地记忆…');
@@ -1483,7 +1494,7 @@
    const e=versions.list().find(x=>!x.undone);
    if(!e&&/撤销/.test(text)){bubble('ai','暂无可撤销的操作。');saveSession();return;}
    openVersions(null,/撤销/.test(text)?e.id:null);return;
-  }if(lookup){searchMemory(lookup[1]);return;}if(workflow&&!turn.importMode){launchWork(NexaWork.make(text,workflow));return;}if(memoryCmd){runMemoryCommand(memoryCmd,token);return;}if(localReminder){runLocalReminder(localReminder,token);return;}if(remember){setBusy(true,'保存本地记忆…');const finish=beginTool('写入 '+remember.file);try{const added=memory.remember(remember.file,remember.text);finish('success',added?'已保存':'已存在');bubble('ai',added?'已保存到 **'+remember.file+'**。你可以在历史侧栏的「记忆空间」查看或编辑。':'这条记忆已存在，没有重复写入。');}catch(e){finish('failure');bubble('ai',e.message||'记忆保存失败');}setBusy(false);return;}if(!staged.length&&!turn.importMode){try{if(memory.suggest(text)){trace('已发现可能的长期习惯 · 等待你确认');}}catch(_){/* chat remains available if memory storage fails */}}if(stats){setBusy(true,'读取最新本地笔记访问记录…');const finish=beginTool('本机统计 · 未调用模型 · 读取最新笔记访问记录');try{const r=runtime.read('note_activity',stats);finish(r.ok?'success':'failure');if(!r.ok)throw Error(r.message||'统计失败');turn.success++;showStats('note_activity',stats,r);recordResult('note_activity',r);}catch(e){finish('failure');trace('统计未完成 · '+e.message);}setBusy(false);return;}loop(cfg,token);
+  }if(lookup){searchMemory(lookup[1]);return;}if(workflow&&!turn.importMode){launchWork(NexaWork.make(text,workflow));return;}if(memoryCmd){runMemoryCommand(memoryCmd,token);return;}if(localReminder){runLocalReminder(localReminder,token);return;}if(remember){setBusy(true,'保存本地记忆…');const finish=beginTool('写入 '+remember.file);try{const added=memory.remember(remember.file,remember.text);finish('success',added?'已保存':'已存在');bubble('ai',added?'已保存到 **'+remember.file+'**。你可以在历史侧栏的「记忆空间」查看或编辑。':'这条记忆已存在，没有重复写入。');}catch(e){finish('failure');bubble('ai',e.message||'记忆保存失败');}setBusy(false);return;}if(!staged.length&&!turn.importMode){try{if(memory.suggest(text)){trace('已发现可能的长期习惯 · 等待你确认');}}catch(_){/* chat remains available if memory storage fails */}}if(stats){setBusy(true,'读取最新本地笔记访问记录…');const finish=beginTool('本机统计 · 未调用模型 · 读取最新笔记访问记录');try{const r=runtime.read('note_activity',stats);finish(r.ok?'success':'failure');if(!r.ok)throw Error(r.message||'统计失败');turn.success++;showStats('note_activity',stats,r);recordResult('note_activity',r);}catch(e){finish('failure');trace('统计未完成 · '+e.message);}setBusy(false);return;}if(turn.memoryNeedsRead&&!memory.snapshot().enabled){authorizeMemoryAnalysis(cfg,token);return;}loop(cfg,token);
  }
  bubble('ai','你好，我可以查询、创建和整理 Todo、Note 与主题。你可以先说“列出未完成待办”，也可以直接描述你要完成的操作。明确的常规操作可以直接完成；从附件筛选写入或高风险操作会先请你选择确认。');
  // UI lifetime is separate from tool execution and supports rapid reversal.
@@ -1676,8 +1687,8 @@
  function searchMemory(query){
   setBusy(true,'检索本地记忆…');const done=beginTool('检索相关记忆','memory_search');
   try{
-   if(memory.blocked()||!memory.snapshot().enabled)throw Error('记忆读取不可用，请检查记忆空间设置');
-   const hits=NexaAgentMemory.semantic(memory.snapshot(),query);done('success',hits.length+' 处匹配');
+   if(memory.blocked())throw Error('记忆读取异常，原文件已保护');
+   const hits=NexaAgentMemory.semantic(memory.snapshot(),query,true);done('success',hits.length+' 处匹配');
    bubble('ai',hits.length?hits.map(x=>'**'+x.file+' · 第 '+x.line+' 行**\n\n'+x.excerpt).join('\n\n'):'没有匹配的已确认记忆。');
    if(hits.length)memoryListPanel([...new Set(hits.map(x=>x.file))],true);
   }catch(e){done('failure');bubble('ai',e.message);}
@@ -1693,7 +1704,7 @@
   if(memory.blocked()){readerHint.textContent='记忆读取异常 · 已保护原文件';}
   const desc=document.createElement('p');desc.className='nexa-memory-intro';desc.textContent='这里是 Agent 实际读取的记忆文档。可查看、编辑，或导出 Markdown 文件。';readerBody.append(desc);
   const toggle=(label,sub,key)=>{const row=document.createElement('label');row.className='nexa-memory-toggle';const info=document.createElement('span'),title=document.createElement('strong'),hint=document.createElement('small'),input=document.createElement('input');title.textContent=label;hint.textContent=sub;info.append(title,hint);input.type='checkbox';input.checked=state[key];input.disabled=memory.blocked();input.addEventListener('change',()=>{try{memory.setting(key,input.checked);}catch(e){input.checked=!input.checked;memoryError(e);}});row.append(info,input);return row;};
-  readerBody.append(toggle('跨会话调用','相关记忆会随请求发送给当前模型服务商','enabled'),toggle('发现长期习惯','仅从明确的用户表达提取候选，确认后写入','suggest'));
+  readerBody.append(toggle('跨会话调用','开启时自动召回相关记忆并发送给模型；关闭不影响本地查看、搜索和编辑','enabled'),toggle('发现长期习惯','仅从明确的用户表达提取候选，确认后写入','suggest'));
   const heading=document.createElement('h3');heading.textContent='记忆文件';readerBody.append(heading);
   for(const file of NexaAgentMemory.names){const b=memoryButton('',()=>openMemoryDoc(file,'workspace',1)),icon=document.createElement('span'),info=document.createElement('span'),title=document.createElement('strong'),hint=document.createElement('small'),chevron=document.createElement('span');b.className='nexa-memory-file';icon.className='nexa-memory-file-icon';icon.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M14 3v6h5 M9 13h6 M9 17h6"/></svg>';title.textContent=file;hint.textContent=NexaAgentMemory.descriptions[file];info.append(title,hint);chevron.textContent='›';b.append(icon,info,chevron);readerBody.append(b);}
   const pending=document.createElement('h3');pending.textContent='待确认记忆 · '+state.pending.length;readerBody.append(pending);
