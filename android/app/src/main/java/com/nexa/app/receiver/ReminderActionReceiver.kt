@@ -15,20 +15,18 @@ class ReminderActionReceiver : BroadcastReceiver() {
         const val ACTION_CYCLE_STATUS = "com.nexa.app.action.REMINDER_CYCLE_STATUS"
         const val ACTION_DISMISS = "com.nexa.app.action.REMINDER_DISMISS"
         const val EXTRA_TODO_ID = "todo_id"
-        const val EXTRA_REMINDER_AT = "reminder_at"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(EXTRA_TODO_ID, -1L)
-        val at = intent.getLongExtra(EXTRA_REMINDER_AT, -1L)
-        // Extras alone do not make a PendingIntent distinct. Require both
-        // pieces of evidence, including when a newer reminder has fired.
-        if (id <= 0L || at <= 0L || intent.dataString != "nexa://reminder/action/$id/$at") return
-        val record = ReminderStore.get(context, id) ?: return
-        if (!record.fired || record.reminderAt != at) return
+        if (id <= 0L) return
 
         when (intent.action) {
             ACTION_CYCLE_STATUS -> {
+                val record = ReminderStore.get(context, id) ?: run {
+                    ReminderNotifier.cancelTodo(context, id)
+                    return
+                }
                 val next = when (record.status) {
                     "todo" -> "in-progress"
                     "in-progress" -> "completed"
@@ -36,7 +34,7 @@ class ReminderActionReceiver : BroadcastReceiver() {
                 }
                 ReminderStore.updateStatus(context, id, next)
                 FloatWindowManager.updateTodoStatus(id, next)
-                ReminderNotifier.postTodo(context, id, record.text, next, record.reminderAt, alert = false)
+                ReminderNotifier.postTodo(context, id, record.text, next, alert = false)
                 broadcastMutation(context, id, "status", next)
                 FloatWindowService.refreshKeeper(context)
             }

@@ -278,16 +278,10 @@ class FloatWindowService : Service() {
         ReminderDiagnostics.record(this, "todo_render", "$id:$source")
 
         if (!Settings.canDrawOverlays(this)) {
-            ReminderNotifier.postTodo(this, id, record.text, record.status, record.reminderAt, alert = source != "fallback")
+            ReminderNotifier.postTodo(this, id, record.text, record.status, alert = source != "fallback")
             return
         }
 
-        // A reschedule can arrive from the JS bridge before a pending touch
-        // on the old view has finished. Reject obsolete callbacks by time + ID.
-        fun currentOccurrence(): Boolean {
-            val latest = ReminderStore.get(this, id) ?: return false
-            return latest.fired && latest.reminderAt == record.reminderAt
-        }
         runCatching {
             FloatWindowManager.showTodoReminder(
                 context = this,
@@ -295,8 +289,7 @@ class FloatWindowService : Service() {
                 text = record.text,
                 status = record.status,
                 reminderAt = record.reminderAt,
-                onSnooze = snooze@{ minutes ->
-                    if (!currentOccurrence()) return@snooze
+                onSnooze = { minutes ->
                     val until = System.currentTimeMillis() + minutes * 60_000L
                     SnoozeStore.setTodo(this, id, until)
                     ReminderScheduler.scheduleTodoSnooze(this, id, until)
@@ -305,13 +298,11 @@ class FloatWindowService : Service() {
                     ReminderDiagnostics.record(this, "todo_snooze_committed", "$id:$minutes:$until")
                     refreshFallbacksAndLifecycle()
                 },
-                onStatusChanged = status@{ newStatus ->
-                    if (!currentOccurrence()) return@status
+                onStatusChanged = { newStatus ->
                     ReminderStore.updateStatus(this, id, newStatus)
                     broadcastNativeMutation(id, "status", newStatus)
                 },
-                onDismiss = dismiss@{
-                    if (!currentOccurrence()) return@dismiss
+                onDismiss = {
                     ReminderStore.dismiss(this, id)
                     ReminderScheduler.cancelTodo(this, id)
                     ReminderNotifier.cancelTodo(this, id)
@@ -324,7 +315,7 @@ class FloatWindowService : Service() {
             ReminderDiagnostics.record(this, "todo_overlay_attached", id.toString())
         }.onFailure {
             ReminderDiagnostics.record(this, "todo_overlay_failed", "$id:${it.javaClass.simpleName}")
-            ReminderNotifier.postTodo(this, id, record.text, record.status, record.reminderAt, alert = false)
+            ReminderNotifier.postTodo(this, id, record.text, record.status, alert = false)
         }
     }
 
@@ -413,7 +404,7 @@ class FloatWindowService : Service() {
         ReminderStore.updateStatus(this, id, next)
         FloatWindowManager.updateTodoStatus(id, next)
         broadcastNativeMutation(id, "status", next)
-        if (!Settings.canDrawOverlays(this)) ReminderNotifier.postTodo(this, id, record.text, next, record.reminderAt, alert = false)
+        if (!Settings.canDrawOverlays(this)) ReminderNotifier.postTodo(this, id, record.text, next, alert = false)
     }
 
     private fun dismissTodoReminder(id: Long) {

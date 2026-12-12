@@ -8967,8 +8967,6 @@ function aiReminderParseDuration(text, nowMs) {
     if (Number.isFinite(hv) && hv >= 0) return { status:'ok', timestamp: base + (hv * 60 + 30) * 60000, kind:'relative' };
   }
 
-  // Reject partial matches: e.g. 0.5小时后 must never become 5小时后.
-  if (!/^(?:[零〇一二两三四五六七八九十\d]+天)?(?:[零〇一二两三四五六七八九十\d]+(?:个)?小时)?(?:[零〇一二两三四五六七八九十\d]+分钟)?后$/.test(s)) return null;
   var day = s.match(/([零〇一二两三四五六七八九十\d]+)天/);
   var hour = s.match(/([零〇一二两三四五六七八九十\d]+)(?:个)?小时/);
   var minute = s.match(/([零〇一二两三四五六七八九十\d]+)分钟/);
@@ -8982,8 +8980,6 @@ function aiReminderParseDuration(text, nowMs) {
 
 function parseReminderTimeSpec(text, nowMs) {
   var raw = String(text || '').trim().replace(/[，,。；;]+$/g, '');
-  raw = raw.normalize('NFKC').replace(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T]/,'$1年$2月$3日')
-    .replace(/^明早/,'明天早上').replace(/^明晚/,'明天晚上').replace(/^今早/,'今天早上').replace(/^今晚/,'今天晚上');
   var compact = raw.replace(/\s+/g, '');
   var now = new Date(Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now());
   var nowValue = now.getTime();
@@ -8991,7 +8987,6 @@ function parseReminderTimeSpec(text, nowMs) {
 
   var relative = aiReminderParseDuration(compact, nowValue);
   if (relative) {
-    if (!Number.isFinite(new Date(relative.timestamp).getTime())) return {status:'invalid', message:'提醒时间超出范围'};
     relative.label = aiReminderFormatDateTime(relative.timestamp);
     return relative;
   }
@@ -9051,7 +9046,6 @@ function parseReminderTimeSpec(text, nowMs) {
   if (!Number.isFinite(minuteValue) || minuteValue < 0 || minuteValue > 59 || hourValue < 0 || hourValue > 23) return { status:'invalid', message:'提醒时间不正确' };
 
   if (part) {
-    if (['凌晨','早上','上午'].includes(part) && hourValue > 12) return {status:'invalid', message:'请核对上午、下午与具体钟点'};
     if (['下午','傍晚','晚上','晚间'].indexOf(part) !== -1 && hourValue < 12) hourValue += 12;
     else if (part === '中午' && hourValue >= 1 && hourValue <= 10) hourValue += 12;
     else if ((part === '凌晨' || part === '早上' || part === '上午') && hourValue === 12) hourValue = 0;

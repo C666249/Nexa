@@ -40,7 +40,7 @@ class TodoReminderReceiver : BroadcastReceiver() {
 
         ReminderStore.markFired(app, id, true)
         ReminderDiagnostics.record(app, "todo_alarm_received", id.toString())
-        ReminderNotifier.postTodo(app, record.id, record.text, record.status, record.reminderAt, alert = true)
+        ReminderNotifier.postTodo(app, record.id, record.text, record.status, alert = true)
         Log.i(TAG, "Todo reminder alarm received: $id")
 
         FloatWindowService.dispatchTodoAlarm(app, id)

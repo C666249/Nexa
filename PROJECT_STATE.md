@@ -1,21 +1,9 @@
 # Nexa Project State
 
-## Stable 1.0.152 (versionCode 152)
+## Stable 1.0.153 (versionCode 153) — 149 baseline + selective retrieval backport
 
-- Built on the verified Stable 151 source. Agent transport keeps the 149 completion protocol and format repair, adds a hard end-to-end request deadline as well as idle timeout, and bounds malformed/oversized envelopes before tool execution. User cancellation invalidates delayed model replies.
-- Work writes use a durable per-step intent marker and an independently persisted matching operation-journal receipt. Restore only reconciles exact record and native reminder evidence; missing or ambiguous evidence never replays a write, including relative reschedules. Undo checks native reminder removal rather than trusting a success string.
-- Recall-off memory commands execute locally; model analysis uses bounded, file-scoped current evidence. Local-only transcript and prior analysis text are not replayed from rendered UI. Memory changes read back persisted content; expired evidence stops rather than answering from stale data.
-- Retrieval separates candidate matching from write authority. It preserves ambiguous evidence through retries, verifies the fresh target revision, and treats relative reminders as changes to the prior verified timestamp unless the user specifies a new clock origin. Stale notification/overlay actions are scoped to the exact fired occurrence.
-- Long conversations lazily mount archived trace details and coalesce streaming Markdown work while keeping original trace events, creation/scroll intent and five-line composer. Browser measurements are not handset FPS.
-- Cloud GitHub Actions is the production signing/publish gate. Same package, pinned signer, storage keys and release/update workflow. See [development log and device acceptance](dev-logs/nexa-stable152.md).
-
-## Stable 1.0.151 (versionCode 151)
-
-- Ranked local title/checklist/body/path search: exact, substring, missing characters, limited typo and related vocabulary candidates; no embedding API. Visible native Todo reminder IDs are joined to real local records for reminder-related requests. Zero results suppress empty cards and trigger up to two model recovery attempts before clarification. Weak or ambiguous mutation candidates require confirmation; local reminder route selects existing candidates and avoids duplicate creation. Simple reminders retain the existing nine-grid trace rather than a Work plan. 150 memory permissions, signing and storage unchanged. Device/provider acceptance pending.
-
-## Stable 1.0.150 (versionCode 150)
-
-- Memory permission separation: local inventory, explicit writes and local search remain available with automatic recall disabled. Explicit model analysis requests prompt for one-turn, file-scoped permission before sending file evidence; no persistent switch change. Unsolicited disabled model reads return a local explanation. Natural language append accepts spaced/case-insensitive Markdown file selectors. Existing atomic storage, revision history, and 149 transport preserved. Physical device acceptance pending.
+- Restore the exact officially published Stable 149 source tree (`dbe26de46a3b5b78e0e26f007bb1b2470150f77e`). Selectively transplant the Stable 150→151 retrieval diff: ranked exact/omission/typo/related matching, real visible reminder ID context, bounded search recovery, candidate ambiguity checks and simple reminder routing. Keep the original 149 transport, memory permissions and UI/motion; do not import 150 memory changes or 152 engine changes. Same Stable package, signing and release workflow. Preserve Git history; backup before moving from 150–152; newer data compatibility and physical device behavior require validation.
+- See `dev-logs/nexa-stable153.md` for precise scope.
 
 ## Stable 1.0.149 (versionCode 149)
 

@@ -987,10 +987,6 @@ private fun setLauncherIcon(keyRaw: String): String {
         @JavascriptInterface fun loadAgentVersions(): String = agentVersions.load()
         @JavascriptInterface fun saveAgentVersions(raw: String): Boolean =
             raw.length <= 1_500_000 && agentVersions.save(raw)
-        @JavascriptInterface fun verifyAgentReminderAbsent(idRaw: String): Boolean {
-            val id = idRaw.toLongOrNull() ?: return false
-            return ReminderStore.verifyAbsent(this@MainActivity, id)
-        }
         @JavascriptInterface fun verifyAgentReminder(idRaw: String, timeRaw: String): Boolean {
             val id = idRaw.toLongOrNull() ?: return false
             val time = timeRaw.toLongOrNull() ?: return false
@@ -998,19 +994,6 @@ private fun setLauncherIcon(keyRaw: String): String {
             return record.reminderAt == time && !record.fired
         }
         @JavascriptInterface fun getAgentVisibleReminderIds(): String = org.json.JSONArray(FloatWindowManager.agentVisibleTodoIds()).toString()
-        // Pair the overlay snapshot with the currently fired generation.
-        // A visible view for an older occurrence is not authority to reschedule.
-        @JavascriptInterface fun getAgentVisibleReminders(): String {
-            val visible = FloatWindowManager.agentVisibleTodoIds().toSet()
-            if (visible.isEmpty()) return "[]"
-            val rows = JSONArray()
-            ReminderStore.getAll(this@MainActivity).forEach { r ->
-                if (r.id in visible && r.fired && r.status != "completed") {
-                    rows.put(JSONObject().put("id", r.id).put("reminderAt", r.reminderAt).put("status", r.status))
-                }
-            }
-            return rows.toString()
-        }
         @JavascriptInterface fun loadAgentHistory():String = agentHistory.load()
         @JavascriptInterface fun saveAgentHistory(raw:String):Boolean = agentHistory.save(raw)
         @JavascriptInterface fun loadAgentMemory():String = agentMemory.load()
@@ -1363,15 +1346,6 @@ private fun setLauncherIcon(keyRaw: String): String {
                 FloatWindowService.ensureKeeperRunning(this@MainActivity)
                 ReminderScheduler.scheduleTodo(this@MainActivity, record)
                 FloatWindowService.refreshKeeper(this@MainActivity)
-                // Never forward the old banner's dismiss callback to the
-                // newly armed alarm. Window operations belong to the UI thread.
-                runOnUiThread {
-                    val current = ReminderStore.get(this@MainActivity, id)
-                    if (current != null && current.reminderAt == reminderAt && !current.fired) {
-                        FloatWindowManager.dismissTodoReminder(id, silent = true)
-                        ReminderNotifier.cancelTodo(this@MainActivity, id)
-                    }
-                }
                 ReminderDiagnostics.record(this@MainActivity, "todo_bridge_armed", "$id:$reminderAt")
                 "ok"
             } catch (e: Exception) {

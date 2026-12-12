@@ -84,12 +84,8 @@ object ReminderNotifier {
         id: Long,
         text: String,
         status: String,
-        reminderAt: Long,
         alert: Boolean = true
     ): Boolean = try {
-        // Never bind an older presentation to a newer reminder for this ID.
-        val current = ReminderStore.get(context, id)
-        check(current != null && current.fired && current.reminderAt == reminderAt)
         ensureChannel(context)
         val open = PendingIntent.getActivity(
             context,
@@ -107,9 +103,7 @@ object ReminderNotifier {
             (id.hashCode() xor 0x51A7),
             Intent(context, ReminderActionReceiver::class.java).apply {
                 action = ReminderActionReceiver.ACTION_CYCLE_STATUS
-                data = Uri.parse("nexa://reminder/action/$id/$reminderAt")
                 putExtra(ReminderActionReceiver.EXTRA_TODO_ID, id)
-                putExtra(ReminderActionReceiver.EXTRA_REMINDER_AT, reminderAt)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -118,9 +112,7 @@ object ReminderNotifier {
             (id.hashCode() xor 0x71D5),
             Intent(context, ReminderActionReceiver::class.java).apply {
                 action = ReminderActionReceiver.ACTION_DISMISS
-                data = Uri.parse("nexa://reminder/action/$id/$reminderAt")
                 putExtra(ReminderActionReceiver.EXTRA_TODO_ID, id)
-                putExtra(ReminderActionReceiver.EXTRA_REMINDER_AT, reminderAt)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
