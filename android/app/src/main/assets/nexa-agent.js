@@ -28,8 +28,14 @@
  const cfgClose=button('',()=>closeConfig());cfgClose.className='nexa-agent-config-close';cfgClose.setAttribute('aria-label','关闭模型配置');cfgClose.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';cfgHead.append(cfgTitle,cfgClose);
  const cfgBody=document.createElement('div');cfgBody.className='nexa-agent-config-body';cfgLayer.append(cfgShade,cfgPanel);modal.append(cfgLayer);
  let configOpen=false,configTimer=0,configEpoch=0,configFocus=null;
+ let probeController=null;
+ function cancelProbe(){
+  probeController?.abort();probeController=null;
+  testConnection.disabled=false;connection.textContent='';
+ }
  cfgShade.addEventListener('click',()=>closeConfig());
  function closeConfig(immediate=false,restoreFocus=true){
+  cancelProbe();
   if(cfgLayer.hidden)return;configOpen=false;configEpoch++;clearTimeout(configTimer);keyInput.value='';if(cfgPanel.contains(document.activeElement))document.activeElement.blur();
   cfgLayer.classList.remove('is-open');cfgLayer.inert=true;cfgLayer.setAttribute('aria-hidden','true');
   const finish=()=>{if(configOpen)return;cfgLayer.hidden=true;sheet.inert=false;syncLatestButton();if(restoreFocus&&!closed){window.NexaAgentRich?.resume();const target=configFocus?.isConnected?configFocus:providerBtn;target.focus?.({preventScroll:true});}configFocus=null;};
@@ -45,7 +51,7 @@
  let region='international',route='auto',agnesModel='agnes-3.0-flash';
  function choiceRow(el,options,get,set){el.className='nexa-agent-models nexa-agent-config-row';el.replaceChildren();options.forEach(([v,t])=>{const b=button(t,()=>{set(v);refreshChoices();});b.setAttribute('aria-pressed',String(get()===v));el.append(b);});}
  function keySlot(name,r){return name==='agnes'&&r==='china'?'todo_ai_agnes_china_key':'todo_ai_'+name+'_key';}
- function refreshChoices(){const ag=modelSelect.value==='agnes';regionRow.hidden=routeRow.hidden=modelRow.hidden=!ag;routeRow.hidden=!ag||region==='china';if(regionRow.parentElement?.classList.contains('nexa-agent-config-group'))regionRow.parentElement.hidden=regionRow.hidden;if(routeRow.parentElement?.classList.contains('nexa-agent-config-group'))routeRow.parentElement.hidden=routeRow.hidden;if(modelRow.parentElement?.classList.contains('nexa-agent-config-group'))modelRow.parentElement.hidden=modelRow.hidden;
+ function refreshChoices(){cancelProbe();const ag=modelSelect.value==='agnes';regionRow.hidden=routeRow.hidden=modelRow.hidden=!ag;routeRow.hidden=!ag||region==='china';if(regionRow.parentElement?.classList.contains('nexa-agent-config-group'))regionRow.parentElement.hidden=regionRow.hidden;if(routeRow.parentElement?.classList.contains('nexa-agent-config-group'))routeRow.parentElement.hidden=routeRow.hidden;if(modelRow.parentElement?.classList.contains('nexa-agent-config-group'))modelRow.parentElement.hidden=modelRow.hidden;
   choiceRow(regionRow,regions,()=>region,v=>{region=v;keyInput.value='';});
   choiceRow(routeRow,routeChoices,()=>route,v=>{route=v;});
   choiceRow(modelRow,NexaAgentClient.models.map(m=>[m,m.replace('agnes-','').replace('-flash',' Flash')]),()=>agnesModel,v=>{agnesModel=v;});
@@ -64,8 +70,28 @@
   if(busy)return;localStorage.removeItem(keySlot(modelSelect.value,region));refreshChoices();keyInput.value='';connection.textContent='已清除该模型的本机密钥。';
  }));
  const connection=document.createElement('p');connection.className='nexa-agent-connection';connection.setAttribute('role','status');
- const testConnection=button('测试连接',async()=>{if(busy)return;const name=modelSelect.value,cfg={name,region,route,model:agnesModel,key:keyInput.value.trim()||localStorage.getItem(keySlot(name,region))||''};
-  let testedHost='';const epoch=configEpoch;testConnection.disabled=true;try{const out=await NexaAgentClient.request(cfg,{maxTokens:16,messages:[{role:'user',content:'只回复 OK'}],onRoute:(url,backup)=>{testedHost=new URL(url).hostname;if(epoch!==configEpoch)return;connection.textContent=(backup?'测试备用线路 · ':'测试 · ')+testedHost;}});if(epoch===configEpoch)connection.textContent='连接成功 · '+new URL(out.route).hostname+' · '+out.model;}catch(e){if(epoch===configEpoch)connection.textContent=(testedHost?testedHost+' · ':'')+e.message+(e.status===401&&cfg.name==='agnes'?'。请确认密钥由'+(cfg.region==='china'?'中国站':'国际站')+'签发且有效；不要混用站点。':'');}finally{testConnection.disabled=false;}});
+ keyInput.addEventListener('input',cancelProbe);
+ privacy.textContent+=' 测试连接将发送两轮合成工具请求，可能计费。不会携带个人数据。';
+ const testConnection=button('测试连接',async()=>{
+  if(busy||probeController)return;
+  const name=modelSelect.value,cfg=NexaAgentClient.nativeProfile({name,region,route,model:agnesModel,
+   key:keyInput.value.trim()||localStorage.getItem(keySlot(name,region))||''});
+  if(!cfg.key){connection.textContent='请先配置 API Key';return;}
+  const controller=probeController=new AbortController();
+  const testedHost=new URL(cfg.url).hostname,label=testedHost+' · '+cfg.model;
+  let step=0;testConnection.disabled=true;
+  try{
+   const r=await AgentHarness.probe(cfg,{signal:controller.signal,progress:n=>{
+    step=n;connection.textContent=label+' · '+n+'/2 '+(n===1?'验证工具调用':'验证随机回执');
+   }});
+   if(!controller.signal.aborted)connection.textContent=label+' · 双轮工具验证通过 · 2 次请求'+(r.tokens==null?' · 未返回完整用量':' · '+r.tokens+' tokens');
+  }catch(e){
+   if(!controller.signal.aborted)connection.textContent=label+' · 第 '+step+' 轮未通过 · '+(e.status?'HTTP '+e.status+' · ':'')+
+    ({rate_limit:'限流，请稍后再试',timeout:'等待超时',auth:'检查站点与密钥',network:'网络或跨域错误',protocol:'响应不完整',probe_echo:'随机回执不符',unsupported:'参数不兼容'}[e.code]||'未完成工具验证')+
+    (e.status===401&&cfg.name==='agnes'?'。请核对中国站或国际站，密钥不能混用。':'');
+  }finally{if(probeController===controller){probeController=null;testConnection.disabled=false;}}
+ });
+
  settingsActions.prepend(testConnection);
  function configLabel(text,control){const group=document.createElement('div'),label=document.createElement('span');group.className='nexa-agent-config-group';label.className='nexa-agent-config-label';label.textContent=text;group.append(label,control);return group;}
  const regionGroup=configLabel('服务区域',regionRow),routeGroup=configLabel('连接线路',routeRow),modelGroup=configLabel('模型版本',modelRow);
@@ -1075,7 +1101,7 @@
      if(v.tool==='create_todo'&&turn&&/(?:延后|推迟|提前|修改|调整|改成|改为|原来|刚才|刚刚|那个|这个|已有)/.test(turn.text)&&!/(?:创建|新建|新增|再加).{0,12}(?:待办|任务)/.test(turn.text)){recordResult(v.tool,{ok:false,message:'本轮是修改已有任务，未找到目标不得创建替代待办'});continue;}
      const key=v.tool+JSON.stringify(v.args);if(turn?.writes.has(key)){recordResult(v.tool,{ok:false,message:'本轮已尝试该写入，请勿重复执行'});continue;}const plan=runtime.prepare(v.tool,v.args);
      if((plan.rows?.some(r=>turn?.lookupRisk?.get(r.kind+':'+r.id))||plan.name==='set_reminder'&&(turn?.visibleReminders?.length||0)>1&&!plan.rows?.some(r=>turn?.lookupRisk?.get(r.kind+':'+r.id)===false))&&!['create_todo','create_note','create_topic'].includes(plan.name)){confirmPlan(plan,cfg,token,remaining);return;}
-     if(turn?.nativeFallback){confirmPlan(plan,cfg,token,remaining);return;}
+
      if(canAutoExecute(plan,turn?.text,turn?.priorReply)){if(executeWrite(plan,null,token))continue;if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','提醒尚未设置成功，请查看上方失败原因。已成功的操作保留，不会重复创建。');setBusy(false);return;}confirmPlan(plan,cfg,token,remaining);return;}catch(e){if(token!==generation||closed)return;if(e.cancelled){bubble('ai','已取消本次提醒设置，已完成的操作保留。');setBusy(false);return;}recordResult(v.tool,{ok:false,message:e.message});}}
    }
    if(token===generation&&!closed){if(turn?.reminderRequired&&!turn.reminderDone)bubble('ai','已达到本轮工具调用上限，提醒尚未设置成功。已完成的操作保留。');else if(memoryAnalysisPartial('已达到本轮工具调用上限')){}else if(turn?.success)trace('已有结果已保留 · 后续分析达到上限');else bubble('ai','本轮工具调用达到上限。可以继续描述下一步。');setBusy(false);}
@@ -1547,8 +1573,8 @@
    if(!active())return;
    finishRequestStage(['answer','verified'].includes(result.state)?'success':'failure',owner);
    if(result.state==='unsupported'){
-    trace('服务商拒绝原生请求，转入兼容模式');
-    owner.nativeFallback=true;return await loop(cfg,token);
+    bubble('ai','服务商未接受原生工具请求。请长按模型名称测试连接。本轮未执行写入。');return;
+
    }
    const text=result.state==='answer'?humanReply(result.text):result.text;
    if(text){bubble('ai',text);history.push({role:'assistant',content:text});}
@@ -1556,7 +1582,7 @@
   }catch(e){if(active())bubble('ai',e.message||'请求中断，请检查实际记录');}
   finally{
    if(aborter===controller)aborter=null;
-   if(active()&&!owner.nativeFallback){finishRequestStage('failure',owner);lastWriteReceipt=null;setBusy(false);}
+   if(active()){finishRequestStage('failure',owner);lastWriteReceipt=null;setBusy(false);}
   }
  }
  function send(fromButton=false){

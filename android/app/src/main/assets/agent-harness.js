@@ -5,6 +5,25 @@
  const invalid=()=>error('protocol','工具响应不完整或格式无效');
  const cancelled=()=>error('cancelled','请求已取消');
  const check=signal=>{if(signal?.aborted)throw cancelled();};
+ const exhausted=()=>error('budget','本轮时间、请求或上下文已达上限，未继续执行');
+ function budget({ttl=180000,maxRequests=10,maxChars=150000,clock=()=>performance.now()}={}){
+  const end=clock()+ttl;
+  let requests=0;
+  const remaining=()=>{const left=end-clock();if(left<=0)throw exhausted();return left;};
+  return {remaining,get requests(){return requests;},charge(length){
+   remaining();
+   if(requests>=maxRequests||length>maxChars)throw exhausted();
+   requests++;
+  }};
+ }
+ // A stalled bridge may ignore abort. Detach its late resolution from this turn.
+ function bounded(promise,signal){
+  return new Promise((resolve,reject)=>{
+   const abort=()=>reject(cancelled());
+   if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});
+   Promise.resolve(promise).then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort));
+  });
+ }
  const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
  function fields(v,s,path=''){
   const fail=(code,field)=>{throw error(code,'参数校验失败：'+field,{field});};
@@ -36,6 +55,7 @@
   const calls=new Map();
   function add(packet,stream){
    if(!object(packet)||packet.error||!Array.isArray(packet.choices))throw invalid();
+   if(Number.isSafeInteger(packet.usage?.total_tokens)&&packet.usage.total_tokens>=0)event({type:'usage',tokens:packet.usage.total_tokens});
    if(!packet.choices.length&&packet.usage)return;
    const choice=packet.choices[0],d=stream?choice?.delta:choice?.message;
    if(packet.choices.length!==1||!object(d)||choice.index!=null&&choice.index!==0||finish!==null)throw invalid();
@@ -56,7 +76,8 @@
     for(const [i,part] of d.tool_calls.entries()){
      const index=stream?part?.index:i;
      if(!Number.isInteger(index)||index<0||index>=12||!object(part)||part.type!=null&&part.type!=='function'||part.function!=null&&!object(part.function))throw invalid();
-     const c=calls.get(index)||{id:'',type:'function',function:{name:'',arguments:''}};
+     const c=calls.get(index)||{id:'',function:{name:'',arguments:''}};
+     if(part.type==='function')c.type=part.type;
      if(part.id!=null){
       if(typeof part.id!=='string'||c.id&&part.id!==c.id)throw invalid();
       c.id=part.id;
@@ -78,7 +99,7 @@
    const ids=new Set(),ordered=[];
    for(let i=0;i<calls.size;i++){
     const c=calls.get(i);
-    if(!c?.id.trim()||ids.has(c.id)||!c.function.name.trim())throw invalid();
+    if(!c?.id.trim()||ids.has(c.id)||c.type!=='function'||!c.function.name.trim())throw invalid();
     ids.add(c.id);ordered.push(c);
    }
    return {role:'assistant',content:text||null,...(reason?{reasoning_content:reason}:{}),...(ordered.length?{tool_calls:ordered}:{})};
@@ -111,13 +132,15 @@
     arm();
     if(stream){
      const batch=buffer.split(/\r?\n/);buffer=batch.pop();
-     for(const s of batch){if(done)break;line(s);}
+     for(const s of batch){if(done&&s.trim())throw invalid();line(s);}
+     if(done&&buffer.trim())throw invalid();
     }
     if(part.done){
      if(stream){if(buffer)line(buffer);dispatch();}else c.add(JSON.parse(buffer),false);
      break;
     }
    }
+   if(stream&&!done)throw invalid();
    return c.result();
   }catch(e){if(e instanceof SyntaxError||e instanceof TypeError)throw invalid();throw e;}
   finally{signal.removeEventListener('abort',stop);stop();}
@@ -125,27 +148,36 @@
  async function request(cfg,options){
   const {signal,event=()=>{},fetcher=root.fetch.bind(root),messages,tools}=options;
   if(!cfg.key)throw error('auth','请先配置 API Key');
+  const account=options.account||budget(options),left=account.remaining();
   const controller=new AbortController(),abort=()=>controller.abort();
   check(signal);signal?.addEventListener('abort',abort,{once:true});
   let idle;
   const arm=()=>{clearTimeout(idle);idle=setTimeout(abort,cfg.idle||45000);};
-  const deadline=setTimeout(abort,cfg.deadline||150000);
+  const limit=cfg.deadline||120000;
+  let expired=false;
+  const deadline=setTimeout(()=>{expired=left<=limit;abort();},Math.min(left,limit));
   try{
-   for(const stream of [true,false]){
-    check(signal);arm();
-    const response=await fetcher(cfg.url,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',signal:controller.signal,
+   for(const stream of options.exact?[true]:[true,false]){
+    check(signal);check(controller.signal);arm();
+    const body=JSON.stringify({model:cfg.model,messages,tools,tool_choice:'auto',max_tokens:options.maxTokens||4000,stream,...cfg.fields});
+    account.charge(body.length);
+    const response=await bounded(fetcher(cfg.url,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',signal:controller.signal,
      headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.key},
-     body:JSON.stringify({model:cfg.model,messages,tools,tool_choice:'auto',max_tokens:4000,stream,...cfg.fields})});
+     body}),controller.signal);
     check(controller.signal);
-    if(response.ok)return await decode(response,cfg,event,arm,controller.signal);
+    if(response.ok){
+     const value=await bounded(decode(response,cfg,event,arm,controller.signal),controller.signal);
+     check(controller.signal);account.remaining();return value;
+    }
     response.body?.cancel().catch(()=>{});
     const status=response.status;
-    if(stream&&[400,415,422].includes(status)){event({type:'non_stream'});continue;}
-    const code=status===429?'rate_limit':status===408?'timeout':[400,415,422].includes(status)?'unsupported':status===401||status===403?'auth':'http';
+    if(!options.exact&&stream&&[400,415,422].includes(status)){event({type:'non_stream'});continue;}
+    const code=status===429?'rate_limit':status===408?'timeout':[400,415,422].includes(status)?'unsupported':status===401||status===403?'auth':status>=500?'unavailable':'http';
     throw error(code,'HTTP '+status+' · '+(code==='rate_limit'?'请求限流，请稍后再试':'服务商拒绝请求'),{status});
    }
   }catch(e){
    check(signal);
+   if(expired)throw exhausted();
    if(controller.signal.aborted)throw error('timeout','等待服务商超时');
    if(e instanceof TypeError)throw error('network','网络请求失败');
    throw e;
@@ -154,16 +186,18 @@
 
  async function run(options){
   const {registry,signal,event=()=>{},maxRounds=8,maxTools=16}=options;
+  const account=options.account||budget(options);
   const tools=registry.map(({name,description,parameters})=>({type:'function',function:{name,description,parameters}}));
   const messages=options.messages.slice(),repeats=new Map();
-  let count=0,corrections=0;
+  let count=0,corrections=0,retried=false;
   for(let round=1;round<=maxRounds;round++){
    check(signal);event({type:'request',round});
    let message;
-   try{message=await request(options.cfg,{...options,messages,tools});}
+   try{message=await request(options.cfg,{...options,messages,tools,account});}
    catch(e){
     check(signal);
-    if(['protocol','timeout','network'].includes(e.code)&&round<maxRounds&&corrections++<1){
+    if(['protocol','timeout','network','unavailable'].includes(e.code)&&round<maxRounds&&!retried){
+     retried=true;
      event({type:'retry',code:e.code});continue;
     }
     throw e;
@@ -178,7 +212,7 @@
    }
    if(count+message.tool_calls.length>maxTools)return {state:'budget',round,count};
    for(const call of message.tool_calls){
-    check(signal);count++;
+    check(signal);account.remaining();count++;
     const name=call.function.name;
     let prepared,result;
     try{prepared=validate(registry,call);}
@@ -194,17 +228,18 @@
      const {tool,args}=prepared;
      event({type:'tool_start',name,id:call.id});
      try{
-      result=await tool.execute(args,{signal,id:call.id});
+      result=await tool.execute(args,{signal,id:call.id,account});
       check(signal);
       if(!object(result)||typeof result.ok!=='boolean')throw error('unknown','缺少工具回执');
       if(result.total===0&&result.ok)result={...result,code:'empty'};
      }catch(e){
       check(signal);
       if(e.cancelled||e.code==='cancelled')throw cancelled();
-      if(tool.access!=='read'&&!e.recoverable)throw e;
+      if(e.code==='budget'||tool.access!=='read'&&!e.recoverable)throw e;
       result={ok:false,code:e.code||'local_failure',message:e.message};
      }
     }
+    if(!result.ok&&prepared)result={...result,schema:prepared.tool.parameters};
     if(!result.ok&&result.code==='invalid_json')call.function.arguments='{}';
     const content=JSON.stringify(result);
     if(content.length>48000)throw error('overflow','工具结果过大');
@@ -216,6 +251,28 @@
   }
   return {state:'budget',round:maxRounds,count};
  }
- const api={run,request,validate};
+ // No access to application tools or conversation data, exactly two wire requests.
+ async function probe(cfg,{signal,fetcher,progress=()=>{}}={}){
+  const tool={name:'probe_receipt',description:'读取一次性联调回执，无业务权限。',
+   parameters:{type:'object',properties:{},required:[],additionalProperties:false}};
+  const tools=[{type:'function',function:tool}],account=budget({ttl:90000,maxRequests:2});
+  const messages=[{role:'user',content:'请先调用一次 probe_receipt，参数为空对象。收到工具结果后，只原样返回 receipt 字段的字符串，无引号或解释。'}];
+  const usage=[];
+  async function step(n){
+   progress(n);
+   return request(cfg,{account,signal,fetcher,tools,messages,exact:true,maxTokens:256,
+    event:e=>{if(e.type==='usage')usage[n-1]=e.tokens;}});
+  }
+  const first=await step(1);
+  if(first.tool_calls?.length!==1)throw error('probe_call','未收到单个工具调用');
+  const call=first.tool_calls[0];
+  validate([tool],call);check(signal);
+  const receipt=Array.from(root.crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('');
+  messages.push(first,{role:'tool',tool_call_id:call.id,content:JSON.stringify({receipt})});
+  const last=await step(2);check(signal);
+  if(last.tool_calls||last.content?.trim()!==receipt)throw error('probe_echo','第二轮未正确使用工具回执');
+  return {ok:true,requests:account.requests,tokens:usage[0]!=null&&usage[1]!=null?usage[0]+usage[1]:null};
+ }
+ const api={run,request,validate,budget,probe};
  if(typeof module==='object'&&module.exports)module.exports=api;else root.AgentHarness=api;
 })(globalThis);
