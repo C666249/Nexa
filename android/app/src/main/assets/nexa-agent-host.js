@@ -1,15 +1,15 @@
 /* App-owned tool implementations: reuse the existing persistence and merge owners. */
 (function(){
  'use strict';
- const {statusLabels,own}=NexaAgentCore;
+ const {statusLabels,own,rankSearch}=NexaAgentCore;
  const fail=s=>{throw Error(s);},PAGE=40;
  const todoById=n=>todos.find(t=>Number(t.id)===n);
  const titleOf=n=>n?String(n.title||'未命名'):'未分类';
  const pathOf=n=>n==null?'未归档':getTopicPath(n).map(titleOf).join(' / ');
- const todoRow=t=>({kind:'todo',id:Number(t.id),title:String(t.text).slice(0,300),detail:[statusLabels[t.status]||t.status,t.category||'全部',t.checklist?.length?'清单 '+t.checklist.length+' 项':''].filter(Boolean).join(' · ')});
+ const todoRow=t=>({kind:'todo',id:Number(t.id),title:String(t.text).slice(0,300),...(Number.isFinite(Number(t.reminderAt))&&Number(t.reminderAt)>0?{reminderAt:Number(t.reminderAt)}:{}),detail:[statusLabels[t.status]||t.status,t.category||'全部',t.checklist?.length?'清单 '+t.checklist.length+' 项':''].filter(Boolean).join(' · ')});
  const noteRow=n=>({kind:'note',id:Number(n.id),title:titleOf(n).slice(0,300),detail:pathOf(n.topicId).slice(0,300)});
  const topicRow=t=>({kind:'topic',id:Number(t.id),title:titleOf(t).slice(0,300),detail:pathOf(t.id).slice(0,300)});
- const matches=(v,q)=>String(v||'').toLocaleLowerCase().includes(q.toLocaleLowerCase());
+ const candidates=(items,row,fields,q)=>rankSearch(items.map(t=>({row:row(t),fields:fields(t)})),q);
  function requireTodo(n){const t=todoById(n);if(!t)fail('待办已不存在');return t;}
  function requireNote(n){const t=getNoteById(n);if(!t)fail('笔记已不存在');return t;}
  function requireTopic(n){if(n===null)return null;const t=getTopicById(n);if(!t)fail('主题已不存在');return t;}
@@ -24,10 +24,10 @@
   if(name==='read_note'){const n=requireNote(a.id),body=noteSearchPlainText(n.content);return {ok:true,title:titleOf(n),content:body.slice(0,12000),truncated:body.length>12000,rows:[noteRow(n)],total:1,next_offset:null};}
   if(name==='search_todos'){
    const todayKey=getDateKey(Date.now());
-   rows=todos.filter(t=>(a.status==='all'||(a.status==='pending'?t.status!=='completed':t.status===a.status))&&(!a.category||t.category===a.category)&&(!a.today||getDateKey(t.createdAt)===todayKey)&&(matches(t.text,a.query)||(t.checklist||[]).some(c=>matches(c.text,a.query)))).map(todoRow);
+   rows=candidates(todos.filter(t=>(a.status==='all'||(a.status==='pending'?t.status!=='completed':t.status===a.status))&&(!a.category||t.category===a.category)&&(!a.today||getDateKey(t.createdAt)===todayKey)),todoRow,t=>[t.text,...(t.checklist||[]).map(c=>c.text)],a.query);
   }else if(name==='search_notes'){
-   rows=notes.filter(n=>(!own(a,'topic_id')||(a.topic_id===null?n.topicId==null:Number(n.topicId)===a.topic_id))&&(matches(n.title,a.query)||(a.query&&matches(n.content,a.query)))).map(noteRow);
-  }else if(name==='list_topics'){rows=noteTopics.map(topicRow).filter(t=>matches(t.detail,a.query));}
+   rows=candidates(notes.filter(n=>!own(a,'topic_id')||(a.topic_id===null?n.topicId==null:Number(n.topicId)===a.topic_id)),noteRow,n=>[n.title,...(a.query?String(n.content||'').match(/[^<>\n]{1,500}/g)||[]:[])],a.query);
+  }else if(name==='list_topics'){rows=candidates(noteTopics,topicRow,t=>[t.title,pathOf(t.id)],a.query);}
   else fail('未知查询');
   return {ok:true,total:rows.length,rows:rows.slice(a.offset,a.offset+PAGE),next_offset:a.offset+PAGE<rows.length?a.offset+PAGE:null};
  }
@@ -38,13 +38,13 @@
   fail('目标类型无效');
  }
  function resolveOpen(a){
-  const q=a.query.trim().toLocaleLowerCase(),rows=[];
-  if(a.kind==='all'||a.kind==='todo')rows.push(...todos.filter(t=>matches(t.text,q)).map(todoRow));
-  if(a.kind==='all'||a.kind==='note')rows.push(...notes.filter(n=>matches(n.title,q)).map(noteRow));
-  if(a.kind==='all'||a.kind==='topic')rows.push(...noteTopics.map(topicRow).filter(t=>matches(t.title,q)||matches(t.detail,q)));
-  const exact=rows.filter(r=>r.title.trim().toLocaleLowerCase()===q||(r.kind==='topic'&&r.detail.toLocaleLowerCase()===q));
-  const candidates=exact.length?exact:rows;
-  return {ok:true,exact:exact.length===1,total:candidates.length,rows:candidates.slice(0,40)};
+  const records=[];
+  if(a.kind==='all'||a.kind==='todo')records.push(...todos.map(t=>({row:todoRow(t),fields:[t.text]})));
+  if(a.kind==='all'||a.kind==='note')records.push(...notes.map(n=>({row:noteRow(n),fields:[n.title]})));
+  if(a.kind==='all'||a.kind==='topic')records.push(...noteTopics.map(t=>({row:topicRow(t),fields:[t.title,pathOf(t.id)]})));
+  const rows=rankSearch(records,a.query),exact=rows.filter(r=>r.match?.mode==='exact');
+  const found=exact.length?exact:rows;
+  return {ok:true,exact:exact.length===1,total:found.length,rows:found.slice(0,40)};
  }
  function prepare(name,a){
   let summary='',rows=[],guard=[];
@@ -112,5 +112,10 @@
   }else fail('未知写入');
   return {ok:true,message,rows};
  }
- window.NexaAgentHost={read,prepare,execute,resolveOpen,resolveRecord};
+ function activeReminders(){
+  try{const ids=JSON.parse(window.AndroidBridge?.getAgentVisibleReminderIds?.()||'[]');if(!Array.isArray(ids))return [];
+   return ids.slice(0,12).map(Number).filter(Number.isSafeInteger).map(todoById).filter(Boolean).map(todoRow);
+  }catch(_){return [];}
+ }
+ window.NexaAgentHost={read,prepare,execute,resolveOpen,resolveRecord,activeReminders};
 })();
