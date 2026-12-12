@@ -28,3 +28,16 @@ node tools/fusion155-browser.cjs 直接打开 ui/todo.html。隔离 Chrome 390×
 | cancel / late | 取消预览、停止后释放迟到响应并切换对话，均零写入 |
 | lost | 注入最后一份回执丢失并重载，按操作编号、版本、实体和桥记录对账，零新请求、零重写 |
 | analysis / probe / repair | 只分析时伪调用无权限，双轮随机回执通过，未知工具和多余字段纠正后执行 |
+
+## 交付证据
+
+候选源 482d744bebd3b2a31bbb02c1c5c33a6bc31009a2。[GitHub Actions 48976856849](https://github.com/C666249/Nexa/actions/runs/48976856849) 在独立只读任务编译两份未签名 release。原有 stable-signing 限制保持不变。本机对齐后用原证书签署，apksigner verify 的 v2、v3 均通过，单一证书 SHA-256 为 `57ad983bf70aec4d668d2a0e6f7ea850afd0f0724f021f926372bf27b28eeddb`。aapt 读取两包均为 com.nexa.app、versionCode 155。逐字节比对 APK 的 36 / 33 个 WebView 资源与各自 Git 树一致。
+
+| APK 与版本名 | 文件 SHA-256 |
+| --- | --- |
+| [候选 1.0.155-rc.1](https://github.com/C666249/Nexa/releases/download/nexa-155-rc.1/Nexa-Candidate-1.0.155-rc.1-release.apk) | `4812d0806aa93626c8b21d2b2a65072871970795aea0a441a6d7d5c2e0ba12b9` |
+| [恢复 1.0.153-restore155](https://github.com/C666249/Nexa/releases/download/nexa-155-rc.1/Nexa-Recovery-1.0.153-restore155-release.apk) | `0fa2657943f0ae26b6464483e368f4269d6ef3a9ce939232a31e34ebdffbe39c` |
+
+[预发布](https://github.com/C666249/Nexa/releases/tag/nexa-155-rc.1) 的摘要与本地一致。发布前后 Latest 均为 nexa-stable-154，stable 指向 365134f，nexa-stable-153 仍是 c3a9dc3，stable-update.json 仍是 e1e137e054fe545855251633a14ffeb52d74c7eb443a0fda52c4b8bca56d447e。
+
+先备份再覆盖。恢复包仅为 c3a9dc3 在 CI 工作区改版本名与安装号重编。不会还原使用期间的数据变化。153 页面无法显示带后缀的版本名时，在 Android 应用详情查看。如果 ROM 拒绝同版本覆盖，保留现有安装及数据，勿卸载。正式后继版本需留意 155 已占用。

@@ -2,6 +2,8 @@
 
 ## 155 融合开发 · agent-core-fusion-155
 
+阶段四 482d744bebd3b2a31bbb02c1c5c33a6bc31009a2。Node 409/409，镜像、语法、版本校验通过。[双路云构建](https://github.com/C666249/Nexa/actions/runs/48976856849) 成功。[RC1 独立预发布](https://github.com/C666249/Nexa/releases/tag/nexa-155-rc.1) 附原签名的 Candidate、Recovery 及 SHA256SUMS。回退用 Recovery，避免卸载和降级覆盖。未更改 Stable，未测真实服务商。Windows 测试机空系统在 zygote/system_server 崩溃，未装包，下一步转云端安装核验。
+
 阶段三 6c12d2b4d162e78bcf6a2d0809b3e8ab55be496f。node --test "tests/*.test.cjs" "tests/*.test.js" 407/407，36 镜像及 JS 语法通过。设好 Playwright 和 CHROME_PATH 后 node tools/fusion155-browser.cjs 通过 15 个完整页面场景。二次审查修正数量重复计算、日期错月、额外创建和专用模型路径直接执行。真机与两家真实模型未测。下一步构建候选，代码回退点 2d4c1f6。
 
 阶段二 97748c83e8b03b535953757896a49add5af8317c。新增 nexa-agent-goal.js 的可核对约束，native 层保存授权范围、依赖与真实效果编号。重复 ID、时间基准、失效授权、欠覆盖测试先红后绿。旧测试中改名与单条丢回执用例显式提供对应目标，避免借用三日请求。完整 Node 405/405，36 份镜像一致，隔离 Chrome smoke 通过。下一步是手机页面多场景验收及打包。回退 ddd639b。
