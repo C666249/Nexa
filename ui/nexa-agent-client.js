@@ -120,5 +120,13 @@ async function request(cfg,options={}){
  }
  throw Error('无法连接服务商');
 }
-const api={routes,models,modelFor,routeList,request,replyPrefix,displayReply,readableText,decodeStream,controlLike};if(typeof module==='object'&&module.exports)module.exports=api;else root.NexaAgentClient=api;
+// Regional credentials never cross provider boundaries. Each turn pins one route.
+function nativeProfile(cfg){
+ const deep=cfg.name==='deepseek';
+ if(!deep&&cfg.name!=='agnes')throw Error('未知模型服务商');
+ return {url:routeList(cfg)[0]+'/chat/completions',key:String(cfg.key||'').trim(),
+  model:deep?'deepseek-flash':modelFor(cfg.name,cfg.model),idle:deep?45000:90000,
+  reasoning:deep,fields:deep?{thinking:{type:'disabled'}}:{}};
+}
+const api={nativeProfile,routes,models,modelFor,routeList,request,replyPrefix,displayReply,readableText,decodeStream,controlLike};if(typeof module==='object'&&module.exports)module.exports=api;else root.NexaAgentClient=api;
 })(globalThis);
