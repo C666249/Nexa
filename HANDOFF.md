@@ -1,5 +1,14 @@
 # Agent Core Next 交接
 
+## 当前 · 阶段 C · agent-core-next
+
+最新应用提交 1d7496d3d74d104bfc36587be17956cd4e091f78。回退到 7cedf70 是阶段 B，eed2159 是旧入口，c3a9dc371bd8ec593c9db4d6177c0582260be165 是用户认可基线。回退应另建分支，保留数据备份与稳定标签，不改远端历史。下方是按时间倒序的阶段记录。
+
+- ui/nexa-agent-native.js 检查本轮目标、操作对象、过期确认和未解决的写入错误。ui/nexa-agent-core.js 共享 ID 引用规则。ui/nexa-agent-versions.js 只对原生创建和提醒的成功版本附加操作编号、工具名。ui/nexa-agent.js 在恢复时查询独立版本日志。无匹配、重复、已撤销、时间或内容变化均不能补记。仅对账，无中断后自动续写。所有镜像同步。
+- tests/harness-work.test.cjs 新增 7 个回归用例，均先复现失败后修复。node --test "tests/*.test.cjs" "tests/*.test.js" 在 Node 24.16.0 通过 392/392，35 个资源一致，node --check、git diff --check、Manifest XML 和应用标识核对通过。node tools/harness-smoke.cjs 再次通过。阶段 B 的 [无签名验证](https://github.com/C666249/Nexa/actions/runs/48973077379) 成功。
+- 未拿到模型 API 凭据，未发起真实模型请求。无真机、无签名候选包、无更新渠道发布。模拟桥不能证明系统调度和通知送达。尚未量化 token、成本和真实成功率。需要在设备逐一验证两个网关、长静默、上下文切换、权限关闭、进程终止和旧历史。不要在日志、提交或 issue 中放密钥、推理正文和私人数据。
+- 先读 AGENT_ARCHITECTURE.md 的验收表。模型负责从用户目标提出任务和日期，程序能验证的是获批清单，不会独立推断任意自然语言隐含的总数，请确认前核对预览。正文防误报只能覆盖常见表达，状态机只认真实证据。保留旧入口的专用任务未整体迁移；native 卡片不能自动续做。下一步优先用脱敏真实网关事件补契约测试，复核日期、旧 Work、记忆和提醒，不宜直接合并 Stable。
+
 ## 阶段 B · a812b4e6e43df62c9c77acf46dfffcce2ea4d364
 
 agent-core-next 已接入 WebView。ui/todo.html 加载脚本，nexa-agent.js 的 send → runNative 复用 153 上下文、卡片、workConsent、executeVersioned 和桥。ui/nexa-agent-native.js 负责原生模式的工具提案、执行和回读。普通问答、非专用多步骤请求优先走新路径，附件、记忆专项、直接提醒、打开、富输出和原 Work 恢复仍走旧入口。原生模式每批变更需明确确认。原始 153 直接模式仅在专用路径保留。服务商不接受原生参数时只在工具开始前回退，兼容模式写入另需确认。
