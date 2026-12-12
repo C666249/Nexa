@@ -1,0 +1,71 @@
+name: Nexa 155 candidate and recovery
+on:
+  push:
+    branches: [agent-core-fusion-155]
+    paths:
+      - 'ui/**'
+      - 'android/**'
+      - 'tests/**'
+      - 'tools/fusion155-browser.cjs'
+      - '.github/workflows/agent-fusion-155.yml'
+      - 'gradle/**'
+      - '*.gradle.kts'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Nexa-155
+            revision: ${{ github.sha }}
+          - name: Nexa-153-restore155
+            revision: c3a9dc371bd8ec593c9db4d6177c0582260be165
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Verify source at the selected revision
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ matrix.revision }}"
+          for asset in ui/*; do cmp "$asset" "android/app/src/main/assets/${asset#ui/}"; done
+          for js in ui/*.js; do node --check "$js"; done
+          node --test tests/*.test.cjs tests/*.test.js
+      - name: Package the 153 source at the same install code for recovery
+        if: matrix.name == 'Nexa-153-restore155'
+        run: |
+          sed -i 's/versionCode = 153/versionCode = 155/;s/versionName = "1.0.153"/versionName = "1.0.153-restore155"/' android/app/build.gradle.kts
+          grep -F 'versionCode = 155' android/app/build.gradle.kts
+          grep -F 'versionName = "1.0.153-restore155"' android/app/build.gradle.kts
+          git diff --exit-code -- ui android/app/src
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Assemble unsigned release
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          ./gradlew --no-daemon :app:assembleRelease
+          shopt -s nullglob
+          files=(android/app/build/outputs/apk/release/Nexa-*-release.apk)
+          test "${#files[@]}" = 1
+          mkdir unsigned
+          cp "${files[0]}" unsigned/${{ matrix.name }}-unsigned.apk
+          cd unsigned
+          sha256sum *.apk | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}-unsigned
+          path: unsigned/
+          if-no-files-found: error
+          retention-days: 14

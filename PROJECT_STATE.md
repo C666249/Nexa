@@ -1,9 +1,26 @@
 # Nexa Project State
 
-## Stable 1.0.154 (versionCode 154) — selective reliability upgrade
+## Stable 156 · 用户已授权正式发布
 
-- User-confirmed rollback baseline: Stable 153, published tag `nexa-stable-153`, commit `c3a9dc371bd8ec593c9db4d6177c0582260be165`. Preserve its history and release. If regressions occur, restore this exact tree with a higher version code only after user approval.
-- Backport five selected 152 changes: lazy archived trace rows and stream coalescing; bounded transport/cancellation; reminder time origin, target revision and stale occurrence guards; durable Work intent plus correlated journal receipt; native absence verification on undo. Keep 153 memory engine, permission routing, evidence and model-history behavior; exclude 150/152 memory rewrite. No FMV changes. Same signing, storage and publication workflow. See `dev-logs/nexa-stable154.md`.
+2026-12-12 用户明确要求恢复既有 Stable 发布与应用内更新。使用已通过 Node 全量回归及 Android 编译的 Agnes 156 候选树 a82df4cfa39a5bf82e2dd2b750ab7ff50fbb8a5c（Actions 48983096570，build 成功，候选 sign 失败；未获得失败具体日志），只切换正式版本名与输出命名、对应身份测试和交接。保留 versionCode 156、com.nexa.app、原签名 pin 和原 Stable workflow/manifest 脚本；不改任何应用业务源码或镜像。155融合树以153为基础，154未获验收的其他补丁不全量混入。以原 stable 154 commit 365134fefd1f4e3b5d549550d7ae7cd2ef32994a 和候选提交作为双亲保留历史，不强推。153、154、155 RC1 及独立研究分支保留。真实 Agnes、DeepSeek 完整写入和提醒送达尚待手机验收；正式构建、签名与渠道状态以实际 Actions 和 Release 为准。
+
+## agent-agnes-156 · 156 RC1 候选
+
+从155 fusion基线 d2ec8b2 进行Agnes专项适配，DeepSeek及本地业务逻辑不变。真实网关、签名发布状态以实际验证和Actions为准。
+
+## agent-core-fusion-155 · 候选开发
+
+以 df8521a 为底稿，分支未合并 Dot 或 154。当前应用 6c12d2b。原生工具链、目标范围和页面回归已完成本地验证，构建与设备验收状态以 HANDOFF.md 首节为准。下文为历史。
+
+## agent-core-next · 开发分支
+
+当前应用提交 1d7496d，阶段 C 增加独立版本对账、失效确认和不同目标的防护。Node 392/392，隔离 Chrome 通过，模型和 Android 桥是模拟。下一轮请从 HANDOFF.md 首节接手。
+
+阶段 B 代码 a812b4e，已把非专用聊天和多步骤请求接入原生循环。确认后由版本化执行器写入，逐项比对存储与 Android 提醒桥。无真机结论，未发版。回退点 eed2159 恢复旧入口。
+
+阶段 A 代码 79bebc0，原生工具协议在模拟网络与真实本地检索链上通过。后续 UI 和写入集成以 HANDOFF.md 首节为准。
+
+用户认可基线为 1.0.153，versionCode 153，com.nexa.app，c3a9dc371bd8ec593c9db4d6177c0582260be165。154 仅作比较。该分支没有发布授权，构建只验证未签名 APK 编译。研究、动态进度和未验证项见 AGENT_RESEARCH.md 与 HANDOFF.md。
 
 ## Stable 1.0.153 (versionCode 153) — 149 baseline + selective retrieval backport
 

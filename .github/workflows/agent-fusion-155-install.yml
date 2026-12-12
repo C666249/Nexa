@@ -1,0 +1,54 @@
+name: Nexa 155 published APK install and rollback
+on:
+  push:
+    branches: [agent-core-fusion-155]
+    paths:
+      - '.github/workflows/agent-fusion-155-install.yml'
+      - 'tools/fusion155-install.py'
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download and verify the exact public release assets
+        run: |
+          base=https://github.com/C666249/Nexa/releases/download
+          for code in 153 154; do
+            curl -fsSL --retry 3 "$base/nexa-stable-$code/Nexa-Stable-$code.apk" -o "$code.apk"
+          done
+          curl -fsSL --retry 3 "$base/nexa-155-rc.1/Nexa-Candidate-1.0.155-rc.1-release.apk" -o 155.apk
+          curl -fsSL --retry 3 "$base/nexa-155-rc.1/Nexa-Recovery-1.0.153-restore155-release.apk" -o restore.apk
+          sha256sum -c <<'SUMS'
+          fc462d4332682533409c307464240fd75ce3464db323603e4b9bd49171abff49  153.apk
+          6547dc84b399c04374e424976b6535968acb7a2798c92387f3cff9b3284bdb40  154.apk
+          4812d0806aa93626c8b21d2b2a65072871970795aea0a441a6d7d5c2e0ba12b9  155.apk
+          0fa2657943f0ae26b6464483e368f4269d6ef3a9ce939232a31e34ebdffbe39c  restore.apk
+          SUMS
+          for file in *.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$file" > cert.txt
+            grep -F 'certificate SHA-256 digest: 57ad983bf70aec4d668d2a0e6f7ea850afd0f0724f021f926372bf27b28eeddb' cert.txt
+          done
+      - name: Boot disposable API 35 and verify in-place upgrades
+        run: |
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager 'emulator' "$image"
+          echo no | avdmanager create avd -n Nexa155CI -k "$image" --device pixel_6
+          adb start-server
+          emulator -avd Nexa155CI -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect > emulator.log 2>&1 &
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          for i in {1..150}; do
+            if [[ $(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
+            sleep 2
+          done
+          adb -s emulator-5554 shell input keyevent 82
+          python3 tools/fusion155-install.py
+      - name: Emulator boot diagnostic
+        if: failure()
+        run: tail -40 emulator.log || true

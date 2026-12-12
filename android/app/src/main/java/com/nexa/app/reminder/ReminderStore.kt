@@ -53,22 +53,6 @@ object ReminderStore {
     fun get(context: Context, id: Long): TodoReminderRecord? =
         getAll(context).firstOrNull { it.id == id }
 
-    /** Fail closed on corrupt native state rather than treating parsing failure as an empty store. */
-    fun verifyAbsent(context: Context, id: Long): Boolean {
-        if (id <= 0L) return false
-        return try {
-            val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(KEY_RECORDS, "[]") ?: return false
-            val parsed = JSONArray(raw)
-            (0 until parsed.length()).all { i ->
-                val recordId = parsed.getJSONObject(i).getLong("id")
-                recordId > 0L && recordId != id
-            } && SnoozeStore.todoUntil(context, id) == 0L
-        } catch (_: Exception) {
-            false
-        }
-    }
-
     /**
      * WebView localStorage is still the source of truth. Native only mirrors todo rows that
      * currently have a reminder, so alarms survive process death / reboot.

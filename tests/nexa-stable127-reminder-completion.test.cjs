@@ -20,7 +20,7 @@ test('local reminder executes create then set with actual receipt, reuses existi
  const k=fixture([],false);k.runLocalReminder(intent,1);a.equal(k.calls.length,0);a.match(k.replies[0],/时间已过/);
  const fail=fixture([],true,false);fail.runLocalReminder(intent,1);a.match(fail.replies[0],/未确认设置成功/);
  const h=fixture([row]),resume=h.localReminderIntent('继续设置提醒吧',[{role:'user',content:'提醒我中午12点打印准考证'},{role:'user',source:'tool',content:JSON.stringify({tool_result:'create_todo',result:{ok:true,rows:[row]}})}]);a.equal(resume.action,'resumeReminder');h.runLocalReminder(resume,1);a.deepEqual(h.calls.map(x=>x.name),['set_reminder']);a.equal(h.calls[0].args.id,88);
- a.equal(h.localReminderIntent('不要提醒我中午12点打印准考证',[]),null);a.match(j,/turn\?\.reminderRequired&&!turn.reminderDone/);a.match(j,/if\(localReminder\)\{runLocalReminder\(localReminder,token\);return;\}/);a.match(css,/button.nexa-agent-memory-entry:active\{background:transparent!important;box-shadow:none!important/);
+ a.equal(h.localReminderIntent('不要提醒我中午12点打印准考证',[]),null);a.match(j,/turn\?\.reminderRequired&&!turn.reminderDone/);a.match(j,/if\(localOnly\)\{runLocalReminder\(localReminder,token\);return;\}/);a.match(j,/const localOnly=localReminder&&!constraints.anchor&&!text.includes\('确认'\)&&!constraints.onlyRead/);a.match(css,/button.nexa-agent-memory-entry:active\{background:transparent!important;box-shadow:none!important/);
  for(const p of ['nexa-agent.js','nexa-agent-core.js','nexa-agent-client.js','nexa.css'])a.equal(fs.readFileSync('ui/'+p,'utf8'),fs.readFileSync('android/app/src/main/assets/'+p,'utf8'));
 });
 test('real Nexa time parser recognizes the reported noon command and refuses expired time',()=>{

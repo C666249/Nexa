@@ -1,0 +1,58 @@
+# Agent Core Next 交接
+
+## Stable 156 · 用户已授权正式发布
+
+2026-12-12 用户明确要求恢复既有 Stable 发布与应用内更新。使用已通过 Node 全量回归及 Android 编译的 Agnes 156 候选树 a82df4cfa39a5bf82e2dd2b750ab7ff50fbb8a5c（Actions 48983096570，build 成功，候选 sign 失败；未获得失败具体日志），只切换正式版本名与输出命名、对应身份测试和交接。保留 versionCode 156、com.nexa.app、原签名 pin 和原 Stable workflow/manifest 脚本；不改任何应用业务源码或镜像。155融合树以153为基础，154未获验收的其他补丁不全量混入。以原 stable 154 commit 365134fefd1f4e3b5d549550d7ae7cd2ef32994a 和候选提交作为双亲保留历史，不强推。153、154、155 RC1 及独立研究分支保留。真实 Agnes、DeepSeek 完整写入和提醒送达尚待手机验收；正式构建、签名与渠道状态以实际 Actions 和 Release 为准。
+
+## 156 Agnes 专项候选 · agent-agnes-156
+
+基线 d2ec8b2；仅通信适配、诊断与测试。详见 dev-logs/nexa-agent156.md。真实网关及真机待验收；以 Actions 实际状态为准。未修改 Stable。
+
+## 155 融合开发 · agent-core-fusion-155
+
+阶段四 482d744bebd3b2a31bbb02c1c5c33a6bc31009a2。Node 409/409，镜像、语法、版本校验通过。[双路云构建](https://github.com/C666249/Nexa/actions/runs/48976856849) 成功。[RC1 独立预发布](https://github.com/C666249/Nexa/releases/tag/nexa-155-rc.1) 附原签名的 Candidate、Recovery 及 SHA256SUMS。回退用 Recovery，避免卸载和降级覆盖。未更改 Stable，未测真实服务商。Windows 测试机空系统在 zygote/system_server 崩溃，未装包，下一步转云端安装核验。
+
+阶段三 6c12d2b4d162e78bcf6a2d0809b3e8ab55be496f。node --test "tests/*.test.cjs" "tests/*.test.js" 407/407，36 镜像及 JS 语法通过。设好 Playwright 和 CHROME_PATH 后 node tools/fusion155-browser.cjs 通过 15 个完整页面场景。二次审查修正数量重复计算、日期错月、额外创建和专用模型路径直接执行。真机与两家真实模型未测。下一步构建候选，代码回退点 2d4c1f6。
+
+阶段二 97748c83e8b03b535953757896a49add5af8317c。新增 nexa-agent-goal.js 的可核对约束，native 层保存授权范围、依赖与真实效果编号。重复 ID、时间基准、失效授权、欠覆盖测试先红后绿。旧测试中改名与单条丢回执用例显式提供对应目标，避免借用三日请求。完整 Node 405/405，36 份镜像一致，隔离 Chrome smoke 通过。下一步是手机页面多场景验收及打包。回退 ddd639b。
+
+阶段一 62cdfa65577b23424222eca47383e52fe11c4f21。用 git show 读取 Dot 固定评审树，具体反例和验收见 AGENT_FUSION_REVIEW.md。node --test "tests/*.test.cjs" "tests/*.test.js" 398/398，含六个新增协议与诊断用例，旧模型默认值断言随协议更新。模拟联调，未读取用户 API Key。下一步是目标覆盖和审批边界，回退到 df8521a。下文为旧分支记录。
+
+## 当前 · 阶段 C · agent-core-next
+
+**构建验证完成，尚未发布。** [3566aa5 的 GitHub Actions](https://github.com/C666249/Nexa/actions/runs/48973465028) 在 2 分 28 秒内通过，包含资源比对、Node 回归和 :app:assembleRelease。此后的本次收尾提交只更新交接说明。未签名、未上传可安装 APK、未触发 Stable 发布。runner 对 checkout@v4、setup-node@v4、setup-java@v4、setup-android@v3 给出旧 Node 运行时警告，setup-java 另有 v4 弃用提示，后续单独验证升级。
+
+交接时远端 stable 保持 365134fefd1f4e3b5d549550d7ae7cd2ef32994a，正式 nexa-stable-153 标签仍是 c3a9dc3，Release 非草稿、非预发布。不要从远端 stable 重新起步。依次查看 [研究](AGENT_RESEARCH.md)、[技术决策](AGENT_DESIGN_DECISIONS.md)、[运行链与手测](AGENT_ARCHITECTURE.md)。应用代码可用 git log -1 -- ui 定位。
+
+提醒证据边界见 android/app/src/main/java/com/nexa/app/MainActivity.kt 的 scheduleTodoReminder 与 verifyAgentReminder。前者写 ReminderStore 后请求调度，后者仅查同一 ID、时间一致且尚未 fired。即使通过也不保证通知送达。历史提醒触发或后来被修改后，恢复复查可能显示待核验。不要据此新建替代项。
+
+最新应用提交 1d7496d3d74d104bfc36587be17956cd4e091f78。回退到 7cedf70 是阶段 B，eed2159 是旧入口，c3a9dc371bd8ec593c9db4d6177c0582260be165 是用户认可基线。回退应另建分支，保留数据备份与稳定标签，不改远端历史。下方是按时间倒序的阶段记录。
+
+- ui/nexa-agent-native.js 检查本轮目标、操作对象、过期确认和未解决的写入错误。ui/nexa-agent-core.js 共享 ID 引用规则。ui/nexa-agent-versions.js 只对原生创建和提醒的成功版本附加操作编号、工具名。ui/nexa-agent.js 在恢复时查询独立版本日志。无匹配、重复、已撤销、时间或内容变化均不能补记。仅对账，无中断后自动续写。所有镜像同步。
+- tests/harness-work.test.cjs 新增 7 个回归用例，均先复现失败后修复。node --test "tests/*.test.cjs" "tests/*.test.js" 在 Node 24.16.0 通过 392/392，35 个资源一致，node --check、git diff --check、Manifest XML 和应用标识核对通过。node tools/harness-smoke.cjs 再次通过。阶段 B 的 [无签名验证](https://github.com/C666249/Nexa/actions/runs/48973077379) 成功。
+- 未拿到模型 API 凭据，未发起真实模型请求。无真机、无签名候选包、无更新渠道发布。模拟桥不能证明系统调度和通知送达。尚未量化 token、成本和真实成功率。需要在设备逐一验证两个网关、长静默、上下文切换、权限关闭、进程终止和旧历史。不要在日志、提交或 issue 中放密钥、推理正文和私人数据。
+- 先读 AGENT_ARCHITECTURE.md 的验收表。模型负责从用户目标提出任务和日期，程序能验证的是获批清单，不会独立推断任意自然语言隐含的总数，请确认前核对预览。正文防误报只能覆盖常见表达，状态机只认真实证据。保留旧入口的专用任务未整体迁移；native 卡片不能自动续做。下一步优先用脱敏真实网关事件补契约测试，复核日期、旧 Work、记忆和提醒，不宜直接合并 Stable。
+
+## 阶段 B · a812b4e6e43df62c9c77acf46dfffcce2ea4d364
+
+agent-core-next 已接入 WebView。ui/todo.html 加载脚本，nexa-agent.js 的 send → runNative 复用 153 上下文、卡片、workConsent、executeVersioned 和桥。ui/nexa-agent-native.js 负责原生模式的工具提案、执行和回读。普通问答、非专用多步骤请求优先走新路径，附件、记忆专项、直接提醒、打开、富输出和原 Work 恢复仍走旧入口。原生模式每批变更需明确确认。原始 153 直接模式仅在专用路径保留。服务商不接受原生参数时只在工具开始前回退，兼容模式写入另需确认。
+
+验证：node --test "tests/*.test.cjs" "tests/*.test.js" 385/385。35 份镜像逐字节一致，所有 ui/*.js 通过 node --check，Manifest XML 可解析。tests/harness-work.test.cjs 运行真实 Host、版本快照和 153 日期解析器，模拟存储、模型与原生桥。tools/harness-smoke.cjs 用 Playwright（NODE_PATH 指向已安装模块，CHROME_PATH 指向 Chrome）加载真实 todo.html，在临时浏览器上下文发消息，空检索后取消无写入，再确认后浏览器 localStorage 有 3 条待办、模拟桥有 3 条 20:00 调度，重载零自动请求。原生 Android 和真实服务商尚未验证。阶段 0 / A 的无签名 Actions 48972123575 / 48972440212 成功。阶段 B 的构建须核对 GitHub。
+
+回退到 eed2159 可恢复 153 的聊天入口，不回放写入。下一步优先复核恢复、正文误判、重复调用和供应商差异。严禁按旧 Work 步骤恢复 native 卡片。手测用例见下方及 AGENT_ARCHITECTURE.md。
+
+## 阶段 A · 79bebc04474a19a93309028354c69afec5286c75
+
+已在 agent-core-next 实现 ui/agent-harness.js 的流式/整包解码、逐 ID 结果、参数纠错、轮次上限、取消与超时。nexa-agent-core.js 按处理器权限生成原生工具定义并共享 153 参数校验，nexa-agent-client.js 提供 DeepSeek Flash 和 Agnes 区域配置。镜像同步。此阶段未切换 UI 入口。
+
+先写 tests/harness-native.test.cjs，缺模块失败后实现。node --test "tests/*.test.cjs" "tests/*.test.js" 376/376。Node --check 全部 ui/*.js，34 个 assets 逐字节一致，Manifest 可解析，包名版本未改。模拟 HTTP 返回的 tool_calls 已经调用真实 153 Host 的模糊检索，下一次请求验证返回 ID、匹配与提醒；单独验证多轮纠错、SSE、迟到取消。没有供应商密钥，不能据此判断线上成功率或成本。阶段 0 CI 48972123575 当时运行中。
+
+接手先读 tests/harness-native.test.cjs，再把新路径接入 WebView 并在写入前后做本地验证。当前阶段回退 7767706，应用与 153 内容相同。旧客户端和原 Work 仍可用。
+
+分支 agent-core-next。阶段 0 的应用代码与回退点均为 c3a9dc371bd8ec593c9db4d6177c0582260be165。用 git log -1 和 git log -1 -- ui 查看分支头与最新应用提交。远端 stable 另有 154，禁止用它替代基线。
+
+已读 AGENTS、WORKFLOW、DELIVERY_RULE、PROJECT_STATE、README-NEXA、153/154 日志、两版差异、客户端、核心、Work、Host、历史与检索测试。AGENT_RESEARCH.md 固定五个源码快照，AGENT_ARCHITECTURE.md 和 AGENT_DESIGN_DECISIONS.md 记录边界。新增仅开发分支的只读 CI，未更改应用。
+
+Windows Node 24.16.0，node --test "tests/*.test.cjs" "tests/*.test.js"。初次 CRLF 检出 365/367，两处 LF 正则失败。按 Git blob 原字节重测 367/367，git write-tree 与原始 tree 一致。云构建、真机与付费/免费模型均未验收。
+
+下一步先测原生工具往返，再接本地确认和核验。保护 FMV、历史、记忆权限、应用标识、签名、稳定渠道与双份 assets。验收用「帮我制定未来三天的六级阅读训练计划，每天创建一个独立待办，并在晚上8点提醒我。先让我确认计划再执行。」先检查无写入，批准后查三条不同 ID 与三次对应日期的 20:00 原生提醒。空笔记不应阻断，取消后零新增。

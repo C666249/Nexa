@@ -15,7 +15,9 @@ test('direct write only for explicit low-risk authorization',()=>{
 test('shared guarded execution and durable compact receipts',()=>{
  const a=fs.readFileSync('ui/nexa-agent.js','utf8'),c=fs.readFileSync('ui/nexa.css','utf8');
  assert.doesNotThrow(()=>new Function(a));
- assert.match(a,/if\(canAutoExecute\(plan,turn\?\.text,turn\?\.priorReply\)\)/);
+ const legacy=a.slice(a.indexOf(' async function loop('),a.indexOf(' function switchProvider('));
+ assert.doesNotMatch(legacy,/executeWrite\(|canAutoExecute\(/);
+ assert.match(legacy,/confirmPlan\(plan,cfg,token,remaining\)/);
  assert.match(a,/const r=runtime.execute\(plan\)/);
  assert.match(a,/type:'receipt',data:receipt/);
  assert.match(a,/compactReceipt\(p,row.data,true\)/);
