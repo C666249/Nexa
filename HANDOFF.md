@@ -2,6 +2,8 @@
 
 ## 155 融合开发 · agent-core-fusion-155
 
+阶段三 6c12d2b4d162e78bcf6a2d0809b3e8ab55be496f。node --test "tests/*.test.cjs" "tests/*.test.js" 407/407，36 镜像及 JS 语法通过。设好 Playwright 和 CHROME_PATH 后 node tools/fusion155-browser.cjs 通过 15 个完整页面场景。二次审查修正数量重复计算、日期错月、额外创建和专用模型路径直接执行。真机与两家真实模型未测。下一步构建候选，代码回退点 2d4c1f6。
+
 阶段二 97748c83e8b03b535953757896a49add5af8317c。新增 nexa-agent-goal.js 的可核对约束，native 层保存授权范围、依赖与真实效果编号。重复 ID、时间基准、失效授权、欠覆盖测试先红后绿。旧测试中改名与单条丢回执用例显式提供对应目标，避免借用三日请求。完整 Node 405/405，36 份镜像一致，隔离 Chrome smoke 通过。下一步是手机页面多场景验收及打包。回退 ddd639b。
 
 阶段一 62cdfa65577b23424222eca47383e52fe11c4f21。用 git show 读取 Dot 固定评审树，具体反例和验收见 AGENT_FUSION_REVIEW.md。node --test "tests/*.test.cjs" "tests/*.test.js" 398/398，含六个新增协议与诊断用例，旧模型默认值断言随协议更新。模拟联调，未读取用户 API Key。下一步是目标覆盖和审批边界，回退到 df8521a。下文为旧分支记录。

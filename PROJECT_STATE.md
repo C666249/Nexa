@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## agent-core-fusion-155 · 候选开发
+
+以 df8521a 为底稿，分支未合并 Dot 或 154。当前应用 6c12d2b。原生工具链、目标范围和页面回归已完成本地验证，构建与设备验收状态以 HANDOFF.md 首节为准。下文为历史。
+
 ## agent-core-next · 开发分支
 
 当前应用提交 1d7496d，阶段 C 增加独立版本对账、失效确认和不同目标的防护。Node 392/392，隔离 Chrome 通过，模型和 Android 桥是模拟。下一轮请从 HANDOFF.md 首节接手。
