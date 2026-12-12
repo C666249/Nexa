@@ -1,0 +1,36 @@
+name: Nexa Agent Core verification
+on:
+  push:
+    branches: [agent-core-next]
+    paths:
+      - 'ui/**'
+      - 'android/**'
+      - 'tests/**'
+      - '.github/workflows/agent-core-next.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check WebView mirrors and regressions
+        run: |
+          for asset in ui/*; do cmp "$asset" "android/app/src/main/assets/${asset#ui/}"; done
+          for js in ui/*.js; do node --check "$js"; done
+          node --test tests/*.test.cjs tests/*.test.js
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Compile only, without signing or publishing
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          ./gradlew --no-daemon :app:assembleRelease

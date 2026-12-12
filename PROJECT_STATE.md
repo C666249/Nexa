@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## agent-core-next · 开发分支
+
+用户认可基线为 1.0.153，versionCode 153，com.nexa.app，c3a9dc371bd8ec593c9db4d6177c0582260be165。154 仅作比较。该分支没有发布授权，构建只验证未签名 APK 编译。研究、动态进度和未验证项见 AGENT_RESEARCH.md 与 HANDOFF.md。
+
 ## Stable 1.0.153 (versionCode 153) — 149 baseline + selective retrieval backport
 
 - Restore the exact officially published Stable 149 source tree (`dbe26de46a3b5b78e0e26f007bb1b2470150f77e`). Selectively transplant the Stable 150→151 retrieval diff: ranked exact/omission/typo/related matching, real visible reminder ID context, bounded search recovery, candidate ambiguity checks and simple reminder routing. Keep the original 149 transport, memory permissions and UI/motion; do not import 150 memory changes or 152 engine changes. Same Stable package, signing and release workflow. Preserve Git history; backup before moving from 150–152; newer data compatibility and physical device behavior require validation.
