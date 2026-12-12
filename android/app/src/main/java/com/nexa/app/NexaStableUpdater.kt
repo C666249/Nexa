@@ -40,6 +40,8 @@ internal object NexaStableUpdater {
     private const val DOWNLOADS = "https://github.com/C666249/Nexa/releases/download/"
     private const val CHANNEL = "${DOWNLOADS}nexa-stable-channel/stable-update.json"
     private const val CACHE_PREFIX = "nexa-stable-update-"
+    private const val RANGE_PREFIX = "nexa-stable-ranges-"
+    private val rangeDirPattern = Regex("""nexa-stable-ranges-([0-9]+)-([a-f0-9]{64})""")
     private const val MAX_APK = 160L * 1024 * 1024
     private val digestPattern = Regex("[a-f0-9]{64}")
     private val versionPattern = Regex("""[0-9]+\.[0-9]+\.[0-9]+""")
@@ -59,8 +61,9 @@ internal object NexaStableUpdater {
                 val pin = trustedSigner(activity)
                 if (signer(current) != pin) throw IOException("当前安装的 Stable 签名不同，请先备份并迁移到固定签名版")
                 val release = readRelease(pin)
-                cleanOldApks(activity, version(current), release.code)
+                cleanOldApks(activity, version(current), release.code, release.sha)
                 val reusable = cachedApk(activity, release.code).let { it.isFile && it.length() == release.size }
+                val partial = rangeDir(activity, release).listFiles()?.any { it.isFile && it.extension == "part" && it.length() > 0 } == true
                 val pending = pm.packageInstaller.mySessions.any { it.appPackageName == PACKAGE }
                 finish(activity, progress) {
                     if (release.code <= version(current)) {
@@ -70,9 +73,10 @@ internal object NexaStableUpdater {
                             when {
                                 reusable -> "已找到上次下载的安装包，将重新校验并继续安装，无需重复下载。"
                                 pending -> "上次安装未完成。将清理旧的 Stable 安装会话并重新安装，保留应用数据。"
+                                partial -> "发现上次下载的分段，将继续下载剩余内容。"
                                 else -> "下载完成后会打开 Android 安装确认。覆盖更新会保留 Stable 数据。"
                             },
-                            negative = "稍后", positive = if (reusable || pending) "继续安装" else "下载并安装", onPositive = { download(activity, release, pin) }).show()
+                            negative = "稍后", positive = if (reusable || pending) "继续安装" else if (partial) "继续下载" else "下载并安装", onPositive = { download(activity, release, pin) }).show()
                     }
                 }
             } catch (error: Exception) {
@@ -88,12 +92,21 @@ internal object NexaStableUpdater {
     // Android confirmation must not force the user to fetch it again.
     private fun updateDir(context: Context): File = File(context.noBackupFilesDir, "nexa-stable-updates").apply { mkdirs() }
     private fun cachedApk(context: Context, code: Long): File = File(updateDir(context), "$CACHE_PREFIX$code.apk")
-    private fun cleanOldApks(context: Context, installed: Long, keep: Long? = null) {
+    private fun rangeDir(context: Context, release: Release): File =
+        File(updateDir(context), "$RANGE_PREFIX${release.code}-${release.sha}")
+
+    private fun cleanOldApks(context: Context, installed: Long, keep: Long? = null, keepSha: String? = null) {
         updateDir(context).listFiles()?.forEach { file ->
             val code = file.name.removePrefix(CACHE_PREFIX).removeSuffix(".apk").toLongOrNull()
             if (file.name.startsWith(CACHE_PREFIX) && file.extension == "apk" && code != null &&
                 (code <= installed || (keep != null && code != keep))) file.delete()
             if (file.name.startsWith("nexa-stable-part-") && file.extension == "apk") file.delete()
+            val range = rangeDirPattern.matchEntire(file.name)
+            if (file.isDirectory && range != null) {
+                val oldCode = range.groupValues[1].toLongOrNull()
+                if (oldCode == null || oldCode <= installed || (keep != null && oldCode != keep) ||
+                    (keepSha != null && range.groupValues[2] != keepSha)) RangeApkDownload.clear(file)
+            }
         }
     }
     private fun apkDigest(file: File): String {
@@ -153,7 +166,7 @@ internal object NexaStableUpdater {
         if (!busy.compareAndSet(false, true)) return
         val cancelled = AtomicBoolean()
         val progress = NexaUpdateDialog(activity, "更新 ${release.name}", "正在检查已下载的安装包…",
-            negative = "取消", onNegative = { cancelled.set(true) }, progressMode = 2)
+            negative = "暂停并保留", onNegative = { cancelled.set(true) }, progressMode = 2)
         progress.setOnCancelListener { cancelled.set(true) }
         progress.show()
         thread(name = "NexaStableDownload") {
@@ -168,43 +181,56 @@ internal object NexaStableUpdater {
                 }
                 if (installer.mySessions.any { it.appPackageName == PACKAGE }) throw IOException("系统仍在结束上次安装，请再次重试")
                 val file = cachedApk(activity, release.code)
-                cleanOldApks(activity, version(pm.getPackageInfo(PACKAGE, signingFlags())), release.code)
+                cleanOldApks(activity, version(pm.getPackageInfo(PACKAGE, signingFlags())), release.code, release.sha)
                 val reusable = file.isFile && runCatching { verifyApk(pm, file, release, pin) }.isSuccess
                 if (!reusable) {
                     if (file.exists() && !file.delete()) throw IOException("无法清理无效安装包")
-                    val temp = File.createTempFile("nexa-stable-part-", ".apk", updateDir(activity))
-                    partial = temp
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    var received = 0L
+                    val parts = rangeDir(activity, release)
                     var shown = -1
-                    var nextProgressAt = 0L
-                    withDownload(release.url) { input ->
-                        temp.outputStream().use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count == -1) break
-                                if (cancelled.get()) throw IOException("下载已取消")
-                                received += count
-                                if (received > release.size) throw IOException("安装包大小不匹配")
-                                digest.update(buffer, 0, count)
-                                output.write(buffer, 0, count)
-                                val tenths = (received * 1000 / release.size).toInt()
-                                val now = android.os.SystemClock.elapsedRealtime()
-                                if (tenths != shown && (now >= nextProgressAt || tenths == 1000)) {
-                                    shown = tenths
-                                    nextProgressAt = now + 80
-                                    val label = "${tenths / 10}.${tenths % 10}%"
-                                    activity.runOnUiThread { if (progress.isShowing) { progress.setMessage("正在下载 $label"); progress.setDownloadProgress(tenths) } }
+                    var shownStage = ""
+                    val engine = RangeApkDownload(parts, release.size, release.sha,
+                        RangeApkDownload.Connector { first, last, range ->
+                            openDownload(release.url, if (range) "bytes=$first-$last" else null) {
+                                cancelled.get() || activity.isDestroyed || activity.isFinishing
+                            }
+                        },
+                        RangeApkDownload.Observer { snapshot ->
+                            val received = snapshot.received.coerceIn(0L, release.size)
+                            val tenths = (received * 1000 / release.size).toInt()
+                            val stage = snapshot.stage
+                            if (tenths != shown || stage != shownStage) {
+                                shown = tenths
+                                shownStage = stage
+                                val label = "${tenths / 10}.${tenths % 10}%"
+                                val message = when {
+                                    stage.startsWith("正在合并") -> "正在合并并校验安装包…"
+                                    stage.startsWith("检测") -> "正在建立下载连接…"
+                                    else -> "正在下载 $label"
+                                }
+                                activity.runOnUiThread {
+                                    if (progress.isShowing && !cancelled.get() && !activity.isDestroyed && !activity.isFinishing) {
+                                        progress.setMessage(message)
+                                        progress.setDownloadProgress(tenths)
+                                    }
                                 }
                             }
-                        }
-                    }
-                    if (received != release.size || hex(digest.digest()) != release.sha) throw IOException("安装包 SHA-256 校验失败")
+                        },
+                        java.util.function.BooleanSupplier {
+                            cancelled.get() || activity.isDestroyed || activity.isFinishing
+                        })
+                    val temp = engine.fetch()
+                    partial = temp
+                    if (cancelled.get() || activity.isDestroyed || activity.isFinishing) throw IOException("已暂停，已下载分段保留")
                     // The final filename is published only after size/hash/package/version/signer verification.
-                    verifyApk(pm, temp, release, pin)
+                    try {
+                        verifyApk(pm, temp, release, pin)
+                    } catch (error: Exception) {
+                        RangeApkDownload.clear(parts)
+                        throw error
+                    }
                     if (!temp.renameTo(file)) throw IOException("无法保存已验证的安装包")
                     partial = null
+                    RangeApkDownload.clear(parts)
                 }
                 activity.runOnUiThread { if (progress.isShowing) { progress.setMessage(if (reusable) "已复用安装包 · 正在准备安装…" else "安装包验证通过 · 正在准备安装…"); progress.setDownloadProgress(1000) } }
                 if (cancelled.get() || activity.isDestroyed || activity.isFinishing) throw IOException("安装已取消")
@@ -233,7 +259,7 @@ internal object NexaStableUpdater {
                 finish(activity, progress) { toast(activity, "请在 Android 安装界面确认覆盖更新") }
             } catch (error: Exception) {
                 finish(activity, progress) {
-                    if (!cancelled.get()) NexaUpdateDialog(activity, "下载或安装未完成", error.message ?: "请重试",
+                    if (!cancelled.get()) NexaUpdateDialog(activity, "下载或安装未完成", RangeApkDownload.describe(error),
                         negative = "取消", positive = "重试", onPositive = { download(activity, release, pin) }).show()
                 }
             } finally {
@@ -260,29 +286,47 @@ internal object NexaStableUpdater {
 
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
 
-    private fun <T> withDownload(address: String, read: (java.io.InputStream) -> T): T {
+    // Same explicit HTTPS redirect allowlist for the manifest and all four byte ranges.
+    // Keep Range and identity encoding on every hop; do not forward credentials.
+    private fun openDownload(address: String, range: String?, cancelled: () -> Boolean = { false }): HttpURLConnection {
         var url = URL(address)
         repeat(6) {
+            if (cancelled()) throw IOException("已暂停，已下载分段保留")
             if (url.protocol != "https" || url.userInfo != null || url.port !in listOf(-1, 443) ||
                 url.host !in setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")) {
                 throw IOException("更新地址不受信任")
             }
             val connection = url.openConnection() as HttpURLConnection
+            var handedOff = false
             try {
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 15000
                 connection.readTimeout = 20000
                 connection.useCaches = false
                 connection.setRequestProperty("User-Agent", "Nexa-Stable-Updater")
+                connection.setRequestProperty("Accept-Encoding", "identity")
+                if (range != null) connection.setRequestProperty("Range", range)
                 when (val status = connection.responseCode) {
-                    200 -> return connection.inputStream.use(read)
+                    200, 206 -> {
+                        if (cancelled()) throw IOException("已暂停，已下载分段保留")
+                        handedOff = true
+                        return connection
+                    }
                     301, 302, 303, 307, 308 -> url = URL(url, connection.getHeaderField("Location") ?: throw IOException("更新重定向无效"))
                     404 -> throw IOException("Stable 更新渠道暂无可用发布")
                     else -> throw IOException("GitHub HTTP $status")
                 }
-            } finally { connection.disconnect() }
+            } finally { if (!handedOff) connection.disconnect() }
         }
         throw IOException("更新重定向次数过多")
+    }
+
+    private fun <T> withDownload(address: String, read: (java.io.InputStream) -> T): T {
+        val connection = openDownload(address, null)
+        try {
+            if (connection.responseCode != 200) throw IOException("更新清单 HTTP ${connection.responseCode}")
+            return connection.inputStream.use(read)
+        } finally { connection.disconnect() }
     }
 
     private fun finish(activity: MainActivity, dialog: NexaUpdateDialog, callback: () -> Unit) {

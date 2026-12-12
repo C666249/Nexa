@@ -1,5 +1,9 @@
 # Agent Core Next 交接
 
+## Stable 159 — Lunaxy 四线程更新引擎复用
+
+基线：已发布 158 Stable 57a2e73abde3e842b0f6672695c476041d8b5b9d。用户要求复用 Lunaxy 真实四线程 APK 下载，但只保留 Nexa 原有单条进度条。移植来源：C666249/LunaxyMusic 8560c17f4087c3146d3cb8880a1a8f6615f229f2 的 app/src/main/java/com/xingyu/music/update/RangeApkDownload.java 及 tests/V145RangeApkDownloadTest.py；Java 下载引擎仅修改包名与来源注释。NexaStableUpdater 复用原 HTTPS 跳转白名单和固定更新 manifest，所有 Range 请求带 identity；真实探测206后四个等分区间并行、各段断点续传/三次尝试/20秒低速检测，200兼容单线程。私有 noBackupFilesDir 下按版本号与 SHA-256 隔离分段，失败或暂停保留；成功完整合并校验、现有包名/版本/固定签名二次验证后原子重命名缓存 APK，旧版本分段清理；Android 安装确认取消后继续复用已验证 APK。UI 仍单条总百分比，按真实字节求和，不新增四条进度条。没有修改 Agent、FMV、业务数据、Stable 签名工作流或其他仓库。新增 Java 真实本地 HTTP 测试接入原 Node 回归，模拟服务器覆盖四并发、续传、截断重试、无 Range 回退、错误区间、SHA 和取消；实际 GitHub 网络速度与手机覆盖安装待真机验收。159安装本身仍由旧版下载器完成，四线程从159下载下一版时生效。
+
 ## Stable 158 — 确认历史与日程面板
 
 基线 157 Stable 7176855233161c2cc67f97e03d5da86de27a132c。用户截图：确认工具操作面板关闭/重新进入后不再保持原样，日程卡日期与标题挤在同一段且标题过重。定位 workConsent 未写入 choiceHistoryMeta，结束后回落为普通文字历史。新增 pending/confirmed/cancelled 结构化快照，在释放 dock 前记录、结束后保存；恢复只能展示历史，不能重放；旧版明确终态文字尽可能恢复为卡片，已经丢失的数据不能凭空找回。日程卡沿用144的独立白卡、真实进度、笔画打勾和360ms展开，仅将日期/提醒时间/正文分层、压低标题与字号；旧步进标签只做展示层解析，不作为业务参数。新步骤保留完整正文展示字段，不修改 scope、授权、工具执行、156协议、FMV仓库、签名及数据键。真机效果待验收。
