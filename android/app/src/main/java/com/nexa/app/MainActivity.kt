@@ -994,6 +994,9 @@ private fun setLauncherIcon(keyRaw: String): String {
             return record.reminderAt == time && !record.fired
         }
         @JavascriptInterface fun getAgentVisibleReminderIds(): String = org.json.JSONArray(FloatWindowManager.agentVisibleTodoIds()).toString()
+        @JavascriptInterface fun saveAgentImage(session:String,id:String,value:String):Boolean = agentInputs.saveImage(session,id,value)
+        @JavascriptInterface fun loadAgentImage(session:String,id:String):String = agentInputs.loadImage(session,id)
+        @JavascriptInterface fun deleteAgentImages(session:String) = agentInputs.deleteImages(session)
         @JavascriptInterface fun loadAgentHistory():String = agentHistory.load()
         @JavascriptInterface fun saveAgentHistory(raw:String):Boolean = agentHistory.save(raw)
         @JavascriptInterface fun loadAgentMemory():String = agentMemory.load()

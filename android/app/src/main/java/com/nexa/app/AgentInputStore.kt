@@ -22,6 +22,47 @@ import java.util.zip.ZipFile
 /** Explicitly picked files only. Bounded local parsing; never upload or execute here. */
 internal class AgentInputStore(private val context: Context) {
     private val maxFile = 24L * 1024 * 1024
+    // Separate private, bounded cache. Chat history contains references only.
+    private val imageDir = File(context.noBackupFilesDir, "agent_images_v1")
+    private fun imageFile(session: String, id: String): File {
+        require(session.matches(Regex("[a-z0-9_]{1,64}")) && id.matches(Regex("[a-f0-9]{32}"))) { "invalid image reference" }
+        return File(imageDir, "$session--$id.jpg64")
+    }
+    private fun validImage(value: String): Boolean {
+        val prefix = "data:image/jpeg;base64,"
+        return value.length in (prefix.length + 1)..2_700_000 && value.startsWith(prefix) &&
+            value.substring(prefix.length).all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '+' || it == '/' || it == '=' }
+    }
+    @Synchronized fun saveImage(session: String, id: String, value: String): Boolean = try {
+        require(validImage(value))
+        val file = imageFile(session, id)
+        require(imageDir.isDirectory || imageDir.mkdirs())
+        val entries = imageDir.listFiles()?.filter { it.isFile && it.name.endsWith(".jpg64") && it != file } ?: emptyList()
+        var size = entries.sumOf { it.length() } + value.length
+        for (old in entries.sortedBy { it.lastModified() }) {
+            if (size <= 64L * 1024 * 1024) break
+            val bytes = old.length()
+            AtomicFile(old).delete()
+            if (!old.exists()) size -= bytes
+        }
+        require(size <= 64L * 1024 * 1024)
+        val atomic = AtomicFile(file)
+        val stream = atomic.startWrite()
+        try { stream.write(value.toByteArray(Charsets.US_ASCII)); atomic.finishWrite(stream); true }
+        catch (_: Exception) { atomic.failWrite(stream); false }
+    } catch (_: Exception) { false }
+    @Synchronized fun loadImage(session: String, id: String): String = try {
+        val file = imageFile(session, id)
+        if (file.length() !in 1L..2_700_000L) "" else {
+            val value = String(AtomicFile(file).readFully(), Charsets.US_ASCII)
+            if (validImage(value)) value else ""
+        }
+    } catch (_: Exception) { "" }
+    @Synchronized fun deleteImages(session: String) {
+        if (!session.matches(Regex("[a-z0-9_]{1,64}"))) return
+        imageDir.listFiles()?.filter { it.isFile && it.name.startsWith("$session--") && it.name.endsWith(".jpg64") }
+            ?.forEach { AtomicFile(it).delete() }
+    }
     private fun readBounded(input: InputStream, max: Int): ByteArray {
         val out = ByteArrayOutputStream()
         val buf = ByteArray(8192)
