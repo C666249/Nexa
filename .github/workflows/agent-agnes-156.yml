@@ -1,0 +1,105 @@
+name: Nexa 156 Agnes candidate
+on:
+  push:
+    branches: [agent-agnes-156]
+permissions:
+  contents: read
+concurrency:
+  group: nexa-156-candidate
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'C666249/Nexa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test mirrored assets and all regressions
+        run: |
+          set -euo pipefail
+          for asset in ui/*; do cmp "$asset" "android/app/src/main/assets/${asset#ui/}"; done
+          for js in ui/*.js; do node --check "$js"; done
+          node --test tests/*.test.cjs tests/*.test.js
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Build candidate
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleRelease
+          mkdir -p unsigned
+          cp android/app/build/outputs/apk/release/Nexa-Candidate-1.0.156-rc.1-release.apk unsigned/candidate.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexa-156-unsigned
+          path: unsigned/candidate.apk
+          if-no-files-found: error
+  sign:
+    needs: build
+    if: github.repository == 'C666249/Nexa' && github.ref == 'refs/heads/agent-agnes-156'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: stable-signing
+    permissions:
+      contents: write
+    env:
+      SIGNER_SHA256: 57ad983bf70aec4d668d2a0e6f7ea850afd0f0724f021f926372bf27b28eeddb
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Nexa-156-unsigned
+          path: unsigned
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Sign candidate using existing authorized signing environment
+        env:
+          KEYSTORE_B64: ${{ secrets.STABLE_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.STABLE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          sdkmanager 'build-tools;35.0.0'
+          test -n "$KEYSTORE_B64" && test -n "$KEYSTORE_PASSWORD"
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/candidate-key.XXXXXX")
+          aligned=$(mktemp "$RUNNER_TEMP/candidate-aligned.XXXXXX")
+          trap 'rm -f "$key" "$aligned"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$key"
+          unset KEYSTORE_B64
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          expected=$(keytool -exportcert -keystore "$key" -alias androiddebugkey -storepass:env KEYSTORE_PASSWORD | sha256sum | cut -d' ' -f1)
+          test "$expected" = "$SIGNER_SHA256"
+          mkdir -p out
+          "$bt/zipalign" -P 16 -f 4 unsigned/candidate.apk "$aligned"
+          "$bt/apksigner" sign --ks "$key" --ks-key-alias androiddebugkey --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out out/Nexa-Candidate-1.0.156-rc.1-release.apk "$aligned"
+          "$bt/apksigner" verify --verbose --print-certs out/*.apk > out/signer.txt
+          grep -F "$SIGNER_SHA256" out/signer.txt
+          "$bt/aapt" dump badging out/*.apk > out/badging.txt
+          grep -F "package: name='com.nexa.app' versionCode='156' versionName='1.0.156-rc.1'" out/badging.txt
+          (cd out && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexa-156-signed
+          path: out/*
+          if-no-files-found: error
+      - name: Publish manual acceptance candidate only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create nexa-156-rc.1 out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title 'Nexa 1.0.156 RC1 · Agnes 协议适配' --notes '手动验收候选。基于155 RC1，Agnes优先非流式原生工具调用、协议诊断及有限切换；DeepSeek仍用155流式规则。模拟测试及签名构建由本次Actions验证；真实Agnes网关与真机操作尚待验收。请备份后覆盖安装，不卸载。Stable渠道未修改。'

@@ -2,7 +2,7 @@
 (function(root){
  'use strict';
  const error=(code,message,extra)=>Object.assign(Error(message),{code,...extra});
- const invalid=()=>error('protocol','工具响应不完整或格式无效');
+ const invalid=(detail='P_RESPONSE')=>error('protocol','工具响应不完整或格式无效（'+detail+'）',{detail});
  const cancelled=()=>error('cancelled','请求已取消');
  const check=signal=>{if(signal?.aborted)throw cancelled();};
  const exhausted=()=>error('budget','本轮时间、请求或上下文已达上限，未继续执行');
@@ -52,42 +52,49 @@
  // Assemble fragments by index, never by arrival order. No execution until finish.
  function collector(cfg,event){
   let text='',reason='',finish=null;
+  const agnes=cfg.name==='agnes'&&cfg.wire==='agnes-completions';
   const calls=new Map();
   function add(packet,stream){
-   if(!object(packet)||packet.error||!Array.isArray(packet.choices))throw invalid();
+   if(!object(packet)||!Array.isArray(packet.choices))throw invalid(packet?.error?'P_PROVIDER_ERROR':'P_CHOICES');
+   if(packet.error)throw invalid('P_PROVIDER_ERROR');
    if(Number.isSafeInteger(packet.usage?.total_tokens)&&packet.usage.total_tokens>=0)event({type:'usage',tokens:packet.usage.total_tokens});
-   if(!packet.choices.length&&packet.usage)return;
-   const choice=packet.choices[0],d=stream?choice?.delta:choice?.message;
-   if(packet.choices.length!==1||!object(d)||choice.index!=null&&choice.index!==0||finish!==null)throw invalid();
-   if(d.role!=null&&d.role!=='assistant'||d.function_call||d.refusal)throw invalid();
+   if(!packet.choices.length&&(packet.usage||agnes))return;
+   const choice=packet.choices[0],d=stream?(choice?.delta??(agnes&&choice?.finish_reason!=null?{}:null)):choice?.message;
+   if(packet.choices.length!==1||!object(d)||choice.index!=null&&choice.index!==0||finish!==null)throw invalid('P_CHOICE_OR_TRAILING');
+   if(d.role!=null&&d.role!=='assistant'||d.function_call||d.refusal)throw invalid('P_ROLE_OR_LEGACY');
    if(d.reasoning_content!=null){
-    if(typeof d.reasoning_content!=='string')throw invalid();
+    if(typeof d.reasoning_content!=='string')throw invalid('P_REASON_TYPE');
     if(cfg.reasoning)reason+=d.reasoning_content;
-    if(reason.length>64000)throw invalid();
+    if(reason.length>64000)throw invalid('P_REASON_LIMIT');
     event({type:'reasoning'});
    }
    if(d.content!=null){
-    if(typeof d.content!=='string')throw invalid();
-    text+=d.content;if(text.length>30000)throw invalid();
+    if(typeof d.content!=='string')throw invalid('P_CONTENT_TYPE');
+    text+=d.content;if(text.length>30000)throw invalid('P_CONTENT_LIMIT');
     event({type:'content',length:text.length});
    }
    if(d.tool_calls!=null){
-    if(!Array.isArray(d.tool_calls))throw invalid();
+    if(!Array.isArray(d.tool_calls))throw invalid('P_CALL_ARRAY');
     for(const [i,part] of d.tool_calls.entries()){
-     const index=stream?part?.index:i;
-     if(!Number.isInteger(index)||index<0||index>=12||!object(part)||part.type!=null&&part.type!=='function'||part.function!=null&&!object(part.function))throw invalid();
+     // Agnes may buffer a complete call. An omitted SSE index is accepted only for a full, uniquely identified call.
+     const complete=agnes&&stream&&part?.index==null&&typeof part?.id==='string'&&part.id.trim()&&typeof part.function?.name==='string'&&part.function.name.trim()&&typeof part.function?.arguments==='string';
+     const existing=complete?[...calls].find(([,v])=>v.id===part.id):null;
+     if(existing)throw invalid('P_CALL_DUPLICATE');
+     const index=stream?(complete?calls.size:part?.index):i;
+     if(!Number.isInteger(index)||index<0||index>=12||!object(part)||part.type!=null&&part.type!=='function'||part.function!=null&&!object(part.function))throw invalid('P_CALL_METADATA');
+     if(complete&&calls.has(index))throw invalid('P_CALL_INDEX');
      const c=calls.get(index)||{id:'',function:{name:'',arguments:''}};
      if(part.type==='function')c.type=part.type;
      if(part.id!=null){
-      if(typeof part.id!=='string'||c.id&&part.id!==c.id)throw invalid();
+      if(typeof part.id!=='string'||c.id&&part.id!==c.id)throw invalid('P_CALL_ID');
       c.id=part.id;
      }
      for(const key of ['name','arguments']){
       const v=part.function?.[key];if(v==null)continue;
-      if(typeof v!=='string')throw invalid();
+      if(typeof v!=='string')throw invalid('P_CALL_FIELD');
       c.function[key]+=v;
      }
-     if(c.id.length>256||c.function.name.length>128||c.function.arguments.length>30000)throw invalid();
+     if(c.id.length>256||c.function.name.length>128||c.function.arguments.length>30000)throw invalid('P_CALL_LIMIT');
      calls.set(index,c);
     }
    }
@@ -95,11 +102,20 @@
   }
   function result(){
    if(finish==='length'||finish==='content_filter')throw error(finish,'服务商未提供完整回复');
-   if(finish!==(calls.size?'tool_calls':'stop')||!calls.size&&!text.trim())throw invalid();
+   if(finish!==(calls.size?'tool_calls':'stop'))throw invalid(finish==null?'P_FINISH_MISSING':'P_FINISH_MISMATCH');
+   if(!calls.size&&!text.trim())throw invalid('P_EMPTY');
+   // Never promote textual model-template tool markup into a real tool call.
+   if(agnes&&!calls.size&&/<\/?(?:tool_call|tool_response)(?:[>\s])/i.test(text))throw invalid('P_TEXT_TOOL');
    const ids=new Set(),ordered=[];
    for(let i=0;i<calls.size;i++){
     const c=calls.get(i);
-    if(!c?.id.trim()||ids.has(c.id)||c.type!=='function'||!c.function.name.trim())throw invalid();
+    if(!c?.id.trim()||ids.has(c.id))throw invalid('P_CALL_ID');
+    if(!c.function.name.trim()||!c.function.arguments.length)throw invalid('P_CALL_INCOMPLETE');
+    if(c.type!=='function'){
+     if(!agnes||c.type!=null)throw invalid('P_CALL_TYPE');
+     // Only a structured function object with real ID, name and argument string may omit type.
+     c.type='function';
+    }
     ids.add(c.id);ordered.push(c);
    }
    return {role:'assistant',content:text||null,...(reason?{reasoning_content:reason}:{}),...(ordered.length?{tool_calls:ordered}:{})};
@@ -109,7 +125,7 @@
  async function decode(response,cfg,event,arm,signal){
   const stream=/text\/event-stream/i.test(response.headers.get('content-type')||'');
   const c=collector(cfg,event),reader=response.body?.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
-  if(!reader)throw invalid();
+  if(!reader)throw invalid('P_BODY_READER');
   let buffer='',lines=[],done=false,size=0;
   function dispatch(){
    if(!lines.length)return;
@@ -127,22 +143,23 @@
    while(!done){
     check(signal);
     const part=await reader.read();check(signal);
-    size+=part.value?.length||0;if(size>1500000)throw invalid();
+    size+=part.value?.length||0;if(size>1500000)throw invalid('P_BODY_LIMIT');
     buffer+=decoder.decode(part.value,{stream:!part.done});
     arm();
     if(stream){
      const batch=buffer.split(/\r?\n/);buffer=batch.pop();
-     for(const s of batch){if(done&&s.trim())throw invalid();line(s);}
-     if(done&&buffer.trim())throw invalid();
+     for(const s of batch){if(done&&s.trim())throw invalid('P_TRAILING');line(s);}
+     if(done&&buffer.trim())throw invalid('P_TRAILING');
     }
     if(part.done){
      if(stream){if(buffer)line(buffer);dispatch();}else c.add(JSON.parse(buffer),false);
      break;
     }
    }
-   if(stream&&!done)throw invalid();
+   // DeepSeek retains the RC1 double-terminal rule. Agnes permits clean EOF only after a valid semantic finish (collector.result).
+   if(stream&&!done&&!(cfg.name==='agnes'&&cfg.wire==='agnes-completions'))throw invalid('P_DONE_MISSING');
    return c.result();
-  }catch(e){if(e instanceof SyntaxError||e instanceof TypeError)throw invalid();throw e;}
+  }catch(e){if(e instanceof SyntaxError)throw invalid('P_JSON');if(e instanceof TypeError)throw invalid('P_UTF8_OR_STREAM');throw e;}
   finally{signal.removeEventListener('abort',stop);stop();}
  }
  async function request(cfg,options){
@@ -157,7 +174,11 @@
   let expired=false;
   const deadline=setTimeout(()=>{expired=left<=limit;abort();},Math.min(left,limit));
   try{
-   for(const stream of options.exact?[true]:[true,false]){
+   const agnes=cfg.name==='agnes'&&cfg.wire==='agnes-completions';
+   const primary=agnes?false:true;
+   const transports=options.exact?[primary]:[primary,!primary];
+   for(const [attempt,stream] of transports.entries()){
+    if(agnes)event({type:'transport',mode:stream?'sse':'json'});
     check(signal);check(controller.signal);arm();
     const body=JSON.stringify({model:cfg.model,messages,tools,tool_choice:'auto',max_tokens:options.maxTokens||4000,stream,...cfg.fields});
     account.charge(body.length);
@@ -166,12 +187,22 @@
      body}),controller.signal);
     check(controller.signal);
     if(response.ok){
-     const value=await bounded(decode(response,cfg,event,arm,controller.signal),controller.signal);
-     check(controller.signal);account.remaining();return value;
+     try{
+      const value=await bounded(decode(response,cfg,event,arm,controller.signal),controller.signal);
+      check(controller.signal);account.remaining();return value;
+     }catch(e){
+      check(controller.signal);
+      if(agnes&&e.code==='protocol'&&attempt+1<transports.length){event({type:'transport_switch',detail:e.detail||'P_RESPONSE',mode:stream?'json':'sse'});continue;}
+      throw e;
+     }
     }
     response.body?.cancel().catch(()=>{});
     const status=response.status;
-    if(!options.exact&&stream&&[400,415,422].includes(status)){event({type:'non_stream'});continue;}
+    if(!options.exact&&attempt+1<transports.length&&[400,415,422].includes(status)){
+     if(agnes)event({type:'transport_switch',detail:'HTTP_'+status,mode:stream?'json':'sse'});
+     else if(stream)event({type:'non_stream'});
+     continue;
+    }
     const code=status===429?'rate_limit':status===408?'timeout':[400,415,422].includes(status)?'unsupported':status===401||status===403?'auth':status>=500?'unavailable':'http';
     throw error(code,'HTTP '+status+' · '+(code==='rate_limit'?'请求限流，请稍后再试':'服务商拒绝请求'),{status});
    }
@@ -196,7 +227,7 @@
    try{message=await request(options.cfg,{...options,messages,tools,account});}
    catch(e){
     check(signal);
-    if(['protocol','timeout','network','unavailable'].includes(e.code)&&round<maxRounds&&!retried){
+    if(['protocol','timeout','network','unavailable'].includes(e.code)&&!(e.code==='protocol'&&options.cfg.name==='agnes'&&options.cfg.wire==='agnes-completions')&&round<maxRounds&&!retried){
      retried=true;
      event({type:'retry',code:e.code});continue;
     }

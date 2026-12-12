@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## agent-agnes-156 · 156 RC1 候选
+
+从155 fusion基线 d2ec8b2 进行Agnes专项适配，DeepSeek及本地业务逻辑不变。真实网关、签名发布状态以实际验证和Actions为准。
+
 ## agent-core-fusion-155 · 候选开发
 
 以 df8521a 为底稿，分支未合并 Dot 或 154。当前应用 6c12d2b。原生工具链、目标范围和页面回归已完成本地验证，构建与设备验收状态以 HANDOFF.md 首节为准。下文为历史。

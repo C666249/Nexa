@@ -126,7 +126,7 @@ function nativeProfile(cfg){
  if(!deep&&cfg.name!=='agnes')throw Error('未知模型服务商');
  return {name:cfg.name,url:routeList(cfg)[0]+'/chat/completions',key:String(cfg.key||'').trim(),
   model:deep?'deepseek-flash':modelFor(cfg.name,cfg.model),idle:deep?45000:90000,
-  reasoning:deep,fields:deep?{thinking:{type:'disabled'}}:{}};
+  reasoning:deep,wire:deep?'deepseek-completions':'agnes-completions',fields:deep?{thinking:{type:'disabled'}}:{}};
 }
 const api={nativeProfile,routes,models,modelFor,routeList,request,replyPrefix,displayReply,readableText,decodeStream,controlLike};if(typeof module==='object'&&module.exports)module.exports=api;else root.NexaAgentClient=api;
 })(globalThis);

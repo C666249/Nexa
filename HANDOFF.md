@@ -1,5 +1,9 @@
 # Agent Core Next 交接
 
+## 156 Agnes 专项候选 · agent-agnes-156
+
+基线 d2ec8b2；仅通信适配、诊断与测试。详见 dev-logs/nexa-agent156.md。真实网关及真机待验收；以 Actions 实际状态为准。未修改 Stable。
+
 ## 155 融合开发 · agent-core-fusion-155
 
 阶段四 482d744bebd3b2a31bbb02c1c5c33a6bc31009a2。Node 409/409，镜像、语法、版本校验通过。[双路云构建](https://github.com/C666249/Nexa/actions/runs/48976856849) 成功。[RC1 独立预发布](https://github.com/C666249/Nexa/releases/tag/nexa-155-rc.1) 附原签名的 Candidate、Recovery 及 SHA256SUMS。回退用 Recovery，避免卸载和降级覆盖。未更改 Stable，未测真实服务商。Windows 测试机空系统在 zygote/system_server 崩溃，未装包，下一步转云端安装核验。

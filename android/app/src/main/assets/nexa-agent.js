@@ -87,7 +87,7 @@
    if(!controller.signal.aborted)connection.textContent=label+' · 双轮工具验证通过 · 2 次请求'+(r.tokens==null?' · 未返回完整用量':' · '+r.tokens+' tokens');
   }catch(e){
    if(!controller.signal.aborted)connection.textContent=label+' · 第 '+step+' 轮未通过 · '+(e.status?'HTTP '+e.status+' · ':'')+
-    ({rate_limit:'限流，请稍后再试',timeout:'等待超时',auth:'检查站点与密钥',network:'网络或跨域错误',protocol:'响应不完整',probe_echo:'随机回执不符',unsupported:'参数不兼容'}[e.code]||'未完成工具验证')+
+    ({rate_limit:'限流，请稍后再试',timeout:'等待超时',auth:'检查站点与密钥',network:'网络或跨域错误',protocol:'响应协议错误'+(e.detail?'（'+e.detail+'）':''),probe_call:'未收到单个原生工具调用',probe_echo:'随机回执不符',unsupported:'参数不兼容'}[e.code]||'未完成工具验证')+
     (e.status===401&&cfg.name==='agnes'?'。请核对中国站或国际站，密钥不能混用。':'');
   }finally{if(probeController===controller){probeController=null;testConnection.disabled=false;}}
  });
@@ -1569,6 +1569,7 @@
      else if(e.type==='reasoning')requestTrace('reasoning');
      else if(e.type==='content')requestTrace('stream');
      else if(e.type==='non_stream')requestTrace('fallback');
+     else if(e.type==='transport_switch'){finishRequestStage('failure');trace('Agnes 协议适配 · '+e.detail+' · 改用'+(e.mode==='json'?'整包':'流式')+'原生请求');requestTrace('fallback');}
      else if(e.type==='retry'){finishRequestStage('failure');trace('请求未完整返回，正在重试');}
      else if(e.type==='tool_start')finishRequestStage('success');
      else if(e.type==='tool_result'&&!e.ok)trace('工具未执行成功 · '+e.name+' · '+e.code);
