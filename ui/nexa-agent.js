@@ -1604,7 +1604,7 @@
   try{
    if(resuming){
     const recovered=NexaWork.reconcileWrite(w,{entries:versions.list(),snapshot:NexaVersions.snapshot,verify:NexaVersions.verify,
-     canonical:NexaVersions.canonical,verifyAlarm:(id,time)=>window.AndroidBridge?.verifyAgentReminder?.(String(id),String(time))===true});
+     canonical:NexaVersions.canonical,resolve:NexaAgentHost.resolveRecord,verifyAlarm:(id,time)=>window.AndroidBridge?.verifyAgentReminder?.(String(id),String(time))===true});
     verifyWork(w);
     if(recovered&&!saveSession())throw Error('原操作已核验，但恢复断点保存失败；不会重放');
     if(w.count&&w.draft&&w.create&&w.done.length<w.steps.length&&w.dates){

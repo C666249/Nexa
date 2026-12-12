@@ -24,7 +24,7 @@ function fixture(name='create_todo'){
  }
  function recover(input=saved,entries=Versions.create(()=>{}).list()){
   return Work.reconcileWrite(input,{entries,snapshot:Versions.snapshot,verify:Versions.verify,
-   canonical:Versions.canonical,verifyAlarm:(id,alarm)=>scheduled&&id===11&&alarm===100});
+   canonical:Versions.canonical,resolve:(kind,id)=>{const live=Versions.snapshot(kind,id).value;return {kind,id,title:live.text,reminderAt:live.reminderAt,rev:'live-revision'};},verifyAlarm:(id,alarm)=>scheduled&&id===11&&alarm===100});
  }
  return {w,flight,saved,rows,run,recover,writes:()=>writes,store};
 }
@@ -47,7 +47,9 @@ test('partial write or uncorrelated legacy marker never retries, including remin
 
 test('alarm recovery verifies the exact original timestamp, never recomputes a relative offset',()=>{
  const f=fixture('set_reminder');f.run();
- assert.equal(f.recover().changes[0].alarm,100);
+ const receipt=f.recover();
+ assert.equal(receipt.changes[0].alarm,100);
+ assert.equal(receipt.rows[0].reminderAt,100);assert.equal(receipt.rows[0].rev,'live-revision');
  assert.equal(f.writes(),1);
 });
 

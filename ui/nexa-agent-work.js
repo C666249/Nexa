@@ -123,7 +123,10 @@
    if(!Number.isSafeInteger(alarm)||io.verifyAlarm(target.id,alarm)!==true)throw unknown();
    target.alarm=alarm;
   }
-  const receipt={key:f.key,fingerprint:f.fingerprint,changes,rows:r.rows};
+  // Journal rows are compact. Rehydrate verified live records so a following
+  // Work step sees the same revision and alarm timestamp as a normal receipt.
+  const rows=r.rows.map(row=>row.deleted?row:io.resolve(row.kind,row.id));
+  const receipt={key:f.key,fingerprint:f.fingerprint,changes,rows};
   w.receipts.push(receipt);w.inflight=null;w.pendingAlarm=null;return receipt;
  }
  async function run(w,io){
