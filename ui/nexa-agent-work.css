@@ -98,3 +98,11 @@
 .ai-chat-modal.nexa-agent .nx-plan .nx-step-text{font-size:14px;font-weight:450;line-height:1.55;overflow-wrap:anywhere}
 .ai-chat-modal.nexa-agent .nx-plan .nx-step>small{font-size:11px;line-height:1.55}
 .ai-chat-modal.nexa-agent .nexa-agent-work-consent .nexa-agent-choice-archive-status{font-size:12px}
+
+/* Stable 160: authorization audit remains in the verified result, collapsed by default. */
+.ai-chat-modal.nexa-agent .nx-plan .nx-plan-consent{min-width:0;border-top:1px solid var(--agent-rule,#e6e8eb);padding-top:9px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-plan-consent-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;cursor:pointer;color:var(--nx-muted);font-size:11px;line-height:1.5}
+.ai-chat-modal.nexa-agent .nx-plan .nx-plan-consent-summary::-webkit-details-marker{display:none}
+.ai-chat-modal.nexa-agent .nx-plan .nx-plan-consent-chevron{width:14px;height:14px;flex:none;color:var(--nx-muted)}
+.ai-chat-modal.nexa-agent .nx-plan .nx-plan-consent-summary[aria-expanded=true]>.nx-plan-consent-chevron{transform:rotate(180deg)}
+.ai-chat-modal.nexa-agent .nx-plan .nx-plan-consent-content{padding-top:8px;font-size:11px;line-height:1.55;color:var(--nx-muted);white-space:pre-wrap;overflow-wrap:anywhere}

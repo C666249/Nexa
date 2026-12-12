@@ -197,7 +197,7 @@
   const state=['confirmed','cancelled','interrupted','unknown','pending'].includes(raw.state)?raw.state:'unknown';
   const base={kind:raw.kind,title:str(raw.title,300)||'历史确认',state,importMode:raw.importMode===true};
   if(raw.kind==='legacy')return {...base,text:str(raw.text,10000),state:'unknown'};
-  if(raw.kind==='confirm')return {...base,summary:str(raw.summary,12000),records:(Array.isArray(raw.records)?raw.records:[]).slice(0,50).map(r=>({title:str(r?.title,300),detail:str(r?.detail,1000),kind:str(r?.kind,40)}))};
+  if(raw.kind==='confirm')return {...base,...(typeof raw.workId==='string'&&raw.workId.length<=100?{workId:raw.workId}:{}),summary:str(raw.summary,12000),records:(Array.isArray(raw.records)?raw.records:[]).slice(0,50).map(r=>({title:str(r?.title,300),detail:str(r?.detail,1000),kind:str(r?.kind,40)}))};
   if(!Array.isArray(raw.questions))return null;
   let budget=180000;
   const questions=raw.questions.slice(0,12).filter(q=>q&&typeof q.id==='string'&&Array.isArray(q.options)).map(q=>{
@@ -225,6 +225,31 @@
   if(lines.length<3||!lines.some(x=>x==='取消')||!lines.some(x=>/^(确认选择|确认写入|确认执行)$/.test(x)))return null;
   if(!lines.some(x=>/（(?:单选|多选)）$/.test(x))&&lines[0]!=='确认工具操作')return null;
   return normalizeChoiceArchive({kind:'legacy',title:lines[0],text:lines.slice(1).filter(x=>!['取消','确认选择','确认写入','确认执行','编辑','完成编辑','全选','清空'].includes(x)).join('\n'),state:'unknown'});
+ }
+ // Presentation-only association: an approved, completely receipted native Work owns
+ // its confirmation. Never infer authorization or execute anything from this archive.
+ function completeConsentWork(w){
+  return !!(w?.native&&w.fusion&&w.approved&&w.phase==='done'&&!w.inflight&&
+   Array.isArray(w.steps)&&w.steps.length>0&&w.done?.length===w.steps.length&&
+   Number.isInteger(w.expected)&&w.expected>0&&w.receipts?.length===w.expected);
+ }
+ function mergeWorkConsentRows(rows){
+  const result=[];
+  for(const row of rows||[]){
+   const prev=result.at(-1),w=prev?.type==='work'?prev.data:null;
+   const consent=row?.type==='choice'?normalizeChoiceArchive(row.data):row?.type==='text'?legacyChoiceArchive(row.text):null;
+   if(completeConsentWork(w)&&consent?.kind==='confirm'&&consent.state==='confirmed'&&consent.title==='确认工具操作'&&
+      (consent.workId===w.id||(!consent.workId&&!w.consentArchive&&typeof w.text==='string'&&
+       consent.summary.startsWith('原始请求：'+w.text+'\n')&&w.steps.every(s=>typeof s.label==='string'&&s.label.length>0&&consent.summary.includes(s.label))))){
+    const archive=normalizeChoiceArchive({...consent,workId:w.id});
+    // No original stored row is mutated. Conflicting historical entries remain separate.
+    if(!w.consentArchive||JSON.stringify(w.consentArchive)===JSON.stringify(archive)){
+     result[result.length-1]={...prev,data:{...w,consentArchive:archive}};continue;
+    }
+   }
+   result.push(row);
+  }
+  return result;
  }
  function restoreChoiceArchive(raw){
   const parsed=normalizeChoiceArchive(raw);if(!parsed)return;
@@ -1336,6 +1361,30 @@
   clip.append(list);shell.append(clip);body.append(rule,shell);
   card.append(head,count,bar,body,err,resume);messages.append(card);
   const rows=[];
+  let consentPanel=null,consentDetails=null;
+  // Keep the current Work's exact confirmation accessible inside the same green-check card.
+  function paintConsent(){
+   if(!w.native)return;
+   if(consentPanel&&completeConsentWork(w)){
+    const archived=normalizeChoiceArchive(choiceHistoryMeta.get(consentPanel));
+    if(archived?.state==='confirmed'&&archived.workId===w.id){
+     w.consentArchive=archived;
+     consentPanel.remove();consentPanel=null;
+    }
+   }
+   const archive=normalizeChoiceArchive(w.consentArchive);
+   if(!archive||archive.kind!=='confirm'||archive.state!=='confirmed'||archive.workId!==w.id||consentDetails)return;
+   consentDetails=el('details','nx-plan-consent');
+   const heading=el('summary','nx-plan-consent-summary','已确认执行');
+   const arrow=disclosureChevron('nx-plan-consent-chevron');
+   heading.append(arrow);consentDetails.append(heading);
+   const content=el('div','nx-plan-consent-content',archive.summary);
+   consentDetails.append(content);
+   // Read-only detail; opening it does not create an executable choice or change the keyboard.
+   consentDetails.addEventListener('toggle',()=>setDisclosureTarget(heading,consentDetails.open,true));
+   setDisclosureTarget(heading,false,false);
+   card.insertBefore(consentDetails,err);
+  }
   function paint(){
    const n=w.done.length,total=w.steps.length,phaseKey=w.phase;
    card.dataset.phase=phaseKey;
@@ -1381,8 +1430,9 @@
    const open=String(total>0);
    if(shell.dataset.open!==open)shell.dataset.open=open;
    if(err.textContent!==(w.error||''))err.textContent=w.error||'';resume.hidden=!!w.native||!['failed','paused'].includes(w.phase);
+   paintConsent();
   }
-  workMeta.set(card,{w,paint,card});paint();return card;
+  workMeta.set(card,{w,paint,card,attachConsent:p=>{consentPanel=p;}});paint();return card;
  }
  function pauseWork(){
   const current=turn?.work;if(!current||!['running','waiting'].includes(current.w.phase))return;
@@ -1395,7 +1445,7 @@
    controls.className='nexa-agent-controls nexa-agent-confirm-actions';
    p.classList.add('nexa-agent-work-consent');
    let date,time,settled=false;
-   const archive=(state,confirmedDates='')=>choiceHistoryMeta.set(p,normalizeChoiceArchive({kind:'confirm',title,summary:summary+(confirmedDates?'\n已选时间：'+confirmedDates:''),state}));
+   const archive=(state,confirmedDates='')=>choiceHistoryMeta.set(p,normalizeChoiceArchive({kind:'confirm',title,summary:summary+(confirmedDates?'\n已选时间：'+confirmedDates:''),state,...(w.native?{workId:w.id}:{})}));
    archive('pending');
    if(calendar){
     const preview=document.createElement('details'),hint=document.createElement('summary'),list=document.createElement('div');
@@ -1419,7 +1469,9 @@
     p.querySelectorAll('.nx-dates,.nx-preview').forEach(x=>x.remove());
     const status=document.createElement('div');status.className='nexa-agent-choice-archive-status';status.dataset.state=state;status.setAttribute('role','status');
     status.textContent=state==='cancelled'?'已取消':'已确认'+(confirmedDates?' · '+confirmedDates:'');
-    p.append(status);releaseChoice(p);saveSession();return true;
+    p.append(status);releaseChoice(p);saveSession();
+    if(state==='confirmed'&&w.native&&turn?.work?.w===w)turn.work.attachConsent?.(p);
+    return true;
    };
    const cancel=()=>{if(end('cancelled'))reject(Object.assign(Error('已取消本次确认'),{cancelled:true}));};
    pending={cancel};controls.append(button('取消',cancel),button('确认执行',()=>{
@@ -1965,7 +2017,7 @@
   const entry={id:currentSessionId,title:previous?.renamed?previous.title:previous?.title&&previous.title!=='新对话'?previous.title:first?.text.trim().slice(0,80)||'新对话',renamed:!!previous?.renamed,pinned:!!previous?.pinned,pinnedAt:previous?.pinned?Number(previous.pinnedAt)||Number(previous.updated)||0:0,updated:historyActivityTime(previous,currentSessionSentAt,currentSessionId),rows,context:boundedHistory(history),draft:input.value.slice(0,12000),scrollTop:messages.scrollTop};
   const next=[entry,...sessions.filter(s=>s.id!==entry.id)].sort((a,b)=>(Number(b.updated)||0)-(Number(a.updated)||0));if(persistArchive(next)){sessions=next;for(const id of liveSessions.keys())if(!sessions.some(s=>s.id===id))liveSessions.delete(id);return true;}if(!closed&&!drawerOpen)feedback(historyWarning);return false;
  }
- function restoreRows(rows){for(const row of rows||[]){if(!row||typeof row.type!=='string')continue;try{
+ function restoreRows(rows){for(const row of mergeWorkConsentRows(rows)){if(!row||typeof row.type!=='string')continue;try{
   if(row.type==='message'&&['user','ai'].includes(row.role)){const n=bubble(row.role,String(row.text||''));if(row.role==='user'&&Array.isArray(row.attachments))displaySent(n,row.attachments.slice(0,3));}
   else if(row.type==='file'&&row.meta&&['docx','pdf','html','md','json','txt','csv','png'].includes(row.meta.format))restoreFile(row.meta);
   else if(row.type==='search'&&row.data?.result?.rows&&['search_notes','search_todos','list_topics'].includes(row.data.name)){runtime.remember(row.data.result.rows);showRead(row.data.name,row.data.a,row.data.result);}
