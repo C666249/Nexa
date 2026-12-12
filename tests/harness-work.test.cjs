@@ -227,3 +227,11 @@ test('a human decision pauses only the existing request time budget',async()=>{
  const H=require('../ui/agent-harness');let now=0;const b=H.budget({ttl:10,maxRequests:1,clock:()=>now});
  b.charge(1);await b.waitUser(async()=>{now=1000;});a.equal(b.remaining(),10);a.throws(()=>b.charge(1),{code:'budget'});
 });
+
+test('158 plan display carries the full title and date/time independently of the bounded legacy label',async()=>{
+ const proposal=batch();proposal.tasks[0].text='完整阅读练习：'+'精读长难句与总结生词'.repeat(15);
+ const f=fixture([['schedule_todos',proposal],['已完成']]);
+ const r=await f.run();a.equal(r.state,'verified');a.equal(f.cards[0].steps[0].display.text,proposal.tasks[0].text);
+ a.equal(f.cards[0].steps[0].display.date,'2099-04-01');a.equal(f.cards[0].steps[0].display.time,'20:00');
+ a.ok(f.cards[0].steps[0].label.length<=100);
+});

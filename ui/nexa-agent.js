@@ -215,6 +215,12 @@
  }
  function legacyChoiceArchive(text){
   const value=String(text||'').trim(),lines=value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  // Completed legacy Work confirmations had no controls left and were archived as plain text.
+  // Restore their exact visible text and terminal status, never a callback or executable authorization.
+  if(['确认工具操作','确认复习安排'].includes(lines[0])&&lines.length>=3){
+   const last=lines.at(-1),confirmed=/^已确认(?: · .+)?$/.test(last),cancelled=last==='已取消';
+   if(confirmed||cancelled)return normalizeChoiceArchive({kind:'confirm',title:lines[0],summary:lines.slice(1,-1).join('\n')+(confirmed&&last!=='已确认'?'\n'+last.slice(6):''),state:confirmed?'confirmed':'cancelled'});
+  }
   // Only reconstruct the card shell when old text unmistakably contains the old confirmation controls.
   if(lines.length<3||!lines.some(x=>x==='取消')||!lines.some(x=>/^(确认选择|确认写入|确认执行)$/.test(x)))return null;
   if(!lines.some(x=>/（(?:单选|多选)）$/.test(x))&&lines[0]!=='确认工具操作')return null;
@@ -243,7 +249,7 @@
    const body=document.createElement('p');body.className='nexa-agent-choice-legacy';body.textContent=data.text;p.append(body);
   }
   const status=document.createElement('div');status.className='nexa-agent-choice-archive-status';status.dataset.state=data.state;status.setAttribute('role','status');
-  status.textContent=({confirmed:'已确认选择 · 查看后续执行结果',cancelled:'已取消',interrupted:'历史确认已中断 · 请重新发起请求',unknown:'旧版历史记录 · 原选中状态不可恢复'})[data.state]||'历史记录';
+  status.textContent=({confirmed:data.kind==='confirm'?'已确认 · 查看后续执行结果':'已确认选择 · 查看后续执行结果',cancelled:'已取消',interrupted:'历史确认已中断 · 请重新发起请求',unknown:'旧版历史记录 · 原选中状态不可恢复'})[data.state]||'历史记录';
   p.append(status);return p;
  }
  function choiceForm(form,onConfirm,onCancel,config={}){
@@ -1337,7 +1343,7 @@
     w.fusion&&phaseKey==='failed'&&w.receipts.length?'部分完成 · ':
     ({running:'正在执行',done:'已完成',paused:'已暂停',failed:'未完成',waiting:'等待确认 · '})[phaseKey];
    if(w.fusion)card.dataset.goal=w.goalState;
-   const heading=prefix+w.title;
+   const heading=w.fusion&&phaseKey==='done'?(w.goalState==='fulfilled'?'已完成 · ':'已核验 · ')+w.title:prefix+w.title;
    if(title.textContent!==heading)title.textContent=heading;
    setTraceStateIcon(headState,({running:'running',done:'success',paused:'cancelled',failed:'failure',waiting:'unknown'})[phaseKey]||'unknown',!reduceMotion()&&!!headState.dataset.state);
    const countText=total?n+' / '+total:'规划中';if(num.textContent!==countText)num.textContent=countText;bar.setAttribute('aria-valuemax',String(total||1));bar.setAttribute('aria-valuenow',String(n));ink.style.width=(total?100*n/total:0)+'%';
@@ -1345,7 +1351,26 @@
     const phase=i<n?'done':i===n?w.phase:'queued';
     let row=rows[i];
     if(!row){row=el('div','nx-step');row.append(el('i',''),el('span','',s.label),el('small',''));list.append(row);rows.push(row);}
-    if(row.children[1].textContent!==s.label)row.children[1].textContent=s.label;if(row.dataset.phase===phase)continue;
+    const label=row.children[1];
+    // New steps carry separate date/time/title. Old 155–157 saved rows can be displayed
+    // using the exact old date+reminder prefix; this is presentation only, never parsed into writes.
+    const prior=typeof s.label==='string'?s.label.match(/^(\d{4}-\d{2}-\d{2}) (?:提醒 (\d{2}:\d{2}) · )?(.*)$/s):null;
+    const planText=typeof s.display?.text==='string'?s.display.text:prior?.[3];
+    const planDate=typeof s.display?.date==='string'?s.display.date:prior?.[1];
+    const planTime=typeof s.display?.time==='string'?s.display.time:prior?.[2];
+    const dateOk=typeof planDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(planDate);
+    const timeOk=typeof planTime==='string'&&/^\d{2}:\d{2}$/.test(planTime);
+    const key=JSON.stringify([s.label,planText,planDate,planTime]);
+    if(label.dataset.displayKey!==key){
+     label.dataset.displayKey=key;label.replaceChildren();
+     if(dateOk&&planText){
+      label.className='nx-step-content';
+      const meta=el('span','nx-step-meta'),date=el('span','nx-step-date',planDate),main=el('span','nx-step-text',planText);
+      meta.append(date);if(timeOk)meta.append(el('span','nx-step-time','提醒 '+planTime));
+      label.append(meta,main);
+     }else{label.className='';label.textContent=s.label;}
+    }
+    if(row.dataset.phase===phase)continue;
     row.dataset.phase=phase;const icon=row.firstChild;
     icon.setAttribute('aria-label',({done:'已完成',queued:'待执行',failed:'未完成',paused:'已暂停',waiting:'待确认',running:'执行中'})[phase]);
     let slot=icon.firstElementChild;
@@ -1366,9 +1391,12 @@
  function workConsent(w,summary,calendar,paint){
   w.phase='waiting';paint();setBusy(true,'等待你的确认');
   return new Promise((resolve,reject)=>{
-   const p=panel(calendar?'确认复习安排':'确认工具操作',summary),controls=document.createElement('div');
+   const title=calendar?'确认复习安排':'确认工具操作',p=panel(title,summary),controls=document.createElement('div');
    controls.className='nexa-agent-controls nexa-agent-confirm-actions';
+   p.classList.add('nexa-agent-work-consent');
    let date,time,settled=false;
+   const archive=(state,confirmedDates='')=>choiceHistoryMeta.set(p,normalizeChoiceArchive({kind:'confirm',title,summary:summary+(confirmedDates?'\n已选时间：'+confirmedDates:''),state}));
+   archive('pending');
    if(calendar){
     const preview=document.createElement('details'),hint=document.createElement('summary'),list=document.createElement('div');
     hint.textContent='查看每日清单';list.style.whiteSpace='pre-wrap';list.style.fontSize='13px';
@@ -1386,17 +1414,19 @@
      if(t){const r=parseReminderTimeSpec(date.value.replace(/-/,'年').replace(/-/,'月')+'日'+t[0],Date.now());if(r.status==='ok')time.value=new Date(r.timestamp).toTimeString().slice(0,5);}
     }
    }
-   const end=()=>{
-    if(settled)return false;settled=true;pending=null;releaseChoice(p);controls.remove();
-    p.querySelectorAll('.nx-dates,.nx-preview').forEach(x=>x.remove());return true;
+   const end=(state,confirmedDates='')=>{
+    if(settled)return false;settled=true;archive(state,confirmedDates);pending=null;controls.remove();
+    p.querySelectorAll('.nx-dates,.nx-preview').forEach(x=>x.remove());
+    const status=document.createElement('div');status.className='nexa-agent-choice-archive-status';status.dataset.state=state;status.setAttribute('role','status');
+    status.textContent=state==='cancelled'?'已取消':'已确认'+(confirmedDates?' · '+confirmedDates:'');
+    p.append(status);releaseChoice(p);saveSession();return true;
    };
-   const cancel=()=>{if(end()){p.append('已取消');reject(Object.assign(Error('已取消本次确认'),{cancelled:true}));}};
+   const cancel=()=>{if(end('cancelled'))reject(Object.assign(Error('已取消本次确认'),{cancelled:true}));};
    pending={cancel};controls.append(button('取消',cancel),button('确认执行',()=>{
     try{
      if(calendar&&(!date.value||date.value<date.min||w.remind&&!time.value))throw Error('请选择开始日期和每日提醒时间');
      const dates=calendar?NexaWork.calendar(date.value,time?.value||'',w.count):null;
-     if(!end())return;
-     p.append(dates?'已确认 · '+date.value+' '+(time?.value||''):'已确认');
+     if(!end('confirmed',dates?date.value+' '+(time?.value||''):''))return;
      w.phase='running';paint();setBusy(true,'执行已确认的操作…');resolve(dates);
     }catch(e){feedback(e.message);}
    },true));p.append(controls);dockChoice(p);saveSession();

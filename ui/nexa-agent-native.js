@@ -48,7 +48,7 @@
    const key=t.date+' '+a.text;
    if(seen.has(key)||io.duplicate(a.text,day.timestamp))throw problem('duplicate','当天已有同名待办，请先核对，不能自动重复创建');
    seen.add(key);
-   return {args:a,alarm:t.time?day.timestamp:null,label:t.date+' '+(t.time?'提醒 '+t.time+' · ':'')+a.text,
+   return {args:a,alarm:t.time?day.timestamp:null,label:t.date+' '+(t.time?'提醒 '+t.time+' · ':'')+a.text,display:{date:t.date,time:t.time||'',text:a.text},
     details:a.items?.map(x=>'  • '+x).join('\n')||''};
   });
  }
@@ -246,7 +246,7 @@
    const batch=name==='schedule_todos';
    const expected=jobs.length+(batch?jobs.filter(j=>j.alarm).length:0);
    if(receipts.length+expected>24)throw Error('本轮已达到本地操作上限');
-   const steps=jobs.map(j=>({tool:batch?'create_todo':j.plan.name,label:j.label.slice(0,100)}));
+   const steps=jobs.map(j=>({tool:batch?'create_todo':j.plan.name,label:j.label.slice(0,100),...(batch?{display:j.display}:{})}));
    const w=current={...W.make(io.goal,{title:batch?'日程安排':'本地操作',steps}),native:true,expected,phase:'waiting'};
    w.fusion=true;w.goalState='proposed';w.scope=G.scope(w,contract,jobs,batch);
    const preview=JSON.stringify(w.scope);

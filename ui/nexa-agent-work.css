@@ -80,3 +80,21 @@
 .ai-chat-modal.nexa-agent .nx-plan .nexa-trace-state[data-ring=true]>.nexa-trace-success path{stroke:#fff;stroke-width:2.25}
 .ai-chat-modal.nexa-agent .nx-plan button{justify-self:stretch;width:100%;background:transparent;border:1px solid #d9ddda;color:inherit;min-height:36px;border-radius:999px}
 @media(prefers-color-scheme:dark){.ai-chat-modal.nexa-agent .nx-plan{background:var(--agent-surface,#fafaf9);--nx-track:#8883}}
+
+/* Stable 158: same standalone 144 plan, compact date/time metadata and readable title.
+ * Only presentation changes; original glyph, progress and reveal timing stay intact. */
+.ai-chat-modal.nexa-agent .nx-plan{padding:14px 14px 13px;gap:10px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-title{font-size:17px;line-height:1.45;font-weight:680;letter-spacing:0}
+.ai-chat-modal.nexa-agent .nx-plan .nx-plan-head{gap:8px;align-items:center}
+.ai-chat-modal.nexa-agent .nx-plan .nx-plan-head>.nexa-trace-state{height:24px;width:18px;flex-basis:18px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-count{font-size:12px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-count b{font-size:13px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-plan-rule{margin:2px 0}
+.ai-chat-modal.nexa-agent .nx-plan .nx-plan-steps{gap:12px;padding-top:10px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step{gap:9px}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step-content{display:grid;gap:3px;min-width:0;line-height:1.48}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;font-size:11px;color:var(--nx-muted);font-variant-numeric:tabular-nums;line-height:1.55}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step-time{color:var(--nx-green);font-weight:550}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step-text{font-size:14px;font-weight:450;line-height:1.55;overflow-wrap:anywhere}
+.ai-chat-modal.nexa-agent .nx-plan .nx-step>small{font-size:11px;line-height:1.55}
+.ai-chat-modal.nexa-agent .nexa-agent-work-consent .nexa-agent-choice-archive-status{font-size:12px}
