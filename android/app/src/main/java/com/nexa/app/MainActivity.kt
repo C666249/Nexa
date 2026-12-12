@@ -993,6 +993,7 @@ private fun setLauncherIcon(keyRaw: String): String {
             val record = ReminderStore.get(this@MainActivity, id) ?: return false
             return record.reminderAt == time && !record.fired
         }
+        @JavascriptInterface fun getAgentVisibleReminderIds(): String = org.json.JSONArray(FloatWindowManager.agentVisibleTodoIds()).toString()
         @JavascriptInterface fun loadAgentHistory():String = agentHistory.load()
         @JavascriptInterface fun saveAgentHistory(raw:String):Boolean = agentHistory.save(raw)
         @JavascriptInterface fun loadAgentMemory():String = agentMemory.load()

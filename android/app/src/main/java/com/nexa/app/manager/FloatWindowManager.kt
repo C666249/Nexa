@@ -22,6 +22,9 @@ object FloatWindowManager {
     private var appContext: Context? = null
     private var dailyBannerView: BannerView? = null
     private val todoBannerViews = linkedMapOf<Long, TodoReminderBannerView>()
+    @Volatile private var visibleTodoIds: List<Long> = emptyList()
+    fun agentVisibleTodoIds(): List<Long> = visibleTodoIds
+    private fun publishTodoIds() { visibleTodoIds = todoBannerViews.keys.toList() }
     private val dailyTaskBannerViews = linkedMapOf<Long, DailyTaskBannerView>()
     private var snoozeToastView: TextView? = null
 
@@ -118,11 +121,11 @@ object FloatWindowManager {
             }
             this.onSwipeOpen = openCb
         }
-        todoBannerViews[id] = view
-
         val screenWidth = context.resources.displayMetrics.widthPixels
         val width = (screenWidth * 0.94).toInt()
         wm.addView(view, makeParams(context, wm, width, yDp = 10f))
+        todoBannerViews[id] = view
+        publishTodoIds()
         view.alpha = 0f
         view.translationY = -48f * context.resources.displayMetrics.density
         view.animate().alpha(1f).translationY(0f).setDuration(280).start()
@@ -209,6 +212,7 @@ object FloatWindowManager {
 
     fun dismissTodoReminder(id: Long, silent: Boolean = false) {
         val view = todoBannerViews.remove(id) ?: return
+        publishTodoIds()
         try { windowManager?.removeView(view) } catch (_: Exception) {}
         if (!silent) view.onDismiss?.invoke()
         repositionTodoBanners()
@@ -247,6 +251,7 @@ object FloatWindowManager {
             try { windowManager?.removeView(view) } catch (_: Exception) {}
         }
         todoBannerViews.clear()
+        publishTodoIds()
         dailyTaskBannerViews.values.forEach { view ->
             view.onDismiss = null
             view.onOpenApp = null
