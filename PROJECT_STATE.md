@@ -2,6 +2,8 @@
 
 ## agent-core-next · 开发分支
 
+阶段 A 代码 79bebc0，原生工具协议在模拟网络与真实本地检索链上通过。后续 UI 和写入集成以 HANDOFF.md 首节为准。
+
 用户认可基线为 1.0.153，versionCode 153，com.nexa.app，c3a9dc371bd8ec593c9db4d6177c0582260be165。154 仅作比较。该分支没有发布授权，构建只验证未签名 APK 编译。研究、动态进度和未验证项见 AGENT_RESEARCH.md 与 HANDOFF.md。
 
 ## Stable 1.0.153 (versionCode 153) — 149 baseline + selective retrieval backport
