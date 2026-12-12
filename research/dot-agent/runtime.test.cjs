@@ -30,14 +30,14 @@ async function fixture(t) {
   const journal={get:async(task,id)=>(await journalDB.read())[task+':'+id],
     set:(task,id,r)=>journalDB.put(task+':'+id,r)};
   const executions=[]; const faults=new Set();
-  const fields={id:{type:'string'},title:{type:'string'},at:{type:'integer'}};
+  const fields={id:{type:'string'},title:{type:'string'},at:{type:'integer'},day:{type:'string'}};
   const tools=R.registry([
     {name:'find_notes',kind:'read',fields:{query:{type:'string'}},run:async()=>({items:[]})},
     {name:'find_todos',kind:'read',fields:{query:{type:'string'}},run:async({query})=>({items:Object.values(await todos.read()).filter(x=>x.title.includes(query))})},
-    {name:'create_todo',kind:'write',fields:{id:fields.id,title:fields.title},
-      run:async(args)=>{executions.push('create:'+args.id);const current=(await todos.read())[args.id];if(current&&current.title!==args.title)throw Error('conflict');
+    {name:'create_todo',kind:'write',fields:{id:fields.id,title:fields.title,day:fields.day},
+      run:async(args)=>{executions.push('create:'+args.id);const current=(await todos.read())[args.id];if(current&&(current.title!==args.title||current.day!==args.day))throw Error('conflict');
         await todos.put(args.id,args);if(faults.has('after_create'))throw Error('lost ack');return {ok:true};},
-      verify:async(args)=>({verified:(await todos.read())[args.id]?.title===args.title&&!faults.has('readback_down')})},
+      verify:async(args)=>{const record=(await todos.read())[args.id];return {verified:Object.entries(args).every(([k,v])=>record?.[k]===v)&&!faults.has('readback_down')};}},
     {name:'set_reminder',kind:'write',fields:{id:fields.id,at:fields.at},
       run:async(args)=>{executions.push('remind:'+args.id);if(!(await todos.read())[args.id])throw Error('missing record');
         await alarms.put(args.id,{...args,schedulerAck:!faults.has(args.id)});if(faults.has(args.id))throw Error('no ack');
@@ -47,7 +47,7 @@ async function fixture(t) {
   const base=Date.UTC(2026,11,13,12);
   const effects=['精读','计时','复盘'].flatMap((s,i)=>{
     const id='fixture-todo-'+i,a='create-'+i;
-    return [{id:a,tool:'create_todo',args:{id,title:s}},{id:'alarm-'+i,tool:'set_reminder',args:{id,at:base+i*86400000},after:[a]}];
+    return [{id:a,tool:'create_todo',args:{id,title:s,day:'2026-12-'+(13+i)}},{id:'alarm-'+i,tool:'set_reminder',args:{id,at:base+i*86400000},after:[a]}];
   });
   const task={id:'training-3',mode:'action',text:'帮我制定未来三天的六级阅读训练计划，每天创建一个独立待办，并在晚上8点提醒我。先让我确认计划再执行。',
     effects,allowed:['find_notes','find_todos','create_todo','set_reminder']};
@@ -77,7 +77,7 @@ test('empty optional read + bad name/type + dependency deferral + three durable 
   A.equal(JSON.parse(tools.find(x=>x.tool_call_id==='bad0').content).code,'unavailable_tool');
   A.equal(JSON.parse(tools.find(x=>x.tool_call_id==='bad1').content).code,'invalid_type');
   A.equal(JSON.parse(tools.find(x=>x.tool_call_id==='early').content).code,'dependency_pending');
-  A.equal(Object.keys(await f.todos.read()).length,3); A.equal(Object.keys(await f.alarms.read()).length,3);
+  A.deepEqual(Object.values(await f.todos.read()).map(x=>x.day),['2026-12-13','2026-12-14','2026-12-15']); A.equal(Object.keys(await f.alarms.read()).length,3);
   A.ok(result.goals.every(g=>g.state==='verified'));
   A.equal(events.filter(x=>x.type==='effect'&&x.state==='verified').length,6);
 });
@@ -142,4 +142,11 @@ test('no journal checkpoint before write: do not touch durable state',async t=>{
  const p=fakeProvider([answer(call('one',g.tool,g.args))]);
  const x=await f.run(task,p.ask,{journal:{get:async()=>null,set:async()=>{throw Error('disk full');}}});
  A.equal(x.reason,'runtime_or_journal_failure');A.equal(f.executions.length,0);
+});
+
+test('identical blocked turn with regenerated call IDs stops before consuming full model budget',async t=>{
+ const f=await fixture(t), task=await f.approve(f.task);
+ const P=fakeProvider([answer(call('a1','same_wrong_tool',{})),answer(call('a2','same_wrong_tool',{}))]);
+ const x=await f.run(task,P.ask);
+ A.equal(x.reason,'no_progress');A.equal(P.requests.length,2);A.equal(f.executions.length,0);
 });

@@ -1,0 +1,140 @@
+{
+  "node": "v24.24.0",
+  "rows": [
+    {
+      "input": {
+        "todoId": "001",
+        "offsetMinutes": 60
+      },
+      "strict": true,
+      "pi": {
+        "todoId": "001",
+        "offsetMinutes": 60
+      }
+    },
+    {
+      "input": {
+        "todoId": 1,
+        "offsetMinutes": "60",
+        "allow": "true"
+      },
+      "strict": false,
+      "pi": {
+        "todoId": "1",
+        "offsetMinutes": 60,
+        "allow": true
+      }
+    },
+    {
+      "input": {
+        "todoId": "001",
+        "offsetMinutes": 0,
+        "allow": null
+      },
+      "strict": false,
+      "pi": {
+        "todoId": "001",
+        "offsetMinutes": 0
+      }
+    },
+    {
+      "input": {
+        "todoId": "001",
+        "offsetMinutes": true
+      },
+      "strict": false,
+      "pi": {
+        "todoId": "001",
+        "offsetMinutes": 1
+      }
+    },
+    {
+      "input": {
+        "todoId": "001",
+        "offsetMinutes": 60,
+        "debug": true
+      },
+      "strict": false,
+      "pi": false
+    }
+  ],
+  "hookMutation": {
+    "todoId": "001",
+    "offsetMinutes": "not-an-integer"
+  },
+  "cancelBlocked": true,
+  "cut": {
+    "requests": [
+      [],
+      [
+        "c1",
+        "c2"
+      ]
+    ],
+    "starts": 2,
+    "receipts": [
+      [
+        "c1",
+        true
+      ],
+      [
+        "c2",
+        true
+      ]
+    ],
+    "writes": 0,
+    "ended": true
+  },
+  "repair": {
+    "requests": [
+      [],
+      [
+        "u"
+      ],
+      [
+        "u",
+        "good"
+      ]
+    ],
+    "starts": 2,
+    "receipts": [
+      [
+        "u",
+        true
+      ],
+      [
+        "good",
+        false
+      ]
+    ],
+    "writes": 1,
+    "ended": true
+  },
+  "bare": {
+    "requests": [
+      []
+    ],
+    "starts": 0,
+    "receipts": [],
+    "writes": 0,
+    "ended": true
+  },
+  "guard": {
+    "requests": [
+      [],
+      [],
+      [
+        "fixed"
+      ]
+    ],
+    "starts": 1,
+    "receipts": [
+      [
+        "fixed",
+        false
+      ]
+    ],
+    "writes": 1,
+    "ended": true
+  }
+}

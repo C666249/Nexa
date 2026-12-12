@@ -120,7 +120,7 @@
         // All writes on recovery are read-only reconciliation first. No blind retries.
         if(await proofFor(tool,g,null)) await save(g,'verified');
       }
-      let upstreamRetry=0;
+      let upstreamRetry=0, lastBlocked='', repeatedBlocked=0;
       for(let round=0;round<turns && used<calls;round++) {
         if(signal?.aborted)return report('cancelled');
         if(goals.length&&goals.every(g=>receipt.get(g.id)?.state==='verified')) return end('verified_complete');
@@ -142,6 +142,7 @@
           messages.push({role:'user',content:'仍缺少独立核验：'+JSON.stringify(goals.filter(g=>receipt.get(g.id)?.state!=='verified').map(g=>[g.id,receipt.get(g.id)?.state??'pending']))+'。未核验写入不可重放。'});
           continue;
         }
+        const outcomes=[];
         for(const c of proposed) {
           if(signal?.aborted)return report('cancelled');
           if(used++>=calls || clock()-start>=ttl)return report('budget');
@@ -184,8 +185,16 @@
           catch{content=JSON.stringify(error('invalid_tool_result','host output unavailable'));}
           if(signal?.aborted)return report('cancelled');
           messages.push({role:'tool',tool_call_id:c.id,content});
-          event('tool',{name,code:publicCode(output?.code??output?.state??'returned')});
+          const status=publicCode(output?.code??output?.state??'returned');
+          outcomes.push([name,c.function.arguments,status]);
+          event('tool',{name,code:status});
         }
+        const negative=new Set(['unavailable_tool','invalid_json','invalid_type','unknown_parameter','missing_parameter',
+          'invalid_value','repeated_call','not_approved','outcome_unknown','dependency_pending','read_failed']);
+        const signature=outcomes.every(x=>negative.has(x[2]))?canonical(outcomes):'';
+        repeatedBlocked=signature&&signature===lastBlocked?repeatedBlocked+1:0;
+        lastBlocked=signature;
+        if(repeatedBlocked>=1)return report('no_progress');
       }
       return goals.length&&goals.every(g=>receipt.get(g.id)?.state==='verified')?end('verified_complete'):report('budget');
     } catch {return report('runtime_or_journal_failure');}

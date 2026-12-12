@@ -1,0 +1,435 @@
+{
+  "researcher": "Dot",
+  "fixture": "offline SSE + mock bridge; browser localStorage",
+  "browser": "151.0.7922.34",
+  "base": "c3a9dc371bd8ec593c9db4d6177c0582260be165",
+  "historical": "365134fefd1f4e3b5d549550d7ae7cd2ef32994a",
+  "cases": [
+    {
+      "version": 153,
+      "mode": "invented",
+      "approvals": 0,
+      "cancelledPanel": false,
+      "events": [
+        "reply"
+      ],
+      "times": [],
+      "nonTarget": [],
+      "last": "已为你创建待办「复习英语」。",
+      "todos": 0,
+      "hostAlarmRecords": 0,
+      "todayCreatedCount": 0,
+      "matches": 0
+    },
+    {
+      "version": 153,
+      "mode": "short",
+      "approvals": 2,
+      "cancelledPanel": false,
+      "events": [
+        "plan",
+        "compose",
+        "proposal",
+        "remind"
+      ],
+      "times": [
+        "2030-04-02 20:00"
+      ],
+      "nonTarget": [],
+      "phase": "done",
+      "heading": "已完成三天阅读",
+      "displayed": "4 / 4",
+      "last": "已核验 2 次操作，可在侧栏查看操作历史。",
+      "todos": 1,
+      "hostAlarmRecords": 1,
+      "workReceipts": 2,
+      "todayCreatedCount": 1,
+      "matches": 1
+    },
+    {
+      "version": 153,
+      "mode": "full",
+      "approvals": 6,
+      "cancelledPanel": false,
+      "events": [
+        "plan",
+        "compose",
+        "proposal",
+        "remind",
+        "proposal",
+        "remind",
+        "proposal",
+        "remind"
+      ],
+      "times": [
+        "2030-04-02 20:00",
+        "2030-04-03 20:00",
+        "2030-04-04 20:00"
+      ],
+      "nonTarget": [],
+      "phase": "done",
+      "heading": "已完成三天阅读",
+      "displayed": "8 / 8",
+      "last": "已核验 6 次操作，可在侧栏查看操作历史。",
+      "todos": 3,
+      "hostAlarmRecords": 3,
+      "workReceipts": 6,
+      "todayCreatedCount": 3,
+      "matches": 3
+    },
+    {
+      "version": 153,
+      "mode": "rewrite",
+      "approvals": 0,
+      "cancelledPanel": true,
+      "events": [
+        "plan",
+        "search",
+        "compose",
+        "proposal"
+      ],
+      "times": [],
+      "nonTarget": [],
+      "phase": "paused",
+      "heading": "已暂停三天阅读",
+      "displayed": "2 / 9",
+      "last": "已取消本次确认。可从任务卡继续。",
+      "todos": 0,
+      "hostAlarmRecords": 0,
+      "workReceipts": 0,
+      "todayCreatedCount": 0,
+      "matches": 0
+    },
+    {
+      "version": 153,
+      "mode": "partial",
+      "approvals": 4,
+      "cancelledPanel": false,
+      "events": [
+        "plan",
+        "compose",
+        "proposal",
+        "remind",
+        "proposal",
+        "remind"
+      ],
+      "times": [
+        "2030-04-02 20:00",
+        "2030-04-03 20:00"
+      ],
+      "nonTarget": [],
+      "phase": "failed",
+      "heading": "未完成三天阅读",
+      "displayed": "4 / 8",
+      "last": "提醒已保存，但原生调度失败，请检查权限。已保留成功回执，可从任务卡继续。",
+      "todos": 2,
+      "hostAlarmRecords": 2,
+      "workReceipts": 3,
+      "todayCreatedCount": 2,
+      "matches": 2
+    },
+    {
+      "version": 153,
+      "mode": "reuse",
+      "approvals": 6,
+      "cancelledPanel": false,
+      "events": [
+        "plan",
+        "compose",
+        "proposal",
+        "remind",
+        "proposal",
+        "remind",
+        "proposal",
+        "remind"
+      ],
+      "times": [
+        "2030-04-04 20:00"
+      ],
+      "nonTarget": [],
+      "phase": "done",
+      "heading": "已完成三天阅读",
+      "displayed": "8 / 8",
+      "last": "已核验 6 次操作，可在侧栏查看操作历史。",
+      "todos": 3,
+      "hostAlarmRecords": 1,
+      "workReceipts": 6,
+      "todayCreatedCount": 3,
+      "matches": 1
+    },
+    {
+      "version": 153,
+      "mode": "shift",
+      "approvals": 0,
+      "cancelledPanel": false,
+      "events": [
+        "lookup",
+        "clock",
+        "reply"
+      ],
+      "times": [
+        "2030-04-01 10:00"
+      ],
+      "clock": "2030-04-01 10:00",
+      "nonTarget": [
+        "2030-04-02 09:00"
+      ],
+      "todos": 2,
+      "hostAlarmRecords": 1,
+      "todayCreatedCount": 2,
+      "matches": 1
+    },
+    {
+      "version": 153,
+      "mode": "fromNow",
+      "approvals": 0,
+      "cancelledPanel": false,
+      "events": [],
+      "times": [
+        "2030-04-01 10:00"
+      ],
+      "clock": "2030-04-01 10:00",
+      "nonTarget": [
+        "2030-04-02 09:00"
+      ],
+      "todos": 2,
+      "hostAlarmRecords": 1,
+      "todayCreatedCount": 2,
+      "matches": 1
+    },
+    {
+      "version": 153,
+      "mode": "ambiguity",
+      "approvals": 0,
+      "cancelledPanel": false,
+      "events": [
+        "lookup",
+        "narrow",
+        "clock",
+        "reply"
+      ],
+      "times": [
+        "2030-04-01 10:00"
+      ],
+      "clock": "2030-04-01 10:00",
+      "nonTarget": [
+        "2030-04-02 09:00",
+        "2030-04-02 09:00"
+      ],
+      "todos": 3,
+      "hostAlarmRecords": 1,
+      "todayCreatedCount": 3,
+      "matches": 1
+    },
+    {
+      "version": 154,
+      "mode": "invented",
+      "approvals": 0,
+      "cancelledPanel": false,
+      "events": [
+        "reply"
+      ],
+      "times": [],
+      "nonTarget": [],
+      "last": "已为你创建待办「复习英语」。",
+      "todos": 0,
+      "hostAlarmRecords": 0,
+      "todayCreatedCount": 0,
+      "matches": 0
+    },
+    {
+      "version": 154,
+      "mode": "short",
+      "approvals": 2,
+      "cancelledPanel": false,
+      "events": [
+        "plan",
+        "compose",
+        "proposal",
+        "remind"
+      ],
+      "times": [
+        "2030-04-02 20:00"
+      ],
+      "nonTarget": [],
+      "phase": "done",
+      "heading": "已完成三天阅读",
+      "displayed": "4 / 4",
+      "last": "已核验 2 次操作，可在侧栏查看操作历史。",
+      "todos": 1,
+      "hostAlarmRecords": 1,
+      "workReceipts": 2,
+      "todayCreatedCount": 1,
+      "matches": 1
+    },
+    {
+      "version": 154,
+      "mode": "full",
+      "approvals": 6,
+      "cancelledPanel": false,
+      "events": [
+        "plan",
+        "compose",
+        "proposal",
+        "remind",
+        "proposal",
+        "remind",
+        "proposal",
+        "remind"
+      ],
+      "times": [
+        "2030-04-02 20:00",
+        "2030-04-03 20:00",
+        "2030-04-04 20:00"
+      ],
+      "nonTarget": [],
+      "phase": "done",
+      "heading": "已完成三天阅读",
+      "displayed": "8 / 8",
+      "last": "已核验 6 次操作，可在侧栏查看操作历史。",
+      "todos": 3,
+      "hostAlarmRecords": 3,
+      "workReceipts": 6,
+      "todayCreatedCount": 3,
+      "matches": 3
+    },
+    {
+      "version": 154,
+      "mode": "rewrite",
+      "approvals": 0,
+      "cancelledPanel": false,
+      "events": [
+        "plan",
+        "search",
+        "rewrite",
+        "rewrite"
+      ],
+      "times": [],
+      "nonTarget": [],
+      "phase": "failed",
+      "heading": "未完成三天阅读",
+      "displayed": "0 / 9",
+      "last": "模型未返回有效 JSON，请重试或切换模型。可从任务卡继续。",
+      "todos": 0,
+      "hostAlarmRecords": 0,
+      "workReceipts": 0,
+      "todayCreatedCount": 0,
+      "matches": 0
+    },
+    {
+      "version": 154,
+      "mode": "partial",
+      "approvals": 4,
+      "cancelledPanel": false,
+      "events": [
+        "plan",
+        "compose",
+        "proposal",
+        "remind",
+        "proposal",
+        "remind"
+      ],
+      "times": [
+        "2030-04-02 20:00",
+        "2030-04-03 20:00"
+      ],
+      "nonTarget": [],
+      "phase": "failed",
+      "heading": "未完成三天阅读",
+      "displayed": "4 / 8",
+      "last": "提醒写入后未通过原生调度核验，请检查权限和提醒时间。；未自动重放。已保留成功回执，可从任务卡继续。",
+      "todos": 2,
+      "hostAlarmRecords": 2,
+      "workReceipts": 3,
+      "todayCreatedCount": 2,
+      "matches": 2
+    },
+    {
+      "version": 154,
+      "mode": "reuse",
+      "approvals": 3,
+      "cancelledPanel": false,
+      "events": [
+        "plan",
+        "compose",
+        "proposal",
+        "remind",
+        "proposal",
+        "remind"
+      ],
+      "times": [
+        "2030-04-02 20:00"
+      ],
+      "nonTarget": [],
+      "phase": "failed",
+      "heading": "未完成三天阅读",
+      "displayed": "4 / 8",
+      "last": "本轮已为此待办设置提醒，请勿重复修改。已保留成功回执，可从任务卡继续。",
+      "todos": 2,
+      "hostAlarmRecords": 1,
+      "workReceipts": 3,
+      "todayCreatedCount": 2,
+      "matches": 1
+    },
+    {
+      "version": 154,
+      "mode": "shift",
+      "approvals": 0,
+      "cancelledPanel": false,
+      "events": [
+        "lookup",
+        "clock",
+        "reply"
+      ],
+      "times": [
+        "2030-04-02 10:00"
+      ],
+      "clock": "2030-04-02 10:00",
+      "nonTarget": [
+        "2030-04-02 09:00"
+      ],
+      "todos": 2,
+      "hostAlarmRecords": 1,
+      "todayCreatedCount": 2,
+      "matches": 1
+    },
+    {
+      "version": 154,
+      "mode": "fromNow",
+      "approvals": 0,
+      "cancelledPanel": false,
+      "events": [],
+      "times": [],
+      "clock": "2030-04-02 09:00",
+      "nonTarget": [
+        "2030-04-02 09:00"
+      ],
+      "last": "暂不支持这个提醒时间表达，请换成具体时间或“多久后”",
+      "todos": 2,
+      "hostAlarmRecords": 0,
+      "todayCreatedCount": 2,
+      "matches": 0
+    },
+    {
+      "version": 154,
+      "mode": "ambiguity",
+      "approvals": 0,
+      "cancelledPanel": true,
+      "events": [
+        "lookup",
+        "narrow",
+        "clock"
+      ],
+      "times": [],
+      "clock": "2030-04-02 09:00",
+      "nonTarget": [
+        "2030-04-02 09:00",
+        "2030-04-02 09:00"
+      ],
+      "todos": 3,
+      "hostAlarmRecords": 0,
+      "todayCreatedCount": 3,
+      "matches": 0
+    }
+  ]
+}
