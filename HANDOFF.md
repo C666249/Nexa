@@ -1,5 +1,9 @@
 # Agent Core Next 交接
 
+## 155 融合开发 · agent-core-fusion-155
+
+阶段一 62cdfa65577b23424222eca47383e52fe11c4f21。用 git show 读取 Dot 固定评审树，具体反例和验收见 AGENT_FUSION_REVIEW.md。node --test "tests/*.test.cjs" "tests/*.test.js" 398/398，含六个新增协议与诊断用例，旧模型默认值断言随协议更新。模拟联调，未读取用户 API Key。下一步是目标覆盖和审批边界，回退到 df8521a。下文为旧分支记录。
+
 ## 当前 · 阶段 C · agent-core-next
 
 **构建验证完成，尚未发布。** [3566aa5 的 GitHub Actions](https://github.com/C666249/Nexa/actions/runs/48973465028) 在 2 分 28 秒内通过，包含资源比对、Node 回归和 :app:assembleRelease。此后的本次收尾提交只更新交接说明。未签名、未上传可安装 APK、未触发 Stable 发布。runner 对 checkout@v4、setup-node@v4、setup-java@v4、setup-android@v3 给出旧 Node 运行时警告，setup-java 另有 v4 弃用提示，后续单独验证升级。
