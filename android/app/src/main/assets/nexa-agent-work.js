@@ -72,9 +72,59 @@
    return {timestamp:+d,day,time:time?day+time:''};
   });
  }
+ // Recover only from read misses. Repeated arguments consume the same
+ // two-attempt budget, but never trigger duplicate local scans.
+ async function recoverSearch(tool,args,result,rewrite,read,ensure){
+  if(!['search_todos','search_notes','list_topics'].includes(tool))throw Error('不可重试写入');
+  const attempts=[args];
+  for(let i=0;i<2&&result.ok&&!result.total;i++){
+   ensure();const next=await rewrite(attempts.slice());ensure();
+   if(attempts.some(a=>JSON.stringify(a)===JSON.stringify(next)))continue;
+   args=next;attempts.push(args);result=read(args);
+  }
+  if(!result.ok)throw Error(result.message||'检索失败');
+  return {args,result};
+ }
  function make(text,plan){return {...plan,text,id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),done:[],receipts:[],phase:'running',error:''};}
  function validateSaved(w){
   return w&&typeof w.id==='string'&&typeof w.text==='string'&&typeof w.title==='string'&&Array.isArray(w.steps)&&w.steps.length<=13&&w.steps.every(x=>x&&typeof x.label==='string'&&(Object.hasOwn(labels,x.tool)||['notes','tasks','alarms','verify'].includes(x.tool)))&&Array.isArray(w.done)&&w.done.length<=w.steps.length&&w.done.every((x,i)=>x?.ok===true&&x.tool===w.steps[i].tool)&&Array.isArray(w.receipts);
+ }
+ function writeFingerprint(name,args){
+  const raw=name+JSON.stringify(args);let hash=2166136261;
+  for(let i=0;i<raw.length;i++)hash=Math.imul(hash^raw.charCodeAt(i),16777619);
+  return name+':'+raw.length+':'+(hash>>>0).toString(16);
+ }
+ function writeToken(w,key){return w.id+'/'+key;}
+ function beginWrite(w,name,key,args){
+  if(w.inflight)throw Error('上次写入未能核验，未自动重放');
+  if(!writes.includes(name)||!/^(?:step|tasks|alarms)\d{1,2}$/.test(key))throw Error('任务写入范围无效');
+  const fingerprint=writeFingerprint(name,args);
+  if(w.receipts.some(r=>r.fingerprint===fingerprint||r.exact===name+JSON.stringify(args)))throw Error('检测到重复写入，已停止');
+  return w.inflight={key,name,token:writeToken(w,key),fingerprint,recordId:Number.isSafeInteger(args?.id)?args.id:null};
+ }
+ function reconcileWrite(w,io){
+  const f=w.inflight;
+  const unknown=()=>Error('上次写入状态待核验，未自动重放。请先核对操作历史和真实记录');
+  if(!f){if(w.pendingAlarm)throw unknown();return null;}
+  if(typeof f!=='object'||!writes.includes(f.name)||!/^(?:step|tasks|alarms)\d{1,2}$/.test(f.key)||f.token!==writeToken(w,f.key)||typeof f.fingerprint!=='string')throw unknown();
+  const matches=io.entries.filter(e=>e?.workReceipt?.token===f.token);
+  if(matches.length!==1||matches[0].undone)throw unknown();
+  const e=matches[0],r=e.workReceipt;
+  if(r.name!==f.name||r.fingerprint!==f.fingerprint||!Array.isArray(r.rows)||!Array.isArray(e.changes)||!e.changes.length)throw unknown();
+  const changes=e.changes.map(c=>{
+   if(!['todo','note','topic','bin'].includes(c.kind)||!Number.isSafeInteger(c.id))throw unknown();
+   const now=io.snapshot(c.kind,c.id).value;
+   if(JSON.stringify(io.canonical(c.kind,now))!==JSON.stringify(io.canonical(c.kind,c.after)))throw Error('已写入的记录发生变化，请核对后继续。未自动重放');
+   io.verify(c.kind,c.id,now);
+   return {kind:c.kind,id:c.id,after:c.after};
+  });
+  if(f.name==='set_reminder'){
+   const target=changes.find(c=>c.kind==='todo'&&c.id===f.recordId),alarm=target?.after?.reminderAt;
+   if(!Number.isSafeInteger(alarm)||io.verifyAlarm(target.id,alarm)!==true)throw unknown();
+   target.alarm=alarm;
+  }
+  const receipt={key:f.key,fingerprint:f.fingerprint,changes,rows:r.rows};
+  w.receipts.push(receipt);w.inflight=null;w.pendingAlarm=null;return receipt;
  }
  async function run(w,io){
   const ensure=()=>{if(!io.active())throw Error('任务已暂停');};
@@ -97,6 +147,6 @@
    w.phase=e.cancelled?'paused':'failed';w.error=e.message||'执行中断';io.paint();io.save();
   }
  }
- const api={intent,make,run,validateSaved,protocol,blueprint,syllabus,calendar,writes,labels};
+ const api={recoverSearch,intent,make,run,validateSaved,protocol,blueprint,syllabus,calendar,writes,labels,beginWrite,reconcileWrite};
  if(typeof module==='object'&&module.exports)module.exports=api;else root.NexaWork=api;
 })(globalThis);

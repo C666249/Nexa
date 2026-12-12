@@ -65,11 +65,49 @@ function checkFinish(reason){
  if(reason==='content_filter')throw Error('服务商未提供完整回复，请调整请求');
  throw Error('模型返回了当前协议不支持的结束状态，请重试或切换模型');
 }
+const MAX_EVENT_CHARS=100000,MAX_JSON_BYTES=1024*1024,MAX_STREAM_BYTES=8*1024*1024;
+function abortable(run,signal){
+ if(!signal)return Promise.resolve().then(run);
+ const cancelled=()=>Object.assign(Error('请求已取消'),{name:'AbortError'});
+ if(signal.aborted)return Promise.reject(cancelled());
+ return new Promise((resolve,reject)=>{
+  const abort=()=>{clean();reject(cancelled());},clean=()=>signal.removeEventListener('abort',abort);
+  signal.addEventListener('abort',abort,{once:true});
+  Promise.resolve().then(()=>{if(signal.aborted)throw cancelled();return run();}).then(
+   value=>{clean();resolve(value);},error=>{clean();reject(error);}
+  );
+ });
+}
+function cancelQuietly(target){
+ try{Promise.resolve(target?.cancel?.()).catch(()=>{});}catch(_){}
+}
+async function readJson(response,signal){
+ const decoder=new TextDecoder('utf-8',{fatal:true}),reader=response.body?.getReader?.();let raw='',size=0;
+ if(!reader){
+  // Old hosts may expose only arrayBuffer or json; still enforce a size cap before parsing bytes.
+  if(!response.arrayBuffer)return abortable(()=>response.json(),signal);
+  const bytes=await abortable(()=>response.arrayBuffer(),signal);
+  if(bytes.byteLength>MAX_JSON_BYTES)throw Error('服务商 JSON 响应过大');
+  return JSON.parse(decodeBytes(decoder,bytes));
+ }
+ try{
+  while(true){
+   const part=await abortable(()=>reader.read(),signal);
+   size+=part.value?.byteLength||0;
+   if(size>MAX_JSON_BYTES)throw Error('服务商 JSON 响应过大');
+   raw+=decodeBytes(decoder,part.value,!part.done);
+   if(part.done)return JSON.parse(raw);
+  }
+ }finally{cancelQuietly(reader);}
+}
 async function decodeStream(response,options,arm){
  if(!response.body?.getReader)throw Error('当前 WebView 不支持流式读取');
- const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let buffer='',event=[],text='',done=false,stopped=false;
- function dispatch(){if(!event.length)return;const data=event.join('\n');event=[];if(data==='[DONE]'){done=true;return;}
+ const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+ const signal=options.transportSignal||options.signal;
+ let buffer='',event=[],eventLength=0,wire=0,text='',done=false,stopped=false;
+ function dispatch(){if(!event.length)return;const data=event.join('\n');event=[];eventLength=0;if(data==='[DONE]'){done=true;return;}
   let packet;try{packet=JSON.parse(data);}catch(_){throw Error('流式响应事件格式无效');}
+  if(!packet||typeof packet!=='object'||Array.isArray(packet))throw Error('流式响应事件格式无效');
   if(packet.error)throw Error('服务商流式响应错误');
   const choice=packet.choices?.[0],delta=choice?.delta?.content;
   checkFinish(choice?.finish_reason);
@@ -78,45 +116,72 @@ async function decodeStream(response,options,arm){
   if(typeof delta==='string'&&delta){text+=delta;if(text.length>30000)throw Error('模型回复超过长度限制');options.onDelta?.(text);}
   else if(typeof choice?.delta?.reasoning_content==='string')options.onPhase?.('reasoning');
  }
- function line(s){s=s.replace(/\r$/,'');if(!s){dispatch();return;}if(s.startsWith('data:'))event.push(s.slice(5).replace(/^ /,''));}
- try{while(!done){if(options.signal?.aborted)throw Error('请求已取消');const part=await reader.read();arm(options.idle||45000);buffer+=decodeBytes(decoder,part.value,!part.done);if(buffer.length>100000)throw Error('流式事件过大');
-  let n;while(!done&&(n=buffer.indexOf('\n'))>=0){line(buffer.slice(0,n));buffer=buffer.slice(n+1);}if(part.done&&!done){if(buffer)line(buffer);dispatch();if(!done&&!stopped)throw Error('流式响应在完成前中断，请重试');break;}
- }}finally{try{await reader.cancel();}catch(_){}}
+ function line(s){
+  if(s.length>MAX_EVENT_CHARS)throw Error('流式事件过大');
+  if(!s){dispatch();return;}
+  if(s.startsWith('data:')){
+   eventLength+=s.length+1;if(eventLength>MAX_EVENT_CHARS)throw Error('流式事件过大');
+   event.push(s.slice(5).replace(/^ /,''));
+  }
+ }
+ try{
+  while(!done){
+   const part=await abortable(()=>reader.read(),signal);
+   arm(options.idle||45000);wire+=part.value?.byteLength||0;
+   if(wire>MAX_STREAM_BYTES)throw Error('流式响应过大');
+   buffer+=decodeBytes(decoder,part.value,!part.done);
+   // Defer a trailing CR until the next chunk or EOF to avoid creating a phantom line on split CRLF.
+   const breaks=/\r\n|\n|\r(?!$)/g;let m,last=0;
+   while(!done&&(m=breaks.exec(buffer))){line(buffer.slice(last,m.index));last=breaks.lastIndex;}
+   buffer=buffer.slice(last);
+   if(!done&&buffer.length>MAX_EVENT_CHARS)throw Error('流式事件过大');
+   if(part.done&&!done){
+    if(buffer)line(buffer.replace(/\r$/,''));
+    dispatch();if(!done&&!stopped)throw Error('流式响应在完成前中断，请重试');break;
+   }
+  }
+ }finally{cancelQuietly(reader);}
  return text;
 }
 async function request(cfg,options={}){
  const key=String(cfg.key||'').trim();if(!key)throw Error('请先配置 API Key');
  const list=routeList(cfg),fetcher=options.fetcher||root.fetch.bind(root);
+ const expires=Date.now()+(Number.isFinite(options.totalTimeout)&&options.totalTimeout>0?Math.min(options.totalTimeout,150000):150000);
  for(let i=0;i<list.length;i++){
   if(options.signal?.aborted)throw Error('请求已取消');
+  if(Date.now()>=expires)throw Error('请求超过总时间，请缩小任务范围后重试');
   const controller=new AbortController(),cancel=()=>controller.abort();options.signal?.addEventListener('abort',cancel,{once:true});
-  let phase='connect',timer;const arm=ms=>{clearTimeout(timer);timer=setTimeout(cancel,ms);};
+  let phase='connect',timer,expired=false;const arm=ms=>{clearTimeout(timer);timer=setTimeout(cancel,ms);};
+  const deadline=setTimeout(()=>{expired=true;cancel();},Math.max(1,expires-Date.now()));
   try{
    options.onRoute?.(list[i],i>0);arm(options.timeout||18000);
    let stream=!!options.stream;
-   const send=()=>fetcher(list[i]+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:modelFor(cfg.name,cfg.model),messages:options.messages,max_tokens:options.maxTokens||1800,temperature:.1,stream}),signal:controller.signal,cache:'no-store',redirect:'error',credentials:'omit'});
+   const send=()=>abortable(()=>fetcher(list[i]+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:modelFor(cfg.name,cfg.model),messages:options.messages,max_tokens:options.maxTokens||1800,temperature:.1,stream}),signal:controller.signal,cache:'no-store',redirect:'error',credentials:'omit'}),controller.signal);
    let response=await send();
    // A provider may reject streaming explicitly. No local tools have executed at this point.
-   if(stream&&[400,415,422].includes(response.status)){try{await response.body?.cancel();}catch(_){}stream=false;options.onPhase?.('fallback');arm(options.timeout||18000);response=await send();}
+   if(stream&&[400,415,422].includes(response.status)){cancelQuietly(response.body);stream=false;options.onPhase?.('fallback');arm(options.timeout||18000);response=await send();}
    phase='body';if(!response.ok)throw httpError(response.status);options.onPhase?.('response');arm(options.idle||45000);
    let value;
-   if(stream&&/text\/event-stream/i.test(response.headers?.get?.('content-type')||'')){value=await decodeStream(response,options,arm);}
+   if(stream&&/text\/event-stream/i.test(response.headers?.get?.('content-type')||'')){value=await decodeStream(response,{...options,transportSignal:controller.signal},arm);}
    else{
     let data;
-    try{data=response.arrayBuffer?JSON.parse(decodeBytes(new TextDecoder('utf-8',{fatal:true}),await response.arrayBuffer())):await response.json();}
+    try{data=await readJson(response,controller.signal);}
     catch(e){if(e instanceof SyntaxError)throw Error('服务商返回了无效的响应格式，请重试或切换线路');throw e;}
     if(data?.error)throw Error('服务商返回错误，请检查模型及账户权限');
     const choice=data?.choices?.[0];checkFinish(choice?.finish_reason);value=choice?.message?.content;
    }
    if(typeof value!=='string'||!value.trim())throw Error('服务商未返回正文');
-   if(options.signal?.aborted)throw Error('请求已取消');return {text:value,route:list[i],model:modelFor(cfg.name,cfg.model)};
+   if(options.signal?.aborted)throw Error('请求已取消');if(expired||Date.now()>=expires)throw Error('请求超过总时间，请缩小任务范围后重试');
+   if(controller.signal.aborted)throw Object.assign(Error('响应超时'),{name:'AbortError'});
+   return {text:value,route:list[i],model:modelFor(cfg.name,cfg.model)};
   }catch(e){
    if(options.signal?.aborted)throw Error('请求已取消');
+   if(expired||Date.now()>=expires)throw Error('请求超过总时间，请缩小任务范围后重试');
    const network=e?.name==='AbortError'||e?.name==='TypeError';
    if(network&&phase==='connect'&&i+1<list.length)continue;
    if(network)throw Error(phase==='connect'?'网络连接失败或跨域请求被拦截，请检查线路、DNS 或网络':'读取响应中断或超时，请重试');
    throw e;
-  }finally{clearTimeout(timer);options.signal?.removeEventListener('abort',cancel);controller.abort();}
+  }finally{clearTimeout(timer);clearTimeout(deadline);options.signal?.removeEventListener('abort',cancel);controller.abort();}
  }
  throw Error('无法连接服务商');
 }

@@ -37,7 +37,7 @@
    if([before,after].some(s=>NexaAgentMemory.secret(s)))return;
    log('编辑 '+file,[{kind:'memory',id:file,before,after}]);
   }
-  function write(plan,fn){
+  function write(plan,fn,flight=null){
    const kind=plan.name.endsWith('_note')?'note':plan.name.endsWith('_topic')?'topic':'todo';
    const ids=[plan.args.id,plan.args.note_id,plan.args.source_id,plan.args.target_id,...(plan.args.ids||[])].filter(Number.isSafeInteger);
    const pre=ids.map(id=>snapshot(kind,id)),result=fn();
@@ -50,7 +50,13 @@
    }
    if(plan.name==='delete_todo')changes.push({kind:'bin',id:ids[0],before:null,after:snapshot('bin',ids[0]).value});
    const attachment=plan.name==='delete_note'&&pre.some(p=>extractNoteImageNames(p.value?.content).length||extractNoteFileNames(p.value?.content).length);
-   const v=log(result.ok?result.message:'部分写入 · '+result.message,changes,attachment?{locked:'带附件的删除仅支持原有短时撤销'}:{});
+   const extra=attachment?{locked:'带附件的删除仅支持原有短时撤销'}:{};
+   // No receipt is correlated to a Work intent unless every write/verification returned success.
+   if(result.ok===true&&flight?.name===plan.name&&typeof flight.token==='string'&&typeof flight.fingerprint==='string'){
+    extra.workReceipt={token:flight.token,fingerprint:flight.fingerprint,name:flight.name,
+     rows:(result.rows||[]).slice(0,50).map(r=>({kind:r.kind,id:r.id,title:String(r.title||'').slice(0,300),deleted:r.deleted===true}))};
+   }
+   const v=log(result.ok?result.message:'部分写入 · '+result.message,changes,extra);
    if(v)result.versionId=v.id;
    return result;
   }
@@ -122,9 +128,11 @@
    verify(c.kind,c.id,c[side]);
    if(c.kind!=='todo'||(!c.after?.reminderAt&&!c.before?.reminderAt))continue;
    const t=c[side],id=String(c.id);
-   const ok=t?.reminderAt>Date.now()?root.AndroidBridge?.scheduleTodoReminder(id,t.text,t.status,String(t.reminderAt)):root.AndroidBridge?.cancelTodoReminder(id);
+   const armed=t?.reminderAt>Date.now();
+   const ok=armed?root.AndroidBridge?.scheduleTodoReminder(id,t.text,t.status,String(t.reminderAt)):root.AndroidBridge?.cancelTodoReminder(id);
    if(ok!=='ok')throw Error('原生提醒同步失败');
-   if(t?.reminderAt>Date.now()&&root.AndroidBridge?.verifyAgentReminder?.(id,String(t.reminderAt))!==true)throw Error('恢复提醒未通过原生回读核验');
+   if(armed&&root.AndroidBridge?.verifyAgentReminder?.(id,String(t.reminderAt))!==true)throw Error('恢复提醒未通过原生回读核验');
+   if(!armed&&root.AndroidBridge?.verifyAgentReminderAbsent?.(id)!==true)throw Error('提醒移除未通过原生回读核验');
   }
  }
  function apply(changes){
