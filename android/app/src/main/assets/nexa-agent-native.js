@@ -253,7 +253,7 @@
    checkpoint();
    const summary='原始请求：'+io.goal+'\n'+(batch?'本次授权：'+jobs.length+' 条待办、'+(expected-jobs.length)+' 条提醒 · '+w.scope.zone+'\n':'')+
     jobs.map(j=>[j.label,j.details].filter(Boolean).join('\n')).join('\n\n');
-   await account.waitUser(()=>io.confirm(w,summary));
+   await io.confirm(w,summary);
    ensure();
    if(preview!==JSON.stringify(w.scope)||preview!==JSON.stringify(G.scope(w,contract,jobs,batch)))throw Error('授权范围已变化，请重新确认');
    approved=preview;w.approved=true;w.goalState='executing';
