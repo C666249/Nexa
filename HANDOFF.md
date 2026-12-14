@@ -1,5 +1,9 @@
 # Agent Core Next 交接
 
+## Stable 164 — Todo 新建面板底部固定生长
+
+基线 163 Stable 0f4ade1e5cf290770893c7757df2c1216d14c1a9。仅修改 Todo 加号面板中单条/清单切换：保留 flex 底部锚定、现有玻璃、圆角及开场动画；将固定 190px max-height 改为 0fr→1fr 自然内容高度网格过渡（360ms，NexaMotion standard curve），支持反向与快速切换。子清单收起时 inert/aria-hidden，内容不清空。去除切换后延时自动聚焦，保留手动输入、原打开面板聚焦、键盘 inset 与分类/提醒逻辑；收起已聚焦子清单时键盘可见则移交标题，否则失焦。独立 Chromium 布局夹具实测底边及底部按钮位置不变、连续高度、反向及 reduced-motion；不是完整 Android 真机 FPS 验收。新增生产函数回归及镜像检查。未修改 Agent、FMV、签名、数据及下载器。
+
 ## Stable 163 — 会话视觉上下文（可独立回退）
 
 基线为用户已验证单轮能正确识图的最新正式 162 77673ea72408dafb177c013fce5100f76ab56fa9（tree f322e61bfb67165df42ba906114ecf8e7e5aaca9）。保留原图首轮 JPEG/Base64 input parts、156 Agnes/DeepSeek 协议、162交互与附件授权。新增独立私有 noBackupFilesDir/agent_images_v1 缓存（64MB，超限逐出旧缓存；不是原始文件备份），原始聊天历史仅记录图片引用与供应商，删除会话清缓存。历史附件可点击预览实际发送的压缩图。模型通过只读 view_session_image 语义按需读取最近六个同一会话且同一已选网关的图片引用；实际图像以 user image_url part 追加在匹配 tool 回执之后，不把 Base64 混入工具文本或历史。旧图无法读取或切换网关时需要重新发送，不跨会话、网关自动转发。纯聊天不主动重发。追溯图片派生写入仍须 select_import_items 预览选择；多工具混合批次阻断。工作轨迹记录请求携带真实图片数量，不宣称服务商视觉推理一定成功；固定 note 不是 OCR。未修改其他功能。测试是模拟 wire 与本地逻辑，实际网关及手机待验收。若新视觉体验退化，按用户要求只回退本提交的视觉上下文增量，版本号递增，不清理原数据、不回退签名与双模型协议。162源码与发布保留。

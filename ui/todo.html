@@ -817,7 +817,7 @@ body {
 .todo-create-backdrop { position:absolute; inset:0; background:rgba(70,58,47,.25); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
 .todo-create-sheet {
   position:relative; width:min(100%,560px); margin:0 10px 12px; padding:10px 14px calc(14px + env(safe-area-inset-bottom));
-  max-height:min(78vh,var(--todo-available-height)); overflow-y:auto; overscroll-behavior:contain;
+  max-height:min(78vh,var(--todo-available-height)); overflow-y:auto; overscroll-behavior:contain; overflow-anchor:none;
   border:1px solid rgba(216,202,184,.62); border-radius:22px;
   background:rgba(255,254,250,.96); box-shadow:0 16px 50px rgba(91,72,52,.20);
   transform:translateY(24px) scale(.985); opacity:0;
@@ -836,8 +836,10 @@ body {
 }
 .todo-create-title:focus,.todo-create-items:focus { border-color:rgba(54,178,164,.48); box-shadow:0 0 0 3px rgba(54,178,164,.08); }
 .todo-create-items { min-height:128px; resize:none; }
-.todo-create-checklist-fields { max-height:0; opacity:0; overflow:hidden; transition:max-height .38s cubic-bezier(.22,1.10,.36,1),opacity .2s ease; }
-.todo-create-checklist-fields.active { max-height:190px; opacity:1; }
+.todo-create-checklist-fields { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows 360ms cubic-bezier(.20,.80,.20,1),opacity 220ms ease; pointer-events:none; }
+.todo-create-checklist-fields.active { grid-template-rows:1fr; opacity:1; pointer-events:auto; }
+.todo-create-checklist-inner { min-height:0; overflow:hidden; display:flow-root; }
+@media(prefers-reduced-motion:reduce) { .todo-create-checklist-fields { transition:none; } }
 .todo-create-foot { position:relative; display:flex; flex-direction:column; gap:8px; margin-top:11px; overflow:visible; }
 .todo-create-options,.todo-create-actions { display:flex; align-items:center; gap:8px; width:100%; flex-wrap:wrap; }
 .todo-create-actions { justify-content:flex-end; }
@@ -3653,9 +3655,11 @@ button.icon:active,
     </div>
     <label class="todo-create-field-label" for="todoCreateTitle">事项</label>
     <input class="todo-create-title" id="todoCreateTitle" placeholder="例如：收拾行李" autocomplete="off">
-    <div class="todo-create-checklist-fields" id="todoCreateChecklistFields">
-      <label class="todo-create-field-label" for="todoCreateItems">子清单 · 每行一项</label>
-      <textarea class="todo-create-items" id="todoCreateItems" placeholder="衣服&#10;裤子&#10;袜子&#10;手机&#10;充电宝"></textarea>
+    <div class="todo-create-checklist-fields" id="todoCreateChecklistFields" aria-hidden="true" inert>
+      <div class="todo-create-checklist-inner">
+        <label class="todo-create-field-label" for="todoCreateItems">子清单 · 每行一项</label>
+        <textarea class="todo-create-items" id="todoCreateItems" placeholder="衣服&#10;裤子&#10;袜子&#10;手机&#10;充电宝"></textarea>
+      </div>
     </div>
     <div class="todo-create-foot">
       <div class="todo-create-options">
@@ -7827,12 +7831,20 @@ document.getElementById('noteSearchScopeMenu')?.addEventListener('click',functio
 
 function setTodoCreateMode(mode) {
   todoCreateMode = mode === 'checklist' ? 'checklist' : 'single';
+  const expanded = todoCreateMode === 'checklist';
   document.querySelectorAll('[data-todo-create-mode]').forEach(function(btn) {
     btn.classList.toggle('active', btn.getAttribute('data-todo-create-mode') === todoCreateMode);
   });
-  if (todoCreateChecklistFields) todoCreateChecklistFields.classList.toggle('active', todoCreateMode === 'checklist');
-  if (todoCreateMode === 'checklist') {
-    setTimeout(function() { if (todoCreateItems && todoCreateTitle && todoCreateTitle.value.trim()) todoCreateItems.focus(); }, 120);
+  // Do not focus the expanding textarea on a timer: the resulting IME/layout
+  // change interrupts the bottom-anchored height transition.
+  if (!expanded && document.activeElement === todoCreateItems) {
+    if (todoCreateOverlay?.classList.contains('todo-ime-visible')) todoCreateTitle?.focus({preventScroll:true});
+    else todoCreateItems.blur();
+  }
+  if (todoCreateChecklistFields) {
+    todoCreateChecklistFields.classList.toggle('active', expanded);
+    todoCreateChecklistFields.toggleAttribute('inert', !expanded);
+    todoCreateChecklistFields.setAttribute('aria-hidden', expanded ? 'false' : 'true');
   }
 }
 
@@ -7904,6 +7916,10 @@ function submitTodoCreate() {
 }
 
 document.querySelectorAll('[data-todo-create-mode]').forEach(function(btn) {
+  btn.addEventListener('pointerdown', function(e) {
+    // Like the category/reminder controls, a mode tab is not a text input.
+    if (document.activeElement === todoCreateTitle || document.activeElement === todoCreateItems) e.preventDefault();
+  });
   btn.addEventListener('click', function() { setTodoCreateMode(btn.getAttribute('data-todo-create-mode')); });
 });
 todoCreateCategory?.addEventListener('pointerdown', function(e) {
