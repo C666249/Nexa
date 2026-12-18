@@ -1,7 +1,7 @@
 name: Nexa Agent Core verification
 on:
   push:
-    branches: [agent-core-next]
+    branches: [agent-core-next, fix/todo-pending-ink-exit]
     paths:
       - 'ui/**'
       - 'android/**'

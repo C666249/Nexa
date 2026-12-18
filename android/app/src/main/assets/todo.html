@@ -5911,8 +5911,10 @@ function filterTodos() {
   let filtered = [...todos];
 
   if (currentTab === 'pending') {
-    filtered = filtered.filter(t => t.status === 'todo' ||
-      (t.status === 'in-progress' && pendingTodoTapHolds.get(t.id)?.todo === t));
+    filtered = filtered.filter(t => {
+      const hold = pendingTodoTapHolds.get(t.id);
+      return t.status === 'todo' || (hold?.todo === t && t.status === (hold.exitRow ? 'completed' : 'in-progress'));
+    });
   } else if (currentTab === 'in-progress') {
     filtered = filtered.filter(t => t.status === 'in-progress');
   } else if (currentTab === 'completed') {
@@ -5993,7 +5995,8 @@ function render(preserveRows) {
         doneDivider.innerHTML = '<span>完成</span><i></i>';
         todoListEl.appendChild(doneDivider);
       }
-      const retained=reuse?.get(String(todo.id));
+      const exit = currentTab === 'pending' ? pendingTodoTapHolds.get(todo.id) : null;
+      const retained=(exit?.todo === todo && todo.status === 'completed' && exit.exitRow) || reuse?.get(String(todo.id));
       if(retained){todoListEl.appendChild(retained);return;}
       const el = document.createElement('div');
       if (Array.isArray(todo.checklist) && todo.checklist.length) syncChecklistStatus(todo);
@@ -6779,13 +6782,52 @@ function clearPendingTodoTapHold(id) {
   if (!hold) return;
   clearTimeout(hold.timer);
   pendingTodoTapHolds.delete(id);
+  if (hold.exitRow) {
+    hold.exitRow.inert = false;
+    hold.exitRow.removeAttribute('aria-hidden');
+    hold.animations.forEach(animation => animation.cancel());
+  }
+}
+
+function playPendingTodoCompletion(todo, row) {
+  const glyph = row?.querySelector?.('.checkbox .nexa-state-glyph__check');
+  const motion = window.NexaMotion;
+  if (!motion || motion.reduced() || !row?.animate || !glyph?.animate) return false;
+  // One retained row, one real state change: draw the check, then fade,
+  // and only then give its space back to the visible list.
+  const inkMs = 330, pauseMs = 65, fadeMs = 190;
+  const ink = glyph.animate([{strokeDashoffset:19,opacity:1},{strokeDashoffset:0,opacity:1}],
+    {duration:inkMs,easing:motion.ease.emphasized,fill:'both'});
+  const fade = row.animate([{opacity:1},{opacity:0}],
+    {delay:inkMs+pauseMs,duration:fadeMs,easing:motion.ease.standard,fill:'forwards'});
+  const hold = {todo, exitRow:row, animations:[ink,fade], timer:0};
+  row.inert = true;
+  row.setAttribute('aria-hidden','true');
+  pendingTodoTapHolds.set(todo.id,hold);
+  const finish = () => {
+    if (pendingTodoTapHolds.get(todo.id) !== hold) return;
+    clearPendingTodoTapHold(todo.id);
+    if (currentTab !== 'pending' || !todos.includes(todo) || todo.status !== 'completed') return;
+    if (window.NexaShell && window.NexaShell.page !== 'todo') {
+      nexaSurfaceState().todo = true;
+      return;
+    }
+    if (row.isConnected) reflowTodoCompletion(todo.id,false);
+  };
+  fade.finished.then(finish,finish);
+  // Fallback for a backgrounded/detached WebView where WAAPI completion can lag.
+  hold.timer = setTimeout(finish,inkMs+pauseMs+fadeMs+100);
+  return true;
 }
 
 function settleTodoStatusTap(todo, previousStatus) {
   if (previousStatus === todo.status) return;
+  const oldHold = pendingTodoTapHolds.get(todo.id);
   clearPendingTodoTapHold(todo.id);
   const nowCompleted = todo.status === 'completed';
   const row = todoListEl.querySelector(`.todo-item[data-id="${todo.id}"]`);
+  if (currentTab === 'pending' && oldHold?.todo === todo && previousStatus === 'in-progress' && nowCompleted &&
+      playPendingTodoCompletion(todo,row)) return;
   if (currentTab === 'pending' && previousStatus === 'todo' && todo.status === 'in-progress' && row) {
     // Persist and show the real in-progress state now, but keep the checkbox
     // in place in this tab long enough for an immediate second tap.
