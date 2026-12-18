@@ -29,8 +29,9 @@ test('completion motion covers Todo, checklist children and Daily with drawn SVG
   assert.match(html, /class="daily-check[^\"]*"[\s\S]*nexa-state-glyph__check/);
   assert.match(css, /stroke-dashoffset/);
   assert.match(css, /@keyframes nexaCheckboxInk/);
-  assert.match(html, /function toggleChecklistItem[\s\S]*wasCompleted[\s\S]*reflowTodoCompletion\(todo.id/);
-  assert.match(html, /function toggleTodo[\s\S]*reflowTodoCompletion\(todo.id/);
+  assert.match(html, /function toggleChecklistItem[^]*?settleTodoStatusTap\(todo, previousStatus\);/);
+  assert.match(html, /function toggleTodo[^]*?settleTodoStatusTap\(todo, previousStatus\);/);
+  assert.match(html, /function settleTodoStatusTap[^]*?reflowTodoCompletion\(todo.id,nowCompleted\);/);
   assert.match(css, /todo-item\.nexa-completing[\s\S]*nexaStrikeWrite/);
 });
 

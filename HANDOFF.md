@@ -1,5 +1,9 @@
 # Agent Core Next 交接
 
+## Pending Todo tap fix (based on Stable 164)
+
+The Pending status filter used to drop the same card as soon as the first checkbox tap saved In Progress. The immediate reflow originates in Stable 55 (363d30e), not in the Stable 164 composer change. Keep the real state and storage sync immediate, but leave just that card in its original Pending position for 1400 ms. A second tap completes it through the same three-state action; expiration, tab changes and other task mutations never change persisted status. Checklist child progress can use the same temporary display, and all other tabs keep their original rules. No changes to Agent, IME, signer, app id, or data schema. WebView assets mirror the UI source. Chromium touch-tested both normal and reduced motion; no physical Android verification. This branch is a candidate, not a Stable publication.
+
 ## Stable 164 — Todo 新建面板底部固定生长
 
 基线 163 Stable 0f4ade1e5cf290770893c7757df2c1216d14c1a9。仅修改 Todo 加号面板中单条/清单切换：保留 flex 底部锚定、现有玻璃、圆角及开场动画；将固定 190px max-height 改为 0fr→1fr 自然内容高度网格过渡（360ms，NexaMotion standard curve），支持反向与快速切换。子清单收起时 inert/aria-hidden，内容不清空。去除切换后延时自动聚焦，保留手动输入、原打开面板聚焦、键盘 inset 与分类/提醒逻辑；收起已聚焦子清单时键盘可见则移交标题，否则失焦。独立 Chromium 布局夹具实测底边及底部按钮位置不变、连续高度、反向及 reduced-motion；不是完整 Android 真机 FPS 验收。新增生产函数回归及镜像检查。未修改 Agent、FMV、签名、数据及下载器。
