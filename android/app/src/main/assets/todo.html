@@ -3735,6 +3735,8 @@ let todos = [];
 let recycleBin = [];
 let searchHistory = [];
 let currentTab = 'all';
+const pendingTodoTapHolds = new Map();
+const PENDING_TODO_TAP_GRACE_MS = 1400;
 let searchQuery = '';
 let noteSearchMode = 'all'; // V1.30.17: every app launch defaults to full-text search
 let noteSearchQuery = '';
@@ -5909,7 +5911,8 @@ function filterTodos() {
   let filtered = [...todos];
 
   if (currentTab === 'pending') {
-    filtered = filtered.filter(t => t.status === 'todo');
+    filtered = filtered.filter(t => t.status === 'todo' ||
+      (t.status === 'in-progress' && pendingTodoTapHolds.get(t.id)?.todo === t));
   } else if (currentTab === 'in-progress') {
     filtered = filtered.filter(t => t.status === 'in-progress');
   } else if (currentTab === 'completed') {
@@ -6669,17 +6672,14 @@ function toggleChecklistItem(todoId, subId) {
   if (!todo || !Array.isArray(todo.checklist)) return;
   const item = todo.checklist.find(function(entry) { return Number(entry.id) === Number(subId); });
   if (!item) return;
-  const wasCompleted = todo.status === 'completed';
+  const previousStatus = todo.status;
   item.done = !item.done;
   syncChecklistStatus(todo);
   persistTodosWithoutRender();
   const el = todoListEl.querySelector(`[data-id="${todoId}"]`);
   if (el) refreshChecklistTodoDOM(el, todo);
   updateCounts();
-  const nowCompleted = todo.status === 'completed';
-  if (wasCompleted !== nowCompleted || currentTab !== 'all') {
-    reflowTodoCompletion(todo.id,nowCompleted&&!wasCompleted);
-  }
+  settleTodoStatusTap(todo, previousStatus);
 }
 
 function deleteChecklistItem(todoId, subId) {
@@ -6750,7 +6750,7 @@ function reflowTodoRender() {
 function toggleTodo(id) {
   const todo = todos.find(t => t.id === id);
   if (!todo) return;
-  const wasCompleted = todo.status === 'completed';
+  const previousStatus = todo.status;
   if (Array.isArray(todo.checklist) && todo.checklist.length) {
     const progress = checklistProgress(todo);
     const markDone = progress.done < progress.total;
@@ -6760,10 +6760,7 @@ function toggleTodo(id) {
     const el = todoListEl.querySelector(`[data-id="${id}"]`);
     if (el) refreshChecklistTodoDOM(el, todo);
     updateCounts();
-    const nowCompleted = todo.status === 'completed';
-    if (wasCompleted !== nowCompleted || currentTab !== 'all') {
-      reflowTodoCompletion(todo.id,nowCompleted&&!wasCompleted);
-    }
+    settleTodoStatusTap(todo, previousStatus);
     return;
   }
   // Ordinary todo keeps the original manual tri-state cycle.
@@ -6774,14 +6771,44 @@ function toggleTodo(id) {
   const el = todoListEl.querySelector(`[data-id="${id}"]`);
   if (el) refreshTodoItemDOM(el, todo);
   updateStats();
+  settleTodoStatusTap(todo, previousStatus);
+}
+
+function clearPendingTodoTapHold(id) {
+  const hold = pendingTodoTapHolds.get(id);
+  if (!hold) return;
+  clearTimeout(hold.timer);
+  pendingTodoTapHolds.delete(id);
+}
+
+function settleTodoStatusTap(todo, previousStatus) {
+  if (previousStatus === todo.status) return;
+  clearPendingTodoTapHold(todo.id);
   const nowCompleted = todo.status === 'completed';
-  if (wasCompleted !== nowCompleted || currentTab !== 'all') {
-    reflowTodoCompletion(todo.id,nowCompleted&&!wasCompleted);
+  const row = todoListEl.querySelector(`.todo-item[data-id="${todo.id}"]`);
+  if (currentTab === 'pending' && previousStatus === 'todo' && todo.status === 'in-progress' && row) {
+    // Persist and show the real in-progress state now, but keep the checkbox
+    // in place in this tab long enough for an immediate second tap.
+    const hold = {todo, timer: 0};
+    pendingTodoTapHolds.set(todo.id, hold);
+    hold.timer = setTimeout(() => {
+      if (pendingTodoTapHolds.get(todo.id) !== hold) return;
+      pendingTodoTapHolds.delete(todo.id);
+      if (currentTab !== 'pending' || !todos.includes(todo) || todo.status !== 'in-progress') return;
+      if (window.NexaShell && window.NexaShell.page !== 'todo') {
+        nexaSurfaceState().todo = true;
+        return;
+      }
+      if (todoListEl.querySelector(`.todo-item[data-id="${todo.id}"]`)) reflowTodoCompletion(todo.id,false);
+    }, PENDING_TODO_TAP_GRACE_MS);
+    return;
+  }
+  if ((previousStatus === 'completed') !== nowCompleted || currentTab !== 'all') {
+    reflowTodoCompletion(todo.id,nowCompleted);
   }
 }
 
-// Status-specific reflow only: keep actual cards and capture current visual position
-// before changing layout. No delayed settle, no extra animation pass.
+// Status-specific reflow keeps actual cards and their visual positions.
 let todoCompletionEpoch=0;
 function reflowTodoCompletion(id,completed){
   const motion=window.NexaMotion;
@@ -8376,6 +8403,9 @@ tabs.forEach(tab => {
   tab.addEventListener('click', () => {
     tabs.forEach(t => t.classList.remove('active'));
     tab.classList.add('active');
+    if (currentTab !== tab.dataset.tab) {
+      for (const id of pendingTodoTapHolds.keys()) clearPendingTodoTapHold(id);
+    }
     currentTab = tab.dataset.tab;
     if (editingEl) commitEdit();
     render();

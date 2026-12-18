@@ -1,5 +1,9 @@
 # Agent Core Next 交接
 
+## Stable 165 — 未完成待办可原地连点完成
+
+基线 Stable 164 2cc6fd6bdf317267313e57f1dad9d83626876bf9；复用通过 Android 编译的候选 afe89be498f70d9c6191b434f9ce82f9989b8e06（Actions 50200346575）。未完成页第一次点选后，状态即时保存为进行中，但卡片在原位保留 1.4 秒；窗口内再点一次直接完成，单击则到时移出。使用原有三态、真实存储和列表动画，不改变 Agent、签名、包名、数据格式及其他标签逻辑。457 项本地回归和 Chromium 触屏（含减少动效）通过，物理手机未实测。
+
 ## Stable 164 — Todo 新建面板底部固定生长
 
 基线 163 Stable 0f4ade1e5cf290770893c7757df2c1216d14c1a9。仅修改 Todo 加号面板中单条/清单切换：保留 flex 底部锚定、现有玻璃、圆角及开场动画；将固定 190px max-height 改为 0fr→1fr 自然内容高度网格过渡（360ms，NexaMotion standard curve），支持反向与快速切换。子清单收起时 inert/aria-hidden，内容不清空。去除切换后延时自动聚焦，保留手动输入、原打开面板聚焦、键盘 inset 与分类/提醒逻辑；收起已聚焦子清单时键盘可见则移交标题，否则失焦。独立 Chromium 布局夹具实测底边及底部按钮位置不变、连续高度、反向及 reduced-motion；不是完整 Android 真机 FPS 验收。新增生产函数回归及镜像检查。未修改 Agent、FMV、签名、数据及下载器。
