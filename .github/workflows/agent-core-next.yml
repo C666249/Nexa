@@ -1,4 +1,4 @@
-name: Nexa Agent Core verification
+name: Nexa isolated Android verification
 on:
   push:
     branches: [agent-core-next, fix/todo-pending-tap-grace]
