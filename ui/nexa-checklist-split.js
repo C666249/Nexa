@@ -7,8 +7,6 @@
  const children=t=>Array.isArray(t?.checklist)?t.checklist:[];
  const status=xs=>xs.every(x=>x.done)?'completed':xs.some(x=>x.done)?'in-progress':'todo';
  const fail=reason=>({ok:false,reason});
- const dateKey=ts=>{const d=new Date(ts);return [d.getFullYear(),d.getMonth()+1,d.getDate()].join('-');};
- function tomorrowPlan(now){const date=new Date(now);date.setDate(date.getDate()+1);date.setHours(8,0,0,0);return {createdAt:date.getTime(),text:(date.getMonth()+1)+'.'+date.getDate()+'早'};}
  function planSplit(records,sourceId,subId,destination,now=Date.now()){
   const source=records.find(t=>numeric(t.id)===numeric(sourceId));
   const sourceChildren=children(source),entry=sourceChildren.find(x=>numeric(x.id)===numeric(subId));
@@ -27,13 +25,6 @@
   if(destination?.kind==='list'){
    existing=records.find(t=>numeric(t.id)===numeric(destination.id));
    if(!existing||existing===source||!children(existing).length)return fail('请放到另一份清单');
-  }else if(destination?.kind==='tomorrow'){
-   const expected=tomorrowPlan(now);
-   if(source.text===expected.text&&dateKey(source.createdAt)===dateKey(expected.createdAt))return fail('已经在明早清单');
-   const same=records.filter(t=>t!==source&&children(t).length&&t.text===expected.text&&dateKey(t.createdAt)===dateKey(expected.createdAt));
-   if(same.length>1)return fail('存在多份明早清单，请直接拖到其中一份');
-   existing=same[0]||null;
-   if(!existing)to={id:fresh,text:expected.text,createdAt:expected.createdAt,category:source.category||'全部',reminderAt:null,checklistExpanded:true,checklist:[{...entry}],status:status([entry])};
   }else if(destination?.kind==='standalone'){
    const {id,done,checklist,checklistExpanded,...rest}=entry;
    to={...rest,id:fresh,text:entry.text,createdAt:source.createdAt||now,category:entry.category||source.category||'全部',status:done?'completed':entry.status==='in-progress'?'in-progress':'todo',reminderAt:null};
@@ -46,6 +37,14 @@
    to={...existing,checklist:list,checklistExpanded:true,status:status(list)};
   }
   if(!to)return fail('未移动');
+  if(destination.kind==='standalone'&&destination.dateKey){
+   const parts=String(destination.dateKey).match(/^(\d{4})-(0\d|1[01])-(\d{2})$/);
+   if(!parts)return fail('日期区域已变化，未移动');
+   const day=new Date(Number(parts[1]),Number(parts[2]),Number(parts[3]),12,0,0,0);
+   if(day.getFullYear()!==Number(parts[1])||day.getMonth()!==Number(parts[2])||day.getDate()!==Number(parts[3]))return fail('日期区域已变化，未移动');
+   const old=new Date(to.createdAt);
+   if(old.getFullYear()!==day.getFullYear()||old.getMonth()!==day.getMonth()||old.getDate()!==day.getDate())to.createdAt=day.getTime();
+  }
   const next=records.map(t=>t===source?from:t===existing?to:t);
   if(!existing)next.push(to);
   return {ok:true,records:next,sourceBefore:source,sourceAfter:from,targetBefore:existing,targetAfter:to,childId};
@@ -55,9 +54,9 @@
   if(cleanup)cleanup();if(!container)return;
   const HOLD=330,SLOP=9,DURATION=340;
   const reduced=()=>root.NexaMotion?.reduced?.()||false;
-  let state=null,timer=0,ghost=null,tray=null,hover=null,suppressUntil=0,landing=null,animations=[],oldOverflow=new Map();
+  let state=null,timer=0,ghost=null,hover=null,marker=null,scrollRaf=0,suppressUntil=0,landing=null,animations=[],oldOverflow=new Map();
   const stopTimer=()=>{clearTimeout(timer);timer=0;};
-  const removeTargets=()=>{hover?.classList.remove('nexa-split-target');hover=null;tray?.remove();tray=null;};
+  const removeTargets=()=>{hover?.classList.remove('nexa-split-target');hover=null;marker?.remove();marker=null;cancelAnimationFrame(scrollRaf);scrollRaf=0;};
   const settleLanding=()=>{
    if(!landing)return false;
    landing.cancelled=true;cancelAnimationFrame(landing.raf);landing.dest?.classList.remove('nexa-split-destination');
@@ -82,35 +81,57 @@
   };
   const startDrag=()=>{
    const s=state;if(!s||!s.row.isConnected)return;
-   s.dragging=true;const r=s.row.getBoundingClientRect();
+   s.dragging=true;s.cards=[...container.querySelectorAll('.todo-item[data-id]')];const r=s.row.getBoundingClientRect();
    s.offsetX=s.startX-r.left;s.offsetY=s.startY-r.top;
    s.row.classList.remove('nexa-split-ready');s.row.classList.add('nexa-split-source');
    // Real child clone keeps its semantic appearance, never intercepts input.
    ghost=s.row.cloneNode(true);ghost.classList.remove('nexa-split-source','nexa-split-ready');ghost.classList.add('nexa-split-ghost');
    ghost.setAttribute('aria-hidden','true');ghost.inert=true;ghost.style.width=r.width+'px';ghost.style.height=r.height+'px';
    ghost.style.left=r.left+'px';ghost.style.top=r.top+'px';document.body.append(ghost);
-   tray=document.createElement('div');tray.className='nexa-split-tray';tray.setAttribute('role','status');
-   const title=document.createElement('div');title.className='nexa-split-tray__caption';title.textContent='拖到另一清单，或放入下方';
-   const row=document.createElement('div');row.className='nexa-split-tray__chips';
-   for(const [kind,label] of [['standalone','拆为单条'],['tomorrow','移到明早清单']]){
-    const chip=document.createElement('div');chip.dataset.splitDrop=kind;chip.textContent=label;row.append(chip);
-   }tray.append(title,row);document.body.append(tray);
    if(!reduced())ghost.animate([{opacity:.75},{opacity:1}],{duration:110,fill:'none'});
    document.dispatchEvent(new CustomEvent('nexa:todo-drag-start'));
+   scrollRaf=requestAnimationFrame(edgeScroll);
   };
   const hitRect=(r,x,y)=>x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
+  // A card interior accepts a child; a gap is a natural standalone insertion.
+  // Returning to the source is a cancellation, not a write.
+  function resolveDrop(s){
+   const header=document.querySelector('.sticky-header')?.getBoundingClientRect(),nav=document.getElementById('nexaNav')?.getBoundingClientRect();
+   if(s.x<0||s.x>innerWidth||s.y<(header?.bottom||0)||s.y>=(nav?.top||innerHeight))return null;
+   if(hitRect(s.parent.getBoundingClientRect(),s.x,s.y))return null;
+   // Only read the closest one or two cards per move, not all 500+ records.
+   const cards=s.cards||[],rect=container.getBoundingClientRect();
+   if(s.x<rect.left||s.x>rect.right||s.y<rect.top||s.y>rect.bottom)return null;
+   let lo=0,hi=cards.length;
+   while(lo<hi){const mid=(lo+hi)>>>1;if(cards[mid].getBoundingClientRect().bottom<s.y)lo=mid+1;else hi=mid;}
+   const rows=cards.slice(Math.max(0,lo-1),lo+2).map(el=>{const r=el.getBoundingClientRect();return {el,top:r.top,bottom:r.bottom,left:r.left,right:r.right};});
+   const next=root.NexaMotion?.findTodoMergeTarget?.(rows.filter(r=>r.el!==s.parent&&r.el.classList.contains('has-checklist')),s.y,s.x);
+   if(next)return {kind:'list',id:Number(next.el.dataset.id),node:next.el};
+   const near=rows.reduce((best,r)=>{
+    const dist=Math.min(Math.abs(s.y-r.top),Math.abs(s.y-r.bottom));
+    return !best||dist<best.dist?{r,dist}:best;
+   },null)?.r;
+   if(!near)return null;
+   const before=Math.abs(s.y-near.top)<=Math.abs(s.y-near.bottom);
+   return {kind:'standalone',dateKey:near.el.dataset.dateKey,anchorId:Number(near.el.dataset.id),before,node:near.el,lineY:before?near.top:near.bottom,lineLeft:near.left,lineWidth:near.right-near.left};
+  }
+  function edgeScroll(){
+   if(!state?.dragging)return;
+   const top=document.querySelector('.sticky-header')?.getBoundingClientRect().bottom||0,bottom=document.getElementById('nexaNav')?.getBoundingClientRect().top||innerHeight;
+   if(state.y>=top&&state.y<bottom){
+    const v=root.NexaMotion?.todoEdgeScrollVelocity?.(state.y,top,bottom,64,.55)||0;
+    if(v){window.scrollBy(0,v*16);updateDrop();}
+   }
+   scrollRaf=requestAnimationFrame(edgeScroll);
+  }
   function updateDrop(){
    const s=state;if(!s?.dragging)return;
-   const target=[...tray.querySelectorAll('[data-split-drop]')].find(x=>hitRect(x.getBoundingClientRect(),s.x,s.y));
-   let next=target||null,drop=target?{kind:target.dataset.splitDrop}:null;
-   if(!target){
-    const header=document.querySelector('.sticky-header')?.getBoundingClientRect(),nav=document.getElementById('nexaNav')?.getBoundingClientRect();
-    if(s.y>=(header?.bottom||0)&&s.y<(nav?.top||innerHeight)){
-     const hit=document.elementFromPoint(s.x,s.y)?.closest('.todo-item.has-checklist[data-id]');
-     if(hit&&container.contains(hit)&&hit!==s.parent){next=hit;drop={kind:'list',id:Number(hit.dataset.id)};}
-    }
-   }
+   const drop=resolveDrop(s),next=drop?.kind==='list'?drop.node:null;
    if(hover!==next){hover?.classList.remove('nexa-split-target');hover=next;hover?.classList.add('nexa-split-target');}
+   if(drop?.kind==='standalone'){
+    if(!marker){marker=document.createElement('div');marker.className='nexa-split-insertion';marker.setAttribute('aria-hidden','true');document.body.append(marker);}
+    marker.style.left=drop.lineLeft+'px';marker.style.top=drop.lineY+'px';marker.style.width=drop.lineWidth+'px';
+   }else{marker?.remove();marker=null;}
    s.drop=drop;
   }
   function move(x,y,prevent){
@@ -150,7 +171,7 @@
    stopTimer();const s=state;if(!s)return;state=null;
    if(s.ready)suppressUntil=Date.now()+650;
    s.row.classList.remove('nexa-split-ready','nexa-split-source');
-   const proxy=ghost;ghost=null;const fallback=(hover||s.row).getBoundingClientRect();
+   const proxy=ghost;ghost=null;const fallback=(hover||marker||s.row).getBoundingClientRect();
    removeTargets();if(s.dragging)document.dispatchEvent(new CustomEvent('nexa:todo-drag-end'));
    if(!proxy)return;if(instant){proxy.remove();return;}
    let result=null;

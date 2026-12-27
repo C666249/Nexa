@@ -6560,7 +6560,6 @@ function applyTodoSubitemSplit(sourceId, subId, destination) {
   const plan = window.NexaChecklistSplit?.planSplit(todos, sourceId, subId, destination);
   if (!plan?.ok) { showToast(plan?.reason || '子项未移动'); return null; }
   const ids = new Set([Number(plan.sourceAfter.id), Number(plan.targetAfter.id)]);
-  const originalSource = JSON.stringify(plan.sourceBefore), originalTarget = plan.targetBefore ? JSON.stringify(plan.targetBefore) : null;
   const heights = new Map();
   for (const row of todoListEl.querySelectorAll('.todo-item[data-id]')) {
     if (ids.has(Number(row.dataset.id))) {
@@ -6568,9 +6567,23 @@ function applyTodoSubitemSplit(sourceId, subId, destination) {
       if (rect.bottom > 0 && rect.top < innerHeight) heights.set(Number(row.dataset.id), rect.height);
     }
   }
-  // The actual source and destination are persisted together or not at all.
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(plan.records)); }
-  catch (_) { showToast('移动未保存，原任务已保留'); return null; }
+  // Persist order and business records together; keep hidden peers and do not
+  // change the ordering of the pre-existing whole-card merge path.
+  const originalOrder=todoOrderMap(), nextOrder={...originalOrder};
+  if(destination.kind==='standalone'){
+    const card=plan.targetAfter,key=getDateKey(card.createdAt),group=card.status==='completed'?'completed':'active';
+    const peers=sortTodoGroup(plan.records.filter(t=>t!==card&&getDateKey(t.createdAt)===key&&(t.status==='completed'?'completed':'active')===group),key).map(t=>Number(t.id));
+    const anchor=Number(destination.anchorId);
+    const at=peers.includes(anchor)?peers.indexOf(anchor)+(destination.before?0:1):peers.length;
+    peers.splice(at,0,Number(card.id));nextOrder[key+':'+group]=peers;
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(plan.records));
+    if(destination.kind==='standalone')localStorage.setItem(TODO_ORDER_KEY,JSON.stringify(nextOrder));
+  } catch (_) {
+    try{localStorage.setItem(STORAGE_KEY,JSON.stringify(todos));localStorage.setItem(TODO_ORDER_KEY,JSON.stringify(originalOrder));}catch(_){}
+    showToast('移动未保存，原任务已保留');return null;
+  }
   const retained = new Map([...todoListEl.querySelectorAll('.todo-item[data-id]')]
     .filter(row => !ids.has(Number(row.dataset.id))).map(row => [String(row.dataset.id), row]));
   for (const id of ids) clearPendingTodoTapHold(id);
@@ -6592,21 +6605,7 @@ function applyTodoSubitemSplit(sourceId, subId, destination) {
       layout.push({card:node,fromHeight:0,toHeight});
     }
   }
-  const committedSource = JSON.stringify(plan.sourceAfter), committedTarget = JSON.stringify(plan.targetAfter);
-  showUndoToast({kind:'todo-child-split',id:plan.targetAfter.id,
-    label:destination.kind==='tomorrow'?'已移到明早清单':destination.kind==='standalone'?'已分离为单条待办':'已移入清单',
-    restore(){
-      const currentSource=todos.find(t=>Number(t.id)===Number(plan.sourceAfter.id));
-      const currentTarget=todos.find(t=>Number(t.id)===Number(plan.targetAfter.id));
-      // Never overwrite a source or destination subsequently edited by the user.
-      if(JSON.stringify(currentSource)!==committedSource||
-         JSON.stringify(currentTarget)!==committedTarget){showToast('清单已有新修改，无法安全撤销');return;}
-      const restored=todos.flatMap(t=>t===currentSource?[JSON.parse(originalSource)]:t===currentTarget?(originalTarget?[JSON.parse(originalTarget)]:[]):[t]);
-      try{localStorage.setItem(STORAGE_KEY,JSON.stringify(restored));}
-      catch(_){showToast('撤销未保存');return;}
-      todos=restored;saveTodos(true);render();updateStats();showToast('已撤销移动');
-    }
-  });
+  // No action tray or undo prompt: drag the resulting card back using the existing merge gesture.
   return {dest:dest||targetCard||null,layout};
 }
 

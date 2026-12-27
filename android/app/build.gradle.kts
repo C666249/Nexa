@@ -12,8 +12,8 @@ android {
         applicationId = "com.nexa.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 168
-        versionName = "1.0.168"
+        versionCode = 169
+        versionName = "1.0.169"
         testInstrumentationRunner = "com.nexa.app.BackupInstrumentation"
     }
 

@@ -1,7 +1,7 @@
 name: Nexa checklist split candidate emulator
 on:
   push:
-    branches: ['fix/checklist-split-168']
+    branches: ['fix/checklist-split-168','fix/checklist-natural-169']
 permissions:
   contents: read
 jobs:
@@ -60,7 +60,7 @@ jobs:
           adb -s emulator-5554 shell input keyevent 82
           adb -s emulator-5554 shell wm size 540x1170
           adb -s emulator-5554 shell wm density 220
-          adb -s emulator-5554 install -r android/app/build/outputs/apk/debug/Nexa-Stable-1.0.168-debug.apk
+          adb -s emulator-5554 install -r android/app/build/outputs/apk/debug/Nexa-Stable-1.0.169-debug.apk
           testapk=$(find android/app/build/outputs/apk/androidTest -name '*.apk' | head -1)
           adb -s emulator-5554 install -r "$testapk"
           adb -s emulator-5554 shell pm clear com.nexa.app

@@ -1860,13 +1860,7 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
  overflow:hidden;will-change:transform;
 }
 .nexa-split-ghost .todo-subitem__delete{visibility:hidden}
-.nexa-split-tray{position:fixed;z-index:60002;bottom:calc(92px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
- width:min(346px,calc(100vw - 24px));padding:9px 10px 11px;border-radius:22px;background:#fffdf8;
- box-shadow:0 6px 30px #392f232e;color:#60503d;pointer-events:none;text-align:center;box-sizing:border-box}
-.nexa-split-tray__caption{font-size:12px;padding:2px 4px 8px}
-.nexa-split-tray__chips{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.nexa-split-tray [data-split-drop]{padding:12px 7px;font-size:13px;font-weight:600;border-radius:14px;background:#f4eee4;border:1px dashed #c7ad87}
-.nexa-split-tray [data-split-drop].nexa-split-target{background:#5c927f;color:white;border-color:#5c927f}
+.nexa-split-insertion{position:fixed;z-index:60002;height:3px;border-radius:3px;transform:translateY(-50%);background:#77a695;box-shadow:0 0 8px #77a69550;pointer-events:none}
 .todo-item.nexa-split-target{outline:2px dashed #5c927f!important;outline-offset:2px}
 .todo-subitem.nexa-split-destination,.todo-item.nexa-split-destination{opacity:0!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){.todo-subitem.nexa-split-ready{transition:none}}

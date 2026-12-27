@@ -59,7 +59,11 @@ class ChecklistSplitProbe(private val runner: Instrumentation) {
         val partial=P(a.x+28,a.y+4)
         event(MotionEvent.ACTION_MOVE,partial);SystemClock.sleep(100)
         if(beforeDrop!=null)beforeDrop()
-        val b=point(drop)
+        val b=if(drop=="@gap") {
+            val r=eval("""(()=>{const a=document.querySelector('.todo-item[data-id="1"]').getBoundingClientRect(),b=document.querySelector('.todo-item[data-id="2"]').getBoundingClientRect();return [(a.left+a.right)/2,(a.bottom+b.top)/2,devicePixelRatio]})()""") as JSONArray
+            val origin=IntArray(2);runner.runOnMainSync{web.getLocationOnScreen(origin)}
+            P((origin[0]+r.getDouble(0)*r.getDouble(2)).toFloat(),(origin[1]+r.getDouble(1)*r.getDouble(2)).toFloat())
+        } else point(drop)
         for(i in 1..15){val f=i/15f;event(MotionEvent.ACTION_MOVE,P(partial.x+(b.x-partial.x)*f,partial.y+(b.y-partial.y)*f));SystemClock.sleep(20)}
         if(holdTarget>0)SystemClock.sleep(holdTarget)
         if(observeLanding)eval("""window.__splitFrames=[];window.__splitWatching=true;(function sample(){if(!window.__splitWatching)return;const ghost=document.querySelector('.nexa-split-ghost'),dest=document.querySelector('.nexa-split-destination');if(ghost&&dest){const r=ghost.getBoundingClientRect();window.__splitFrames.push({x:r.left,y:r.top,opacity:Number(getComputedStyle(dest).opacity),ghosts:document.querySelectorAll('.nexa-split-ghost').length});}requestAnimationFrame(sample);})();true""")
@@ -102,28 +106,25 @@ class ChecklistSplitProbe(private val runner: Instrumentation) {
             until("stationary hold safe","!editingEl && todos[0].checklist.length===3 && !document.querySelector('.nexa-split-ghost')")
             // Drag one child directly onto the other visible list.
             drag(sourceText,".todo-item[data-id='2'] .todo-item__main",beforeDrop={
-                until("ghost without mutation","!!document.querySelector('.nexa-split-ghost') && todos[0].checklist.length===3")
+                until("ghost without mutation","!!document.querySelector('.nexa-split-ghost') && !document.querySelector('.nexa-split-tray') && todos[0].checklist.length===3")
                 runner.uiAutomation.takeScreenshot()?.let { bitmap ->
                     File(runner.targetContext.filesDir,"split-drag.png").outputStream().use{bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
                     bitmap.recycle()
                 }
             },observeLanding=true)
             until("direct move and clean landing","todos.find(t=>t.id===1).checklist.length===2 && todos.find(t=>t.id===2).checklist.map(x=>x.id).join(',')==='21,12' && !document.querySelector('.nexa-split-ghost,.nexa-split-destination')")
-            // Reset isolated fixture. Move two to tomorrow, then undo second.
+            // Release back on original card before commit: cancellation, not split.
             setRows(base())
-            drag(sourceText,"[data-split-drop='tomorrow']",beforeDrop={until("tomorrow chip","!!document.querySelector('[data-split-drop=tomorrow]')")})
-            until("tomorrow created","todos.some(t=>t.id!==1&&t.id!==2&&t.checklist?.some(x=>x.id===12)&&t.text.endsWith('早'))")
-            val newId=(eval("todos.find(t=>t.id!==1&&t.id!==2).id") as Number).toLong()
-            eval("document.querySelector('.todo-item[data-id=\"1\"]')?.scrollIntoView({block:'center'});true")
-            SystemClock.sleep(300)
-            drag(".todo-item[data-id='1'] .todo-subitem[data-sub-id='13'] .todo-subitem__text","[data-split-drop='tomorrow']")
-            until("reuse tomorrow","todos.filter(t=>t.text.endsWith('早')).length===1 && todos.find(t=>t.id===$newId).checklist.map(x=>x.id).join(',')==='12,13'")
-            tap("#toast-undo")
-            until("undo child only","todos.find(t=>t.id===1).checklist.some(x=>x.id===13) && todos.find(t=>t.id===$newId).checklist.length===1")
-            setRows(base())
-            drag(sourceText,"[data-split-drop='standalone']")
-            until("standalone","todos.some(t=>t.id!==1&&t.id!==2&&t.text==='待移动'&&!t.checklist?.length) && todos.find(t=>t.id===1).checklist.length===2")
+            drag(sourceText,".todo-item[data-id='1'] .todo-item__main")
+            until("return to source cancels","todos.length===2 && todos[0].checklist.length===3 && !document.querySelector('.nexa-split-ghost,.nexa-split-insertion')")
+            // Drop into the natural gap; no action tray. Then return it using existing whole-card merge.
+            drag(sourceText,"@gap",beforeDrop={until("no tray","!!document.querySelector('.nexa-split-ghost') && !document.querySelector('.nexa-split-tray')")},observeLanding=true)
+            until("standalone in natural gap","todos.some(t=>t.id!==1&&t.id!==2&&t.text==='待移动'&&!t.checklist?.length) && todos.find(t=>t.id===1).checklist.length===2 && !document.querySelector('.nexa-split-ghost,.nexa-split-insertion')")
+            val detached=(eval("todos.find(t=>t.id!==1&&t.id!==2).id") as Number).toLong()
             until("persistent readback","JSON.stringify(todos)===localStorage.getItem('todo_glass_data')")
+            until("placed between cards","[...document.querySelectorAll('.todo-item[data-id]')].map(e=>Number(e.dataset.id)).join(',')==='1,$detached,2'")
+            drag(".todo-item[data-id='$detached'] .todo-item__text",".todo-item[data-id='1'] .todo-item__main",holdTarget=430)
+            until("drag back into source with original merge","todos.length===2 && todos.find(t=>t.id===1).checklist.length===3 && todos.find(t=>t.id===1).checklist.some(x=>x.text==='待移动')",10000)
             // Old whole-card merge remains physical: single+single, single+checklist, checklist+checklist.
             for(mode in 0..2) {
                 val a=if(mode==2) ",checklist:[{id:11,text:'甲',done:false}],checklistExpanded:false" else ""
@@ -132,7 +133,7 @@ class ChecklistSplitProbe(private val runner: Instrumentation) {
                 drag(".todo-item[data-id='1'] .todo-item__text",".todo-item[data-id='2'] .todo-item__main",holdTarget=430)
                 until("original merge mode $mode","todos.length===1 && todos[0].checklist.length===2 && !document.querySelector('.nexa-reorder-clone')",10000)
             }
-            return "PASS: Android real WebView physical touch: checkbox, single-tap edit, stationary hold, real child proxy, direct list move, tomorrow create/reuse, undo, standalone and persistent storage; original three whole-card merges."
+            return "PASS: Android real WebView physical touch: checkbox, single-tap edit, stationary hold, real child proxy, direct list move, return to source cancel, natural gap standalone, drag back, order and persistent storage; original three whole-card merges."
         } finally { runner.runOnMainSync { activity.finish() } }
     }
 }
