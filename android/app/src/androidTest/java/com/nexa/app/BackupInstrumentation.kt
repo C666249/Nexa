@@ -25,10 +25,12 @@ class BackupInstrumentation : Instrumentation() {
             return super.getSharedPreferences("fixture_${name}_$key", mode)
         }
     }
-    override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); start() }
+    private var splitProbe = false
+    override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); splitProbe = arguments?.getString("checklist_split") == "1"; start() }
     override fun onStart() {
         val result = Bundle()
         try {
+            if (splitProbe) { result.putString("stream", ChecklistSplitProbe(this).run()+"\n"); finish(Activity.RESULT_OK,result); return }
             val run = System.nanoTime()
             val source = FixtureContext(targetContext, "source-$run")
             val dest = FixtureContext(targetContext, "dest-$run")

@@ -1,0 +1,68 @@
+name: Nexa checklist split candidate emulator
+on:
+  push:
+    branches: ['fix/checklist-split-168']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Source and regression tests
+        run: |
+          set -e
+          for asset in ui/*; do cmp "$asset" "android/app/src/main/assets/${asset#ui/}"; done
+          for js in ui/*.js; do node --check "$js"; done
+          node --test tests/*.test.cjs tests/*.test.js
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Build exact candidate and Android test APK
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+      - name: Real API35 touch and old merge regression
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager 'emulator' "$image"
+          echo no | avdmanager create avd -n NexaSplitCI -k "$image" --device pixel_6
+          adb start-server
+          emulator -avd NexaSplitCI -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect > emulator.log 2>&1 &
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          for i in {1..150}; do
+            if [[ $(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
+            sleep 2
+          done
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 shell wm size 540x1170
+          adb -s emulator-5554 shell wm density 220
+          adb -s emulator-5554 install -r android/app/build/outputs/apk/debug/Nexa-Stable-1.0.168-debug.apk
+          testapk=$(find android/app/build/outputs/apk/androidTest -name '*.apk' | head -1)
+          adb -s emulator-5554 install -r "$testapk"
+          adb -s emulator-5554 shell pm clear com.nexa.app
+          adb -s emulator-5554 shell pm grant com.nexa.app android.permission.POST_NOTIFICATIONS || true
+          mkdir -p qa-artifacts
+          adb -s emulator-5554 shell am instrument -w -r -e checklist_split 1 com.nexa.app.test/com.nexa.app.BackupInstrumentation | tee qa-artifacts/result.txt
+          adb -s emulator-5554 exec-out screencap -p > qa-artifacts/final.png
+          adb -s emulator-5554 exec-out run-as com.nexa.app cat files/split-drag.png > qa-artifacts/split-drag.png || true
+          grep -q 'PASS: Android real WebView physical touch' qa-artifacts/result.txt
+          ! grep -q 'FAIL:' qa-artifacts/result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checklist-split-qa
+          path: |
+            qa-artifacts
+            emulator.log

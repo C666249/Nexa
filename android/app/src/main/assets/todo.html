@@ -6554,6 +6554,62 @@ function mergeStableTodoPair(sourceId,targetId,landing) {
 }
 document.addEventListener('nexa:todo-merge',e=>mergeStableTodoPair(e.detail?.sourceId,e.detail?.targetId,e.detail?.landing));
 
+// Child split is a separate transaction from whole-card merge.
+function applyTodoSubitemSplit(sourceId, subId, destination) {
+  if (editingEl) commitEdit();
+  const plan = window.NexaChecklistSplit?.planSplit(todos, sourceId, subId, destination);
+  if (!plan?.ok) { showToast(plan?.reason || '子项未移动'); return null; }
+  const ids = new Set([Number(plan.sourceAfter.id), Number(plan.targetAfter.id)]);
+  const originalSource = JSON.stringify(plan.sourceBefore), originalTarget = plan.targetBefore ? JSON.stringify(plan.targetBefore) : null;
+  const heights = new Map();
+  for (const row of todoListEl.querySelectorAll('.todo-item[data-id]')) {
+    if (ids.has(Number(row.dataset.id))) {
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom > 0 && rect.top < innerHeight) heights.set(Number(row.dataset.id), rect.height);
+    }
+  }
+  // The actual source and destination are persisted together or not at all.
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(plan.records)); }
+  catch (_) { showToast('移动未保存，原任务已保留'); return null; }
+  const retained = new Map([...todoListEl.querySelectorAll('.todo-item[data-id]')]
+    .filter(row => !ids.has(Number(row.dataset.id))).map(row => [String(row.dataset.id), row]));
+  for (const id of ids) clearPendingTodoTapHold(id);
+  todos = plan.records;
+  saveTodos(true);
+  render(retained);
+  updateStats();
+  const card = id => todoListEl.querySelector('.todo-item[data-id="'+id+'"]');
+  const targetCard = card(plan.targetAfter.id);
+  const dest = plan.childId == null ? targetCard : targetCard?.querySelector('.todo-subitem[data-sub-id="'+plan.childId+'"]');
+  const layout = [];
+  for (const id of ids) {
+    const node=card(id);
+    if (!node) continue;
+    const toHeight=node.getBoundingClientRect().height;
+    const oldHeight=heights.get(id);
+    if (oldHeight != null) layout.push({card:node,fromHeight:oldHeight,toHeight});
+    else if (!plan.targetBefore && id===Number(plan.targetAfter.id) && node.getBoundingClientRect().top<innerHeight) {
+      layout.push({card:node,fromHeight:0,toHeight});
+    }
+  }
+  const committedSource = JSON.stringify(plan.sourceAfter), committedTarget = JSON.stringify(plan.targetAfter);
+  showUndoToast({kind:'todo-child-split',id:plan.targetAfter.id,
+    label:destination.kind==='tomorrow'?'已移到明早清单':destination.kind==='standalone'?'已分离为单条待办':'已移入清单',
+    restore(){
+      const currentSource=todos.find(t=>Number(t.id)===Number(plan.sourceAfter.id));
+      const currentTarget=todos.find(t=>Number(t.id)===Number(plan.targetAfter.id));
+      // Never overwrite a source or destination subsequently edited by the user.
+      if(JSON.stringify(currentSource)!==committedSource||
+         JSON.stringify(currentTarget)!==committedTarget){showToast('清单已有新修改，无法安全撤销');return;}
+      const restored=todos.flatMap(t=>t===currentSource?[JSON.parse(originalSource)]:t===currentTarget?(originalTarget?[JSON.parse(originalTarget)]:[]):[t]);
+      try{localStorage.setItem(STORAGE_KEY,JSON.stringify(restored));}
+      catch(_){showToast('撤销未保存');return;}
+      todos=restored;saveTodos(true);render();updateStats();showToast('已撤销移动');
+    }
+  });
+  return {dest:dest||targetCard||null,layout};
+}
+
 function checklistProgress(todo) {
   const items = Array.isArray(todo && todo.checklist) ? todo.checklist : [];
   return { done: items.filter(function(item) { return !!item.done; }).length, total: items.length };
@@ -13054,6 +13110,8 @@ loadNotes();
 <script src="nexa-space.js"></script>
 <script src="nexa-toolbar.js"></script>
 <script src="nexa-motion.js"></script>
+<script src="nexa-checklist-split.js"></script>
+<script>window.addEventListener("DOMContentLoaded",function(){NexaChecklistSplit.install(todoListEl,applyTodoSubitemSplit);},{once:true});</script>
 <script src="nexa-mindspace.js"></script>
 <script src="nexa-timeline.js"></script>
 <script src="nexa-shell.js"></script>
