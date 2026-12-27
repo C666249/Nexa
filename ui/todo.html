@@ -834,6 +834,7 @@ body {
   background:rgba(255,255,255,.78); color:#39332e; font:500 14px/1.45 inherit;
   padding:10px 12px; transition:border-color .2s ease, box-shadow .2s ease;
 }
+.todo-create-title::placeholder {color:var(--text-muted,#9c9182);opacity:1;}
 .todo-create-title:focus,.todo-create-items:focus { border-color:rgba(54,178,164,.48); box-shadow:0 0 0 3px rgba(54,178,164,.08); }
 .todo-create-items { min-height:128px; resize:none; }
 .todo-create-checklist-fields { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows 360ms cubic-bezier(.20,.80,.20,1),opacity 220ms ease; pointer-events:none; }
@@ -3234,11 +3235,11 @@ button.icon:active,
         </div>
       </div>
     </header>
-    <nav class="tabs-wrap">
-    <div class="tab active" data-tab="all">全部<span class="count" id="tab-all-count">0</span></div>
-    <div class="tab" data-tab="pending">未完成<span class="count" id="tab-pending-count">0</span></div>
-    <div class="tab" data-tab="in-progress">进行中<span class="count" id="tab-in-progress-count">0</span></div>
-    <div class="tab" data-tab="completed">已完成<span class="count" id="tab-completed-count">0</span></div>
+    <nav class="tabs-wrap" role="radiogroup" aria-label="待办状态筛选">
+    <div class="tab active" data-tab="all" role="radio" aria-checked="true" tabindex="0">全部<span class="count" id="tab-all-count">0</span></div>
+    <div class="tab" data-tab="pending" role="radio" aria-checked="false" tabindex="-1">未完成<span class="count" id="tab-pending-count">0</span></div>
+    <div class="tab" data-tab="in-progress" role="radio" aria-checked="false" tabindex="-1">进行中<span class="count" id="tab-in-progress-count">0</span></div>
+    <div class="tab" data-tab="completed" role="radio" aria-checked="false" tabindex="-1">已完成<span class="count" id="tab-completed-count">0</span></div>
   </nav>
   </div>
 
@@ -3783,7 +3784,9 @@ const searchHistoryList = document.getElementById('searchHistoryList');
 const fabBtn = document.getElementById('fab');
 const fabRecycleBtn = document.getElementById('fabRecycle');
 const toastEl = document.getElementById('toast');
-const tabs = document.querySelectorAll('.tab');
+const tabs = document.querySelectorAll('.tabs-wrap .tab');
+const todoTabsWrap = document.querySelector('.tabs-wrap');
+let todoTabJelly = null;
 const completedCountEl = document.getElementById('completed-count');
 const totalCountEl = document.getElementById('total-count');
 const recycleModal = document.getElementById('recycleModal');
@@ -7790,9 +7793,9 @@ window.__focusTodoFromNative = function(id) {
   // Reminder targets are an explicit route, not a hint. Override the last-opened surface first.
   if (window.NexaShell) window.NexaShell.navigate('todo');
   else if (typeof currentMode !== 'undefined' && currentMode !== 'todo') applyMode('todo');
-  currentTab = 'all'; selectedCategory = '全部'; searchQuery = ''; searchInput.value = '';
+  setTodoFilterTab(document.querySelector('.tabs-wrap .tab[data-tab="all"]'), {snap:true});
+  selectedCategory = '全部'; searchQuery = ''; searchInput.value = '';
   searchClear.classList.remove('visible'); searchIcon.style.display = '';
-  tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === 'all'));
   renderCategoryBar(); render();
   setTimeout(function() {
     var el = todoListEl.querySelector('[data-id="'+id+'"]');
@@ -7898,9 +7901,17 @@ document.getElementById('noteSearchScopeMenu')?.addEventListener('click',functio
   syncNoteSearchModeUi();closeNoteSearchModeDrawer();renderNoteList();
 });
 
+// Use the device's local date, not UTC or a reminder's scheduled date.
+function defaultTodoChecklistTitle(date = new Date()) {
+  const period = date.getHours() < 12 ? '早' : date.getHours() < 18 ? '中' : '晚';
+  return (date.getMonth() + 1) + '.' + date.getDate() + period;
+}
+
 function setTodoCreateMode(mode) {
   todoCreateMode = mode === 'checklist' ? 'checklist' : 'single';
   const expanded = todoCreateMode === 'checklist';
+  // A placeholder is only a suggestion; never overwrite a user-entered title.
+  todoCreateTitle.placeholder = expanded ? defaultTodoChecklistTitle() : '例如：收拾行李';
   document.querySelectorAll('[data-todo-create-mode]').forEach(function(btn) {
     btn.classList.toggle('active', btn.getAttribute('data-todo-create-mode') === todoCreateMode);
   });
@@ -7948,7 +7959,8 @@ function closeTodoCreateComposer() {
 
 function submitTodoCreate() {
   if (todoCreateReminderCurtainIsOpen()) commitTodoCreateInlineReminder(false);
-  const title = String(todoCreateTitle.value || '').trim();
+  const typedTitle = String(todoCreateTitle.value || '').trim();
+  const title = typedTitle || (todoCreateMode === 'checklist' ? todoCreateTitle.placeholder : '');
   if (!title) { showToast('先写下这件事'); todoCreateTitle.focus(); return; }
   const todo = {
     id: Date.now(),
@@ -8440,19 +8452,49 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// ===== Tabs =====
-tabs.forEach(tab => {
-  tab.addEventListener('click', () => {
-    tabs.forEach(t => t.classList.remove('active'));
-    tab.classList.add('active');
-    if (currentTab !== tab.dataset.tab) {
-      for (const id of pendingTodoTapHolds.keys()) clearPendingTodoTapHold(id);
-    }
-    currentTab = tab.dataset.tab;
-    if (editingEl) commitEdit();
-    render();
+// ===== Tabs · FMV-SELECT-JELLY-001 =====
+function ensureTodoTabJelly() {
+  if (!todoTabJelly && todoTabsWrap && window.NexaMotion?.createTodoTabJelly) {
+    todoTabJelly = NexaMotion.createTodoTabJelly(todoTabsWrap, Array.from(tabs).findIndex(t => t.dataset.tab === currentTab));
+  }
+  return todoTabJelly;
+}
+function setTodoFilterTab(tab, options = {}) {
+  if (!tab) return;
+  if (currentTab !== tab.dataset.tab) {
+    for (const id of pendingTodoTapHolds.keys()) clearPendingTodoTapHold(id);
+  }
+  currentTab = tab.dataset.tab;
+  tabs.forEach(t => {
+    const active = t === tab;
+    t.classList.toggle('active', active);
+    t.setAttribute('aria-checked', active ? 'true' : 'false');
+    t.tabIndex = active ? 0 : -1;
   });
+  ensureTodoTabJelly()?.select(Array.from(tabs).indexOf(tab), options);
+}
+function activateTodoFilterTab(tab) {
+  setTodoFilterTab(tab);
+  if (editingEl) commitEdit();
+  render();
+}
+tabs.forEach(tab => tab.addEventListener('click', () => activateTodoFilterTab(tab)));
+todoTabsWrap?.addEventListener('keydown', event => {
+  const tab = event.target.closest('.tab');
+  const list = Array.from(tabs);
+  const index = list.indexOf(tab);
+  if (index < 0) return;
+  let next = index;
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % list.length;
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + list.length) % list.length;
+  else if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = list.length - 1;
+  else if (event.key !== ' ' && event.key !== 'Enter') return;
+  event.preventDefault();
+  list[next].focus();
+  activateTodoFilterTab(list[next]);
 });
+window.addEventListener('DOMContentLoaded', ensureTodoTabJelly, {once:true});
 
 
 // ===== AI Sent-message edit / copy / undo =====
@@ -9569,10 +9611,8 @@ function executeAction(action, meta) {
 
     case 'listTodos':
       if (action.filter && ['all','todo','in-progress','completed','pending'].indexOf(action.filter) !== -1) {
-        currentTab = action.filter === 'todo' ? 'pending' : action.filter;
-        document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
-        var targetTab = document.querySelector('.tab[data-tab="' + currentTab + '"]');
-        if (targetTab) targetTab.classList.add('active');
+        var targetFilter = action.filter === 'todo' ? 'pending' : action.filter;
+        setTodoFilterTab(document.querySelector('.tabs-wrap .tab[data-tab="' + targetFilter + '"]'));
         render();
         var labelMap = { pending: '未完成', 'in-progress': '进行中', completed: '已完成', all: '全部' };
         showToast('已筛选：' + (labelMap[currentTab] || currentTab));

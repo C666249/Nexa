@@ -195,11 +195,11 @@
    return;
   }
   if(kind==='todo'){
-   NexaShell.navigate('todo');currentTab='all';selectedCategory='全部';
+   NexaShell.navigate('todo');setTodoFilterTab(document.querySelector('.tabs-wrap .tab[data-tab="all"]'),{snap:true});selectedCategory='全部';
    const todo=todos.find(t=>Number(t.id)===Number(id));const ql=q.toLocaleLowerCase('zh-CN');
    const nativeHit=!!(q&&todo&&([todo.text,todo.category].concat((todo.checklist||[]).map(x=>x.text))).some(v=>String(v||'').toLocaleLowerCase('zh-CN').includes(ql)));
    searchQuery=nativeHit?q:'';searchInput.value=searchQuery;searchClear.classList.toggle('visible',!!searchQuery);searchIcon.style.display=searchQuery?'none':'';
-   tabs.forEach(t=>t.classList.toggle('active',t.dataset.tab==='all'));renderCategoryBar();render();
+   renderCategoryBar();render();
   } else {
    NexaShell.navigate('daily');
   }

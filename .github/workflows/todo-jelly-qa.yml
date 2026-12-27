@@ -1,0 +1,42 @@
+name: Nexa Todo jelly QA (candidate only)
+on:
+  push:
+    branches: ['fix/todo-tab-jelly-167']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check mirrors, syntax and regressions
+        run: |
+          set -e
+          for asset in ui/*; do cmp "$asset" "android/app/src/main/assets/${asset#ui/}"; done
+          for js in ui/*.js; do node --check "$js"; done
+          node --test tests/*.test.cjs tests/*.test.js
+      - name: Real mobile Chromium interaction
+        run: |
+          npm install --no-save --no-package-lock playwright-core@1.56.1
+          mkdir -p qa-artifacts
+          CHROME_BIN="$(command -v google-chrome)" node tests/browser/todo-tab-jelly.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nexa-todo-jelly-qa
+          path: qa-artifacts
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Android compile only
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          ./gradlew --no-daemon :app:assembleRelease

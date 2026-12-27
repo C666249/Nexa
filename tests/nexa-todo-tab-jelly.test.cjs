@@ -1,0 +1,30 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const motion=require('../ui/nexa-motion.js');
+const html=fs.readFileSync('ui/todo.html','utf8');
+const css=fs.readFileSync('ui/nexa.css','utf8');
+test('Todo status chips share one accessible selection function, keep pending hold cancellation, and mount jelly',()=>{
+ assert.match(html,/role="radiogroup" aria-label="待办状态筛选"/);
+ assert.equal((html.match(/role="radio" aria-checked=/g)||[]).length,4);
+ assert.match(html,/function setTodoFilterTab\(tab, options/);
+ assert.match(html,/currentTab !== tab.dataset.tab[\s\S]{0,180}clearPendingTodoTapHold/);
+ assert.match(html,/NexaMotion\.createTodoTabJelly/);
+ assert.match(css,/\.tabs-wrap\[data-nexa-jelly\] \.tab/);
+});
+test('Jelly springs expand selected, compress neighbors, preserve live values on retarget, and snap on reduced motion',()=>{
+ const callbacks=new Map(),props=Array.from({length:4},()=>new Map());
+ let seq=0,now=0,reduce=false; const chips=props.map(p=>({style:{setProperty:(k,v)=>p.set(k,Number(v)),removeProperty:k=>p.delete(k)}}));
+ const fake={querySelectorAll:()=>chips,setAttribute(){},removeAttribute(){}};
+ const clock={now:()=>now,request:fn=>{callbacks.set(++seq,fn);return seq},cancel:id=>callbacks.delete(id),reduced:()=>reduce};
+ const frame=()=>{now+=16;const next=[...callbacks.values()];callbacks.clear();next.forEach(fn=>fn(now));};
+ const val=i=>props[i].get('--nexa-tab-grow'),sy=i=>props[i].get('--nexa-tab-scale-y');
+ const jelly=motion.createTodoTabJelly(fake,0,clock);
+ assert.ok(val(0)>val(1));const original=val(0);
+ jelly.select(2);assert.equal(val(0),original);frame();frame();assert.ok(val(2)>.95);assert.equal(sy(2),.983);
+ const partial=val(2);jelly.select(1);assert.equal(val(2),partial);
+ for(let i=0;i<100;i++)frame();
+ assert.equal(callbacks.size,0);assert.ok(val(1)>val(0)&&val(1)>val(2));assert.equal(val(1),1.2);
+ reduce=true;jelly.select(3);assert.equal(val(3),1.2);assert.equal(callbacks.size,0);
+ jelly.destroy();assert.equal(props[0].size,0);
+});

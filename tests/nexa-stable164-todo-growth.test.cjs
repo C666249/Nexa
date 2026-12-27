@@ -7,7 +7,7 @@ function fixture(ime=false){
  const doc={activeElement:title,querySelectorAll:()=>buttons};
  const fields={classList:{toggle:(k,v)=>v?classes.add(k):classes.delete(k)},toggleAttribute:(k,v)=>v?attrs.set(k,''):attrs.delete(k),setAttribute:(k,v)=>attrs.set(k,v)};
  const overlay={classList:{contains:k=>k==='todo-ime-visible'&&ime}};
- const src=h.slice(h.indexOf('function setTodoCreateMode(mode) {'),h.indexOf('function openTodoCreateComposer(mode) {'));
+ const src=h.slice(h.indexOf('function defaultTodoChecklistTitle(date = new Date()) {'),h.indexOf('function openTodoCreateComposer(mode) {'));
  const run=new Function('document','todoCreateTitle','todoCreateItems','todoCreateChecklistFields','todoCreateOverlay','let todoCreateMode="single";'+src+';return setTodoCreateMode;')(doc,title,items,fields,overlay);
  return {run,doc,title,items,classes,attrs,calls:()=>[focusCalls,blurCalls]};
 }

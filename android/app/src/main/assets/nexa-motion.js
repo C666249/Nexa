@@ -253,6 +253,59 @@
  function enterHome(){homeEntry++;}
  function drawRings(scope){const rings=[...(scope?.querySelectorAll?.('.nexa-ring .value[data-nexa-progress]')||[])];if(!rings.length)return;const play=ringEntry!==homeEntry;ringEntry=homeEntry;rings.forEach(circle=>{const target=clamp(Number(circle.dataset.nexaProgress)||0,0,100);circle.setAttribute('stroke-dasharray',target+' 100');if(!play||reduced())return;if(typeof circle.animate==='function')circle.animate([{strokeDasharray:'0 100',opacity:.25},{strokeDasharray:target+' 100',opacity:1}],{duration:720,easing:ease.emphasized,fill:'none'});});}
 
+ // FMV-SELECT-JELLY-001, adapted from the verified Lab (5dbf564).
+ // Grow four real flex slots so neighbours yield without overlapping or escaping the header.
+ // Horizontal and vertical springs are independently delayed; a new tap retargets live values.
+ function createTodoTabJelly(container,initial=0,clock={}){
+  const items=[...(container?.querySelectorAll?.('.tab')||[])];
+  if(!items.length)return null;
+  const now=clock.now||(()=>performance.now()), request=clock.request||requestAnimationFrame,
+   cancel=clock.cancel||cancelAnimationFrame, reduce=clock.reduced||reduced;
+  const targetIndex=i=>clamp(Number(i)||0,0,items.length-1);
+  let selected=targetIndex(initial),frame=0,last=0,destroyed=false;
+  const state=items.map((_,i)=>({x:i===selected?1.2:.95,y:i===selected?1.084:.983,vx:0,vy:0,
+   tx:i===selected?1.2:.95,ty:i===selected?1.084:.983,startX:0,startY:0,k:580}));
+  container.setAttribute('data-nexa-jelly','');
+  const paint=()=>state.forEach((s,i)=>{
+   items[i].style.setProperty('--nexa-tab-grow',String(clamp(s.x,.86,1.30)));
+   items[i].style.setProperty('--nexa-tab-scale-y',String(clamp(s.y,.96,1.12)));
+  });
+  const snap=()=>{if(frame)cancel(frame);frame=0;last=0;state.forEach(s=>{s.x=s.tx;s.y=s.ty;s.vx=s.vy=0;});paint();};
+  function advance(v,d,target,k,dt,damping){
+   d+=(-k*(v-target)-2*Math.sqrt(k)*damping*d)*dt;return [v+d*dt,d];
+  }
+  const close=s=>Math.abs(s.x-s.tx)<.0008&&Math.abs(s.y-s.ty)<.0008&&Math.abs(s.vx)<.008&&Math.abs(s.vy)<.008;
+  const tick=stamp=>{
+   frame=0;if(destroyed)return;if(reduce()){snap();return;}
+   const dt=last?clamp((stamp-last)/1000,1/240,1/30):1/60;last=stamp;
+   let pending=false;
+   state.forEach(s=>{
+    if(stamp>=s.startX)[s.x,s.vx]=advance(s.x,s.vx,s.tx,s.k,dt,.75);else pending=true;
+    if(stamp>=s.startY)[s.y,s.vy]=advance(s.y,s.vy,s.ty,s.k*.72,dt,.85);else pending=true;
+   });
+   paint();if(pending||state.some(s=>!close(s)))frame=request(tick);else snap();
+  };
+  function select(index,options={}){
+   index=targetIndex(index);
+   if(index===selected&&!options.snap&&!reduce())return;
+   const running=!!frame,stamp=now();selected=index;
+   state.forEach((s,i)=>{
+    const dist=Math.abs(i-index),delay=running?0:dist*22;
+    s.tx=i===index?1.2:.95;s.ty=i===index?1.084:.983;
+    s.k=580*Math.max(.62,Math.pow(.88,dist));s.startX=stamp+delay;
+    s.startY=stamp+(running?0:delay+50);
+   });
+   if(options.snap||reduce())snap();else if(!frame){last=0;frame=request(tick);}
+  }
+  const media=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
+  const motionChanged=()=>{if(reduce())snap();};
+  media?.addEventListener?.('change',motionChanged);
+  paint();
+  return {select,destroy(){destroyed=true;if(frame)cancel(frame);media?.removeEventListener?.('change',motionChanged);
+   items.forEach(item=>{item.style.removeProperty('--nexa-tab-grow');item.style.removeProperty('--nexa-tab-scale-y');});
+   container.removeAttribute('data-nexa-jelly');}};
+ }
+
  function navIndicator(nav,active){
   if(!nav||!active)return;
   let indicator=nav.querySelector('.nexa-nav-indicator');
@@ -1206,5 +1259,5 @@
 
  function install(){if(!hasDOM()||document.__nexaMotionInstalled)return;document.__nexaMotionInstalled=true;installPressPhysics();installStateWriting();installSheets();installCollapsingSpaceHeader();installStickySearch();installLowerThirdReveal();installNotePeek();const todo=document.getElementById('todo-list');if(todo){enhanceListStack(todo);enableTodoReorder(todo);}const chips=document.getElementById('categoryScroll');if(chips)enableChipReorder(chips);const nav=document.getElementById('nexaNav');if(nav){const active=nav.querySelector('[aria-current="page"]');if(active)navIndicator(nav,active);}if(document.body.dataset.nexaPage==='home'){enterHome();mountOdometers(document.getElementById('nexaHome'));drawRings(document.getElementById('nexaHome'));}}
  if(hasDOM()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else setTimeout(install,0);}
- return {ease,reduced,captureFlow,todoLandingDuration,todoLandingPlan,todoMergeBounds,todoMergeLandingFrames,todoMergeNearViewport,todoMergeMaterialFrames,todoLiquidMergeFrames,todoLiquidCascade,todoLiquidGrowth,todoLiquidLayoutFrames,todoLiquidSpaceStart,todoMergeOutlineFrames,animateTodoCompletion,completionFlightDuration,findTodoMergeTarget,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,mergeTodoPairData,restoreTodoPairData,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
+ return {ease,reduced,captureFlow,todoLandingDuration,todoLandingPlan,todoMergeBounds,todoMergeLandingFrames,todoMergeNearViewport,todoMergeMaterialFrames,todoLiquidMergeFrames,todoLiquidCascade,todoLiquidGrowth,todoLiquidLayoutFrames,todoLiquidSpaceStart,todoMergeOutlineFrames,animateTodoCompletion,completionFlightDuration,findTodoMergeTarget,curveAway,curveReturn,favoriteCurve,softSettle,enhanceStack,enhanceListStack,animateReflow,mountOdometer,mountOdometers,enterHome,drawRings,navIndicator,createTodoTabJelly,routeAxis,markRouteMotion,scanSheets,presentSheet,showPeek,closePeek,todoEdgeScrollVelocity,anchorTodoOrder,mergeTodoPairData,restoreTodoPairData,enableTodoReorder,cancelTodoDrag:()=>cancelTodoDrag(),enableChipReorder,noteMorph,cancelNoteMorph,returnNoteMorph,forgetNoteMorph:()=>{noteReturn=null;cancelNoteMorph();},lowerThirdProgress,pdvSearchGeometry,searchIconY,searchTiming,refreshStickySearch:()=>stickySearch?.paint(),setStickySearch:(open,instant)=>stickySearch?.set(open,instant),closeStickySearch:()=>stickySearch?.close()||false,install};
 });
