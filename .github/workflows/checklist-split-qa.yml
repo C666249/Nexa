@@ -37,14 +37,26 @@ jobs:
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager 'emulator' "$image"
-          echo no | avdmanager create avd -n NexaSplitCI -k "$image" --device pixel_6
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/nexa-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n NexaSplitCI -p "$ANDROID_AVD_HOME/NexaSplitCI.avd" -k "$image" --device pixel_6
+          # Emulator 37 and avdmanager must agree on the exact AVD home.
+          test -s "$ANDROID_AVD_HOME/NexaSplitCI.avd/config.ini"
+          if [[ ! -s "$ANDROID_AVD_HOME/NexaSplitCI.ini" ]]; then
+            printf "avd.ini.encoding=UTF-8\npath=%s/NexaSplitCI.avd\ntarget=android-35\n" "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/NexaSplitCI.ini"
+          fi
+          emulator -list-avds | tee /tmp/nexa-avds.txt
+          grep -x NexaSplitCI /tmp/nexa-avds.txt
           adb start-server
           emulator -avd NexaSplitCI -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect > emulator.log 2>&1 &
-          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          emu_pid=$!
+          trap 'tail -50 emulator.log || true; adb -s emulator-5554 emu kill || true' EXIT
           for i in {1..150}; do
+            kill -0 "$emu_pid" || { cat emulator.log; exit 1; }
             if [[ $(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
             sleep 2
           done
+          test "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1
           adb -s emulator-5554 shell input keyevent 82
           adb -s emulator-5554 shell wm size 540x1170
           adb -s emulator-5554 shell wm density 220
