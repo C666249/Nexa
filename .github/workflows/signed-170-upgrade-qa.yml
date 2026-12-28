@@ -93,6 +93,7 @@ jobs:
               return False
           def has(term):
               return any(term in ((x.get("text") or "")+" "+(x.get("content-desc") or "")) for x in dump().iter("node"))
+          if tap(["跳过基础 · 直接使用"],8): time.sleep(2)
           if not tap(["Space"],20): raise SystemExit("Space entry not found")
           time.sleep(2)
           if not tap(["工具与设置"]): 
