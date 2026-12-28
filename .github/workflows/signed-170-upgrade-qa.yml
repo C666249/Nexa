@@ -84,7 +84,7 @@ jobs:
                           label=(node.get("text") or "")+" "+(node.get("content-desc") or "")
                           if any(term.lower() in label.lower() for term in labels):
                               x1,y1,x2,y2=map(int,re.findall(r"\d+",node.get("bounds","")))
-                              if x2>x1 and y2>y1:
+                              if x2>x1 and y2>y1 and (labels!=["检查更新"] or (y1>=40 and (y1+y2)//2<1030)):
                                   adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
                                   print("tapped",label,flush=True)
                                   return True
@@ -102,16 +102,21 @@ jobs:
                   print(ET.tostring(dump(),encoding="unicode"),flush=True)
                   raise SystemExit("Tools not found")
           time.sleep(2)
-          for _ in range(4):
+          adb("shell","input","swipe","270","950","270","260","420")
+          time.sleep(2)
+          for _ in range(6):
               if tap(["检查更新"],5): break
               adb("shell","input","swipe","270","950","270","260","420")
+              time.sleep(1)
           else: raise SystemExit("Check update entry not found")
           for _ in range(25):
               try:
                   if has("发现 Nexa Stable 1.0.170"): break
               except Exception: pass
               time.sleep(2)
-          else: raise SystemExit("New version dialog not found")
+          else:
+              print(ET.tostring(dump(),encoding="unicode"),flush=True)
+              raise SystemExit("New version dialog not found")
           subprocess.run("adb exec-out screencap -p > qa-evidence/update-dialog.png",shell=True,check=True)
           print("PASS: 169 real app recognizes Stable 170 from public channel",flush=True)
           assert tap(["下载并安装","继续下载","继续安装"])
