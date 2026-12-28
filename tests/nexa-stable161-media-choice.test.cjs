@@ -29,7 +29,7 @@ test('legacy specialist decision conversion uses only native ask_user, validated
 });
 test('UI connects live image content and native import preview, keeps photo bytes out of persisted history',()=>{
  a.match(j,/content:owner.inputParts\?\.length\?owner.inputParts:owner.text/);
- a.match(j,/const dedicated=!turn.importMode&&/);
+ a.match(j,/const dedicated=!packet&&!turn.importMode&&/);
  a.match(j,/importSelection\(result.proposal,cfg,token\);handedOff=true/);
  a.match(j,/if\(active\(\)&&!handedOff\)/);
  a.match(j,/NexaNative.choiceFromReply\(NexaAgentClient.nativeProfile/);

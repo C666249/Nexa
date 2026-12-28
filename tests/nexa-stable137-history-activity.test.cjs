@@ -9,7 +9,7 @@ test('passive archive saves preserve December 10; actual send moves to December 
 });
 test('only accepted send advances activity; switching and deletion reset active timestamp; archive sort independent of viewing',()=>{
  a.equal((j.match(/currentSessionSentAt=Date\.now\(\)/g)||[]).length,1);
- a.match(j,/bubble\('user',text\);currentSessionSentAt=Date.now\(\);history.push/);
+ a.match(j,/bubble\('user',text\);[^\n]*?currentSessionSentAt=Date.now\(\);history.push/);
  a.match(j,/updated:historyActivityTime\(previous,currentSessionSentAt,currentSessionId\)/);
  a.match(j,/currentSessionId=saved\?saved.id:newSession\(\).id;currentSessionSentAt=null/);
  a.match(j,/currentSessionId=newSession\(\).id;currentSessionSentAt=null;\n  closeMenu/);

@@ -22,7 +22,7 @@ function fileHarness({host=true,throws=false}={}){
  const messages={},statusNode=null,bridge=host?{createAgentFile(id){requestId=id;if(throws)throw Error('fixture');}}:null;
  const env={Date,Math,JSON,Number,Promise,String,turn,messages,statusNode,fileCallbacks:callbacks,window:{AndroidBridge:bridge},AndroidBridge:bridge,closed:false,fileSeq:0,
   panel:node,artifactMeta:new WeakMap(),document:{createElement:node},
-  setTimeout:f=>{timers.push(f);return 0;},clearTimeout(){},scroll(){},saveSession(){},statusText:t=>log.push(t),beginTool:label=>state=>log.push([label,state]),fileControls:()=>log.push('controls'),fileSuccess:(p,f)=>log.push('success:'+f)};
+  setTimeout:f=>{timers.push(f);return 0;},clearTimeout(){},promoteBrowseIfSettled(){},scroll(){},saveSession(){},statusText:t=>log.push(t),beginTool:label=>state=>log.push([label,state]),fileControls:()=>log.push('controls'),fileSuccess:(p,f)=>log.push('success:'+f)};
  vm.runInNewContext(section(' function fileCard(',' const outputHooks=')+';this.create=fileCard;',env);
  const promise=env.create('假数据','docx','合成文本',{track:true});
  return {callbacks, get id(){return requestId;},log,timers,promise,turn,line,deliver(data){const cb=callbacks.get(requestId);callbacks.delete(requestId);cb?.(data);}};

@@ -1,0 +1,8 @@
+# Nexa 170 · conversation ownership and selected quotation candidate
+
+Baseline Stable 169 f09af9c58db84f48ecb48ebcd9cabb94b21fdf99. Study Hub source reference ab0c8319dd32d933fb5ed8e7fc8c8d7c225c41f3. No stable publication or key change.
+
+- Existing execution runtime, tool transaction and native file callback remain bound to original session. While busy, an independent safe history/browse surface shows archived prose and summary labels for structured cards, draft is persisted separately, cannot send/stop/approve in unrelated session. Returning to the running session exposes the live original view. On all work/file callbacks settling, selected session upgrades to normal historical view with real cards. Existing archived cards are not reexecuted.
+- Model configuration may change during generation; accepted turn stores a fixed config for multi-step work and local reminder continuation. Existing provider protocol retained. 169 had no adjustable effort control; this candidate does not invent unsupported provider settings.
+- AI prose custom selection: single reply, grapheme-safe, custom handles and copy/quote capsule, editable quote card, stable local message/session identity, quote text treated as data separate from user instruction, edited quote keeps original. No automatic business object association for ordinary prose; original tool receipts remain distinct.
+- Existing task execution, mutation checks, approval and signature pipelines unchanged. Browser fixture exercises actual page with synthetic gateway; original Android smoke workflow remains. Candidate APK is not stable-signed for distribution. Physical device/provider verification and actual Android CI result are separate.

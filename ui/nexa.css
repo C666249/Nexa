@@ -1864,3 +1864,44 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .todo-item.nexa-split-target{outline:2px dashed #5c927f!important;outline-offset:2px}
 .todo-subitem.nexa-split-destination,.todo-item.nexa-split-destination{opacity:0!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){.todo-subitem.nexa-split-ready{transition:none}}
+
+/* Separate browsing surface; the real execution host stays mounted and inaccessible. */
+.ai-chat-modal.nexa-agent .nexa-agent-browsing #aiChatMessages,
+.ai-chat-modal.nexa-agent .nexa-agent-browsing #aiChatSuggestions,
+.ai-chat-modal.nexa-agent .nexa-agent-browsing #aiChatEditBanner,
+.ai-chat-modal.nexa-agent .nexa-agent-browsing .nexa-agent-choice-dock,
+.ai-chat-modal.nexa-agent .nexa-agent-browsing .nexa-agent-progress-dock,
+.ai-chat-modal.nexa-agent .nexa-agent-browsing .ai-chat__input-row{display:none!important}
+.nexa-agent-browse-log[hidden],.nexa-agent-browse-bar[hidden]{display:none!important}
+.nexa-agent-browse-bar{display:flex;flex-direction:column;gap:8px;padding:12px 16px;background:var(--agent-surface);border-top:1px solid #8882;flex:none}
+.nexa-agent-browse-bar small{opacity:.72}.nexa-agent-browse-bar textarea{width:100%;min-height:40px;max-height:110px;resize:vertical}
+.nexa-agent-browse-bar button{border:0;border-radius:14px;padding:10px;background:#8aa8cd26;color:inherit;font:inherit}
+.agent-text-selection-layer{position:fixed;inset:0;pointer-events:none;z-index:10001;color:#1d6ce4;--agent-ink:#3d4858;--agent-tint:#edf2fa;--agent-surface:#fff}
+.agent-text-selection-layer[hidden],.agent-text-selection-layer [hidden]{display:none!important}
+.agent-text-selection-layer.is-dark{color:#90b9ff;--agent-ink:#eef2fb;--agent-tint:#35445b;--agent-surface:#283342}
+.agent-text-selection-ink{position:absolute;inset:0;pointer-events:none}
+.agent-text-selection-mark{position:fixed;display:block;background:#77aaf24d;border-radius:0;pointer-events:none}
+.agent-text-selection-handle{position:fixed;display:block;width:30px;height:34px;transform:translate(-50%,0);padding:0;border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:grab;color:inherit;outline:0}
+.agent-text-selection-handle:active{cursor:grabbing}
+.agent-text-selection-handle span{position:absolute;top:0;width:17px;height:18px;background:currentColor;box-shadow:none}
+.agent-text-selection-layer .agent-selection-toolbar{position:fixed;display:flex;align-items:center;gap:3px;padding:4px;border-radius:999px;background:var(--agent-surface);background:color-mix(in srgb,var(--agent-surface) 90%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 3px 13px #28344825,inset 0 1px 0 #fff7;color:var(--agent-ink);pointer-events:auto}
+.agent-text-selection-layer .agent-selection-action{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;padding:5px 12px;border:0;border-radius:999px;background:transparent;color:inherit;white-space:nowrap;cursor:pointer;font-size:12px;font-weight:600;touch-action:manipulation;user-select:none}
+.agent-text-selection-layer .agent-selection-action:active{background:var(--agent-tint)}
+.agent-text-selection-layer .agent-selection-action svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
+
+/* Split hit targets away from each other even for a selection of one character. */
+.agent-text-selection-handle.start{transform:translate(-92%,0)}
+.agent-text-selection-handle.end{transform:translate(-8%,0)}
+.agent-text-selection-handle.start span{left:auto;right:2.4px;border-radius:11px 0 11px 11px}
+.agent-text-selection-handle.end span{left:2.4px;border-radius:0 11px 11px 11px}
+.agent-text-selection-handle.is-flipped span{top:14px}
+.agent-text-selection-handle.start.is-flipped span{border-radius:11px 11px 0 11px}
+.agent-text-selection-handle.end.is-flipped span{border-radius:11px 11px 11px 0}
+.agent-text-selection-layer.is-dark .agent-text-selection-mark{background:#619cf061}
+.ai-chat-modal.nexa-agent .ai-chat__msg--ai>.ai-chat__bubble{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.nexa-agent-quote{display:flex;align-items:center;gap:8px;padding:8px 12px;margin:0 14px;border-radius:15px;background:color-mix(in srgb,var(--agent-surface) 90%,#a1acdb);box-shadow:0 2px 8px #26374618;flex:none}
+.nexa-agent-quote[hidden],.nexa-agent-browsing .nexa-agent-quote{display:none!important}
+.nexa-agent-quote-label{font-size:11px;color:#607a9f}.nexa-agent-quote-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.nexa-agent-quote button{display:grid;place-items:center;width:30px;height:30px;border:0;background:none;color:inherit;padding:5px}
+.nexa-agent-quote svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.nexa-agent-sent-quote{max-width:85%;font-size:12px;opacity:.8;margin:0 0 5px;padding:6px 10px;border-left:2px solid #7898c8;white-space:pre-wrap;overflow-wrap:anywhere}

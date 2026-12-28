@@ -14,7 +14,7 @@ test('history is local semantic data and does not reexecute writes',()=>{
  assert.doesNotMatch(s,/runtime\.execute|innerHTML|createAgentFile/);
  assert.match(a,/HISTORY_KEY='nexa_agent_conversations_v1'/);
  assert.match(a,/MAX_SESSIONS=500/);
- assert.match(a,/if\(busy\|\|pending\|\|fileCallbacks\.size\)/);
+ assert.match(a,/executionLocked=\(\)=>busy\|\|!!pending\|\|fileCallbacks\.size>0/);assert.match(a,/if\(executionLocked\(\)\)\{openBrowse\(id,query\);return;\}/);
  assert.match(a,/dx>Math\.abs\(dy\)\*1\.35/);
  assert.match(a,/\.nexa-agent-page-viewport,\.ai-chat__suggestions/);
 });
