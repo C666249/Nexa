@@ -24,7 +24,7 @@ class AgentSessionProbe(private val runner: Instrumentation) {
     private fun until(name:String, js:String, millis:Long=10000) {
         val stop=SystemClock.uptimeMillis()+millis
         while(SystemClock.uptimeMillis()<stop){if(eval(js)==true)return;SystemClock.sleep(80)}
-        error("Timed out $name: "+eval("document.body.innerText.slice(-500)"))
+        val detail=eval("JSON.stringify({agent:document.querySelector('#aiChatModal')?.className,selection:document.querySelector('.agent-text-selection-layer')?.hidden,toolbar:document.querySelector('.agent-selection-toolbar')?.hidden,quote:document.querySelector('.nexa-agent-quote')?.hidden,touches:window.qaTouches||[]})");error("Timed out $name: $detail")
     }
     private fun tap(selector:String,hold:Long=35) {
         val q=JSONObject.quote(selector)
@@ -60,9 +60,9 @@ class AgentSessionProbe(private val runner: Instrumentation) {
             check(checked==true){"archive owner mismatch"}
             history();eval("Array.from(document.querySelectorAll('.nexa-agent-history-item')).find(x=>x.textContent.includes('执行中任务')).dataset.qaRun='1';true");tap("[data-qa-run='1']");SystemClock.sleep(500)
             eval("Array.from(document.querySelectorAll('#aiChatMessages .ai-chat__msg--ai .ai-chat__bubble')).at(-1).dataset.qaReply='1';true");tap("[data-qa-reply='1']",600)
-            until("quote selection","!document.querySelector('.agent-text-selection-layer').hidden");tap(".agent-selection-toolbar button:last-child")
+            until("quote selection","!document.querySelector('.agent-text-selection-layer').hidden");until("quote toolbar real geometry","(()=>{const b=document.querySelector('.agent-selection-toolbar button:last-child');if(!b||b.closest('[hidden]'))return false;const r=b.getBoundingClientRect(),e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return r.width>0&&r.height>0&&(e===b||b.contains(e))})()");eval("window.qaTouches=[];for(const type of ['pointerdown','pointerup','click','touchstart','touchend'])document.addEventListener(type,e=>qaTouches.push([e.type,e.target?.className,e.clientX,e.clientY]),true);true");tap(".agent-selection-toolbar button:last-child")
             until("quote attached","!document.querySelector('.nexa-agent-quote').hidden&&!!document.querySelector('.nexa-agent-quote-text').textContent")
             return "PASS: Android real WebView Agent session isolation, physical navigation, model-next-round and quote selection"
-        }finally{runner.runOnMainSync{activity.finish()}}
+        }catch(e:Throwable){runCatching{val bitmap=runner.uiAutomation.takeScreenshot();if(bitmap!=null){java.io.File(runner.targetContext.filesDir,"agent-session-failure.png").outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()}};throw e}finally{runner.runOnMainSync{activity.finish()}}
     }
 }

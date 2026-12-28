@@ -1905,3 +1905,5 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .nexa-agent-quote button{display:grid;place-items:center;width:30px;height:30px;border:0;background:none;color:inherit;padding:5px}
 .nexa-agent-quote svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;fill:none}
 .nexa-agent-sent-quote{max-width:85%;font-size:12px;opacity:.8;margin:0 0 5px;padding:6px 10px;border-left:2px solid #7898c8;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.agent-text-selection-layer .agent-selection-toolbar,.agent-text-selection-layer .agent-selection-action{touch-action:none;-webkit-touch-callout:none}

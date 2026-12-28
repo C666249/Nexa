@@ -169,9 +169,16 @@ function bindSelection(container,{toolbar,buttonCopy,buttonQuote,resolve,onQuote
  container.addEventListener('scroll',()=>{if(hold)stopHold();if(current)paint()},{passive:true});
  root.addEventListener('resize',()=>{if(current)paint()},{passive:true});
  root.visualViewport?.addEventListener('resize',()=>{if(current)paint()},{passive:true});
- toolbar.addEventListener('pointerdown',e=>e.preventDefault());
+ // Native WebView may suppress synthesized click after preventDefault on touch.
+ // Own a bounded pointer tap and dispatch exactly once; movement/cancel never activates.
+ let actionTap=null;
+ toolbar.addEventListener('pointerdown',e=>{e.preventDefault();const b=e.target.closest('button');if(e.pointerType==='touch'&&b&&e.isPrimary){actionTap={id:e.pointerId,b,x:e.clientX,y:e.clientY};try{b.setPointerCapture(e.pointerId)}catch(_){}}});
+ toolbar.addEventListener('pointermove',e=>{if(actionTap?.id===e.pointerId&&Math.hypot(e.clientX-actionTap.x,e.clientY-actionTap.y)>9)actionTap=null;});
+ toolbar.addEventListener('pointercancel',()=>{actionTap=null});
+ toolbar.addEventListener('lostpointercapture',()=>{actionTap=null});
+ toolbar.addEventListener('pointerup',e=>{const a=actionTap;actionTap=null;if(!a||a.id!==e.pointerId||!current||Math.hypot(e.clientX-a.x,e.clientY-a.y)>9)return;const r=a.b.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;e.preventDefault();e.stopPropagation();a.b.click();});
  function selected(){return current?.text.slice(current.lo,current.hi)||''}
- buttonCopy.onclick=async()=>{const value=selected();if(!value.trim())return;const ok=await copy(value);clear();notice(ok?'已复制':'复制失败，请检查浏览器权限')};
+ buttonCopy.onclick=async()=>{const value=selected();if(!value.trim())return;clear();const ok=await copy(value);notice(ok?'已复制':'复制失败，请检查浏览器权限')};
  buttonQuote.onclick=()=>{const text=selected();if(!text.trim())return;if(text.length>6000){notice('请选择不超过 6000 字的片段');return}onQuote({text,origin:current.origin,start:current.lo,end:current.hi});clear()};
  function validates(q){if(!q?.origin||typeof q.text!=='string'||!Number.isSafeInteger(q.start)||!Number.isSafeInteger(q.end)||q.start<0||q.end<=q.start)return false;const candidates=[...container.querySelectorAll('.ai-chat__msg--ai > .ai-chat__bubble')].filter(b=>{const o=resolve(b);return o?.sessionId===q.origin.sessionId&&o?.messageId===q.origin.messageId});if(candidates.length!==1)return false;const src=map(candidates[0]);return q.end<=src.text.length&&snap(src,q.start)===q.start&&snap(src,q.end)===q.end&&src.text.slice(q.start,q.end)===q.text;}
  return {clear,hasSelection:()=>!!current,validates};

@@ -3,7 +3,7 @@ const js=fs.readFileSync('ui/nexa-agent.js','utf8'),sel=fs.readFileSync('ui/nexa
 test('active execution owner never changes on browse, and browsing cannot send or stop',()=>{
  const browse=js.slice(js.indexOf('function openBrowse'),js.indexOf('function closeBrowse'));
  assert.doesNotMatch(browse,/currentSessionId\s*=(?!=)|runtime\.clear|turn\s*=|generation\+\+/);
- assert.match(js,/executionLocked=\(\)=>busy\|\|!!pending\|\|fileCallbacks\.size>0/);
+ assert.match(js,/executionLocked=\(\)=>busy\|\|!!pending\|\|fileCallbacks\.size>0\|\|asyncArtifactJobs>0/);
  assert.match(js,/if\(executionLocked\(\)\)\{openBrowse\(id,query\);return;\}/);
  assert.match(js,/configOpen\|\|browseView\)return;if\(busy\)/);
  assert.match(js,/choiceDock\.inert=true/);
