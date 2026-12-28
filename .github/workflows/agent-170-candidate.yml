@@ -77,17 +77,35 @@ jobs:
           adb -s emulator-5554 install -r android/app/build/outputs/apk/debug/Nexa-Stable-1.0.170-debug.apk
           testapk=$(find android/app/build/outputs/apk/androidTest -name '*.apk' | head -1)
           adb -s emulator-5554 install -r "$testapk"
-          adb -s emulator-5554 shell pm clear com.nexa.app
-          adb -s emulator-5554 shell pm grant com.nexa.app android.permission.POST_NOTIFICATIONS || true
           mkdir -p qa-artifacts
+          # Collect independent probes before deciding the release gate. This avoids
+          # a slow initial WebView or Android system window starving the other probe.
+          prepare_app() {
+            adb -s emulator-5554 shell am force-stop com.nexa.app || true
+            adb -s emulator-5554 shell pm clear com.nexa.app
+            adb -s emulator-5554 shell pm grant com.nexa.app android.permission.POST_NOTIFICATIONS || true
+            adb -s emulator-5554 shell wm dismiss-keyguard || true
+            adb -s emulator-5554 shell input keyevent 82
+            sleep 8
+          }
+          prepare_app
+          set +e
+          adb -s emulator-5554 shell am instrument -w -r -e agent_session 1 com.nexa.app.test/com.nexa.app.BackupInstrumentation | tee qa-artifacts/agent.txt
+          agent_result=${PIPESTATUS[0]}
+          set -e
+          adb -s emulator-5554 exec-out run-as com.nexa.app cat files/agent-session-failure.png > qa-artifacts/agent-failure.png || true
+          adb -s emulator-5554 exec-out screencap -p > qa-artifacts/agent-end.png
+          prepare_app
+          set +e
           adb -s emulator-5554 shell am instrument -w -r -e checklist_split 1 com.nexa.app.test/com.nexa.app.BackupInstrumentation | tee qa-artifacts/result.txt
+          split_result=${PIPESTATUS[0]}
+          set -e
           adb -s emulator-5554 exec-out screencap -p > qa-artifacts/final.png
           adb -s emulator-5554 exec-out run-as com.nexa.app cat files/split-drag.png > qa-artifacts/split-drag.png || true
-          grep -q 'PASS: Android real WebView physical touch' qa-artifacts/result.txt
-          adb -s emulator-5554 shell pm clear com.nexa.app
-          adb -s emulator-5554 shell am instrument -w -r -e agent_session 1 com.nexa.app.test/com.nexa.app.BackupInstrumentation | tee qa-artifacts/agent.txt
-          adb -s emulator-5554 exec-out run-as com.nexa.app cat files/agent-session-failure.png > qa-artifacts/agent-failure.png || true
+          test "$agent_result" = 0
+          test "$split_result" = 0
           grep -q 'PASS: Android real WebView Agent session isolation' qa-artifacts/agent.txt
+          grep -q 'PASS: Android real WebView physical touch' qa-artifacts/result.txt
           ! grep -q 'FAIL:' qa-artifacts/agent.txt
           ! grep -q 'FAIL:' qa-artifacts/result.txt
       - uses: actions/upload-artifact@v4
