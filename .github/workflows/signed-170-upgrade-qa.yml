@@ -80,7 +80,7 @@ jobs:
               while time.time()<until:
                   try:
                       root=dump()
-                      for node in root.iter("node"):
+                      for node in sorted(root.iter("node"), key=lambda n: (n.get("clickable")!="true", -int((re.findall(r"\d+",n.get("bounds","")) or ["0","0"])[1]))):
                           label=(node.get("text") or "")+" "+(node.get("content-desc") or "")
                           if any(term.lower() in label.lower() for term in labels):
                               x1,y1,x2,y2=map(int,re.findall(r"\d+",node.get("bounds","")))
@@ -97,7 +97,9 @@ jobs:
           time.sleep(2)
           if not tap(["工具与设置"]): 
               adb("shell","input","swipe","270","900","270","250","420")
-              assert tap(["工具与设置"])
+              if not tap(["工具与设置"]):
+                  print(ET.tostring(dump(),encoding="unicode"),flush=True)
+                  raise SystemExit("Tools not found")
           time.sleep(2)
           for _ in range(4):
               if tap(["检查更新"],5): break
