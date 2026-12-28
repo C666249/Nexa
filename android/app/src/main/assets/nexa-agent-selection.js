@@ -173,7 +173,8 @@ function bindSelection(container,{toolbar,buttonCopy,buttonQuote,resolve,onQuote
  function selected(){return current?.text.slice(current.lo,current.hi)||''}
  buttonCopy.onclick=async()=>{const value=selected();if(!value.trim())return;const ok=await copy(value);clear();notice(ok?'已复制':'复制失败，请检查浏览器权限')};
  buttonQuote.onclick=()=>{const text=selected();if(!text.trim())return;if(text.length>6000){notice('请选择不超过 6000 字的片段');return}onQuote({text,origin:current.origin,start:current.lo,end:current.hi});clear()};
- return {clear,hasSelection:()=>!!current};
+ function validates(q){if(!q?.origin||typeof q.text!=='string'||!Number.isSafeInteger(q.start)||!Number.isSafeInteger(q.end)||q.start<0||q.end<=q.start)return false;const candidates=[...container.querySelectorAll('.ai-chat__msg--ai > .ai-chat__bubble')].filter(b=>{const o=resolve(b);return o?.sessionId===q.origin.sessionId&&o?.messageId===q.origin.messageId});if(candidates.length!==1)return false;const src=map(candidates[0]);return q.end<=src.text.length&&snap(src,q.start)===q.start&&snap(src,q.end)===q.end&&src.text.slice(q.start,q.end)===q.text;}
+ return {clear,hasSelection:()=>!!current,validates};
 }
 
 root.NexaAgentSelection=Object.freeze({bindSelection});

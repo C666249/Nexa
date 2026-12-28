@@ -22,5 +22,7 @@ test('quoted evidence has independent frozen origin and never becomes the user d
  assert.match(js,/const dedicated=!packet&&!turn\.importMode/);
  assert.match(sel,/Intl\.Segmenter/);
  assert.match(sel,/start:current\.lo,end:current\.hi/);
+ assert.match(js,/selectionUI\?\.validates\(currentQuote\)/);
+ assert.match(sel,/src\.text\.slice\(q\.start,q\.end\)===q\.text/);
  assert.doesNotMatch(sel,/getSelection\(\)\.addRange/);
 });
