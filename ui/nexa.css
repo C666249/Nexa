@@ -1876,7 +1876,7 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .nexa-agent-browse-bar{display:flex;flex-direction:column;gap:8px;padding:12px 16px;background:var(--agent-surface);border-top:1px solid #8882;flex:none}
 .nexa-agent-browse-bar small{opacity:.72}.nexa-agent-browse-bar textarea{width:100%;min-height:40px;max-height:110px;resize:vertical}
 .nexa-agent-browse-bar button{border:0;border-radius:14px;padding:10px;background:#8aa8cd26;color:inherit;font:inherit}
-.agent-text-selection-layer{position:fixed;inset:0;pointer-events:none;z-index:10001;color:#1d6ce4;--agent-ink:#3d4858;--agent-tint:#edf2fa;--agent-surface:#fff}
+.agent-text-selection-layer{position:fixed;inset:0;pointer-events:none;z-index:70001;color:#1d6ce4;--agent-ink:#3d4858;--agent-tint:#edf2fa;--agent-surface:#fff}
 .agent-text-selection-layer[hidden],.agent-text-selection-layer [hidden]{display:none!important}
 .agent-text-selection-layer.is-dark{color:#90b9ff;--agent-ink:#eef2fb;--agent-tint:#35445b;--agent-surface:#283342}
 .agent-text-selection-ink{position:absolute;inset:0;pointer-events:none}
