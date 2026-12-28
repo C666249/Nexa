@@ -71,7 +71,7 @@ jobs:
           adb exec-out screencap -p > qa-evidence/169.png
           cat > /tmp/nexa-update-ui.py <<'PY'
           import subprocess, time, re, xml.etree.ElementTree as ET
-          def adb(*args): return subprocess.run(["adb",*args],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,check=True).stdout
+          def adb(*args): return subprocess.run(["adb",*args],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,check=True,timeout=15).stdout
           def dump():
               adb("shell","uiautomator","dump","/sdcard/nexa-test.xml")
               return ET.fromstring(adb("shell","cat","/sdcard/nexa-test.xml"))
@@ -120,16 +120,18 @@ jobs:
           subprocess.run("adb exec-out screencap -p > qa-evidence/update-dialog.png",shell=True,check=True)
           print("PASS: 169 real app recognizes Stable 170 from public channel",flush=True)
           assert tap(["下载并安装","继续下载","继续安装"])
-          for _ in range(90):
+          for _ in range(28):
               try:
                   result=adb("shell","dumpsys","package","com.nexa.app")
                   if "versionCode=170 " in result:
                       print("PASS: native in-app update installed 170",flush=True)
                       break
-                  tap(["Install","安装"],5)
+                  tap(["Install","安装","Update","更新"],5)
               except Exception: pass
               time.sleep(2)
-          else: raise SystemExit("Native installation not observed")
+          else:
+              print(ET.tostring(dump(),encoding="unicode"),flush=True)
+              raise SystemExit("Native installation not observed")
           PY
           set +e
           python /tmp/nexa-update-ui.py 2>&1 | tee qa-evidence/in-app-update.txt
