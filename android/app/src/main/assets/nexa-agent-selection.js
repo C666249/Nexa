@@ -18,32 +18,32 @@ function bindSelection(container,{toolbar,buttonCopy,buttonQuote,resolve,onQuote
   const w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.nodeValue&&n.parentElement&&!skip(n.parentElement)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT});
   const rows=[];let text='',previous=null;
   while(w.nextNode()){
-   const node=w.currentNode;if(!node.length)continue;
+   const node=w.currentNode;if(!node.length)continue;const g=document.createRange();g.selectNodeContents(node);if(![...g.getClientRects()].some(r=>r.width>.25&&r.height>.25))continue;
    const block=node.parentElement.closest('p,li,blockquote,h1,h2,h3,h4,td,th,pre')||b;
    if(previous&&block!==previous)text+='\n';
    rows.push({node,block,start:text.length,end:text.length+node.length});text+=node.data;previous=block;
   }
   return {rows,text}
  }
- function snap(c,i){
-  i=Math.max(0,Math.min(c.text.length,i));
-  // Avoid splitting UTF-16 surrogate pairs or combining/emoji grapheme sequences.
-  if(typeof Intl.Segmenter==='function'){
-   const segment=new Intl.Segmenter('zh',{granularity:'grapheme'}).segment(c.text).containing(Math.min(i,Math.max(0,c.text.length-1)));
-   if(segment&&i>segment.index&&i<segment.index+segment.segment.length)i=i-segment.index<segment.index+segment.segment.length-i?segment.index:segment.index+segment.segment.length;
-  }else if(i>0&&i<c.text.length&&/[\uDC00-\uDFFF]/.test(c.text[i]))i++;
-  return i
+ // Fallback segmentation for WebViews missing Intl.Segmenter. It keeps
+ // combining marks, variation selectors, emoji modifiers, ZWJ and flag pairs.
+ function boundaries(text){
+  if(typeof Intl.Segmenter==='function'){const a=[...new Intl.Segmenter('zh',{granularity:'grapheme'}).segment(text)].map(v=>v.index);a.push(text.length);return a}
+  const out=[0];let index=0,join=false,flags=0;
+  for(const c of text){const cp=c.codePointAt(0),flag=cp>=0x1f1e6&&cp<=0x1f1ff,ext=/\p{Mark}/u.test(c)||cp===0xfe0f||cp===0xfe0e||(cp>=0x1f3fb&&cp<=0x1f3ff),zwj=cp===0x200d;if(index&&!ext&&!join&&!zwj&&!(flag&&flags%2===1))out.push(index);join=zwj;flags=flag?flags+1:0;index+=c.length}
+  if(out.at(-1)!==text.length)out.push(text.length);return out
  }
- function fromPoint(c,x,y){
+ function snap(c,i){i=Math.max(0,Math.min(c.text.length,i));const edges=c.edges||(c.edges=boundaries(c.text));let prev=0;for(const at of edges){if(at>=i)return i-prev<=at-i?prev:at;prev=at}return c.text.length}
+ function fromPoint(c,x,y,skipCaret=false){
   const p=document.caretRangeFromPoint?.(x,y),pos=p?{offsetNode:p.startContainer,offset:p.startOffset}:document.caretPositionFromPoint?.(x,y);
   let row=c.rows.find(r=>r.node===pos?.offsetNode);
-  if(row)return snap(c,row.start+pos.offset);
+  if(row&&!skipCaret)return snap(c,row.start+pos.offset);
   // Pointer between paragraphs, beyond an edge or over a neighbouring reply.
   // Select the nearest actual glyph in this reply; never another message.
   let nearest=null,best=Infinity;const range=document.createRange();
   for(const r of c.rows){
    range.selectNodeContents(r.node);for(const rect of range.getClientRects()){
-    const dy=y<rect.top?rect.top-y:y>rect.bottom?y-rect.bottom:0,dx=x<rect.left?rect.left-x:x>rect.right?x-rect.right:0;
+    const clip=container.getBoundingClientRect();if(rect.bottom<=clip.top||rect.top>=clip.bottom||rect.right<=clip.left||rect.left>=clip.right)continue;const dy=y<rect.top?rect.top-y:y>rect.bottom?y-rect.bottom:0,dx=x<rect.left?rect.left-x:x>rect.right?x-rect.right:0;
     const d=dy*dy*4+dx*dx;if(d<best){nearest=r;best=d}
    }
   }
@@ -60,20 +60,18 @@ function bindSelection(container,{toolbar,buttonCopy,buttonQuote,resolve,onQuote
  function releaseDrag(){drag=null;last=null;if(raf)cancelAnimationFrame(raf);raf=0}
  function clear(){stopHold();releaseDrag();current=null;overlay.hidden=true;ink.replaceChildren();left.hidden=right.hidden=true;toolbar.hidden=true}
  function words(c,i){
-  let start=i,end=i+1;
-  if(typeof Intl.Segmenter==='function'){
-   const segment=new Intl.Segmenter('zh',{granularity:'word'}).segment(c.text).containing(Math.min(i,c.text.length-1));
-   if(segment){start=segment.index;end=segment.index+segment.segment.length}
-  }else{while(start>0&&/[A-Za-z0-9]/.test(c.text[start-1]))start--;while(end<c.text.length&&/[A-Za-z0-9]/.test(c.text[end]))end++}
-  start=snap(c,start);end=snap(c,end);
-  if(start===end)end=snap(c,Math.min(c.text.length,start+1));
+  const right=Math.max(0,Math.min(c.text.length-1,i));let start=right,end=right+1;
+  if(typeof Intl.Segmenter==='function'){const segment=new Intl.Segmenter('zh',{granularity:'word'}).segment(c.text).containing(right);if(segment){start=segment.index;end=segment.index+segment.segment.length}}
+  else {while(start>0&&/[A-Za-z0-9]/.test(c.text[start-1])&&/[A-Za-z0-9]/.test(c.text[start]))start--;while(end<c.text.length&&/[A-Za-z0-9]/.test(c.text[end])&&/[A-Za-z0-9]/.test(c.text[right]))end++}
+  const edges=c.edges||(c.edges=boundaries(c.text));start=edges.filter(v=>v<=start).at(-1)??0;end=edges.find(v=>v>=end)??c.text.length;
+  if(end<=start){const pos=edges.indexOf(start);if(pos>0)start=edges[pos-1];else end=edges[1]??0}
   return [start,end]
  }
  function start(b,x,y){
   const c=map(b);if(!c.text.trim()||!enabled())return;
   const i=fromPoint(c,x,y),[lo,hi]=words(c,i);current={...c,body:b,lo,hi,origin:resolve(b)};
   overlay.classList.toggle('is-dark',!!b.closest('.nexa-agent.agent-dark')||document.body.classList.contains('dark'));
-  overlay.hidden=false;paint()
+  overlay.hidden=false;paint();if(toolbar.hidden){const [a,z]=words(current,fromPoint(current,x,y,true));current.lo=a;current.hi=z;paint();}if(toolbar.hidden){clear();}
  }
  function rectAt(c,offset,end=false){
   let r=c.rows.find(r=>end?offset>r.start&&offset<=r.end:offset>=r.start&&offset<r.end);
@@ -128,7 +126,7 @@ function bindSelection(container,{toolbar,buttonCopy,buttonQuote,resolve,onQuote
     e.style.top=Math.max(clip.top,Math.min(clip.bottom-35,top))+'px'
    }
   }
-  toolbar.hidden=!!drag||!rects.length;
+  overlay.dataset.geometry=JSON.stringify({lo:c.lo,hi:c.hi,length:c.text.length,rects:rects.length,lines:lines.length,clip:{left:clip.left,top:clip.top,right:clip.right,bottom:clip.bottom}});toolbar.hidden=!!drag||!rects.length;
   if(!toolbar.hidden){
    let top=Math.min(...rects.map(r=>r.t))-toolbar.offsetHeight-12;
    if(top<clip.top+5)top=Math.max(...rects.map(r=>r.bb))+30;
