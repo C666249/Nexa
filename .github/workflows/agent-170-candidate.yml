@@ -24,6 +24,7 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright
           CHROME_BIN="$(command -v google-chrome)" node tools/agent-session-170-browser.cjs
+          CHROME_BIN="$(command -v google-chrome)" node tools/agent-session-170-boundaries.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

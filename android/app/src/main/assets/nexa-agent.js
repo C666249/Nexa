@@ -1054,7 +1054,7 @@
   busy=on;syncLatestButton();plus.disabled=on||!!activePick;if(on)toggleAttachment(false);if(!on&&turn){turn.inputParts=null;turn.inputMessage=null;}syncComposer();providerBtn.disabled=false;
   if(!on){finishRequestStage('unknown');retireTrace();clearStatus();discardPreview();saveSession();scroll();queueMicrotask(promoteBrowseIfSettled);return;}
   const d=traceSurface();if(!d)return;statusNode=d.querySelector('summary');
-  const waiting=!text||/等待你/.test(text);if(waiting)pauseTraceClock();else resumeTraceClock();
+  const waiting=!text||/等待你/.test(text);if(browseView)browseStatus.textContent=waiting?'原会话等待你操作 · 返回处理':'原会话继续处理 · 本会话暂不可发送';if(waiting)pauseTraceClock();else resumeTraceClock();
   if(!statusTimer)statusTimer=setInterval(paintStatusTime,100);paintStatusTime();
   statusText(text||'等待你的选择');if(waiting)trace(text?'等待你的确认':'等待你的选择');statusNode.classList.toggle('awaiting-choice',waiting);syncLatestButton();scroll();
  }
@@ -2458,7 +2458,7 @@
  function onClose(afterClose){
   finishSessionDissolve?.();latestEpoch++;resetLatestIntent();cancelLatestMotion();setLatestVisibility(false);
   NexaAgentOutput.closeExpanded?.();
-  if(closed)return;if(browseView&&!closeBrowse())return;clearQuote();pauseWork();modal.classList.add('agent-closing');toggleAttachment(false);closeReader();closeDrawer();closed=true;discardPreview();window.NexaAgentRich?.stop();const token=++lifecycle;generation++;aborter?.abort();aborter=null;finishRequestStage('cancelled');if(pending)pending.cancel();setBusy(false);
+  if(closed)return;if(browseView&&executionLocked()){closeBrowse();feedback('原任务仍在当前会话继续');return;}if(browseView&&!closeBrowse())return;clearQuote();pauseWork();modal.classList.add('agent-closing');toggleAttachment(false);closeReader();closeDrawer();closed=true;discardPreview();window.NexaAgentRich?.stop();const token=++lifecycle;generation++;aborter?.abort();aborter=null;finishRequestStage('cancelled');if(pending)pending.cancel();setBusy(false);
   closeMenu();clearEdit();closeConfig(true,false);keyInput.value='';clearTimeout(noticeTimer);notice.classList.remove('visible');
   if(modal.contains(document.activeElement))document.activeElement.blur();
   drag=null;sheet.classList.remove('agent-dragging');void sheet.offsetWidth;modal.classList.remove('agent-open');sheet.inert=true;
