@@ -42,6 +42,8 @@ with apk.open("rb") as stream:
     digest = hashlib.file_digest(stream, "sha256").hexdigest()
 notes_file = Path("release-notes") / f"{code}.md"
 release_notes = notes_file.read_text(encoding="utf-8").strip() if notes_file.exists() else ""
+if slug == "nexa" and code >= 171 and not release_notes:
+    raise SystemExit("Stable releases from Nexa 171 must provide release-notes/<versionCode>.md")
 if len(release_notes) > 1200:
     raise SystemExit("Stable update notes exceed 1200 characters")
 manifest = dict(
