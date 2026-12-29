@@ -47,37 +47,58 @@ internal object NexaStableUpdater {
     private val versionPattern = Regex("""[0-9]+\.[0-9]+\.[0-9]+""")
     private val busy = AtomicBoolean()
 
-    private data class Release(val name: String, val code: Long, val url: String, val size: Long, val sha: String)
+    internal data class Release(val name: String, val code: Long, val url: String, val size: Long, val sha: String, val notes: String = "")
+    internal data class CheckedRelease(val release: Release, val installed: Long, val pin: String)
+    private var generation = 0 // Main-thread token; manual checks supersede the silent offer.
+    private var offer = java.lang.ref.WeakReference<NexaUpdateDialog>(null)
+    @Volatile private var debugProbe: ((MainActivity) -> CheckedRelease)? = null
+
+    // Instrumentation-only injection; release builds ignore/reject it, and the JS bridge exposes no hook.
+    internal fun setDebugProbe(activityContext: Context, probe: ((MainActivity) -> CheckedRelease)?) {
+        check(activityContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+        debugProbe = probe
+    }
+
+    private fun inspect(activity: MainActivity): CheckedRelease {
+        val pm = activity.packageManager
+        val current = pm.getPackageInfo(PACKAGE, signingFlags())
+        val pin = trustedSigner(activity)
+        if (signer(current) != pin) throw IOException("当前安装的 Stable 签名不同，请先备份并迁移到固定签名版")
+        return CheckedRelease(readRelease(pin), version(current), pin)
+    }
+
+    internal fun checkAutomatically(activity: MainActivity, visit: Int) {
+        if (!activity.isUpdateVisit(visit) || activity.packageName != PACKAGE || busy.get() || offer.get()?.isShowing == true) return
+        val ticket = ++generation
+        thread(name = "NexaStableAutoCheck") {
+            val checked = runCatching {
+                val probe = if (activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) debugProbe else null
+                probe?.invoke(activity) ?: inspect(activity)
+            }.getOrNull() ?: return@thread // Both network failure and no newer release are silent.
+            if (checked.release.code <= checked.installed) return@thread
+            activity.runOnUiThread {
+                activity.whenUpdateSurfaceReady(visit, { ticket == generation && !busy.get() && offer.get()?.isShowing != true }) {
+                    if (ticket == generation && !busy.get() && offer.get()?.isShowing != true) showOffer(activity, checked)
+                }
+            }
+        }
+    }
 
     fun check(activity: MainActivity) {
         if (activity.packageName != PACKAGE || !busy.compareAndSet(false, true)) return
+        ++generation
+        activity.consumeUpdateVisit() // A deliberate check supersedes a queued startup check.
+        if (offer.get()?.isShowing == true) { busy.set(false); return }
         val progress = NexaUpdateDialog(activity, "检查 Stable 更新", "正在读取 GitHub 发布渠道…", progressMode = 1)
         progress.setCancelable(false)
         progress.show()
         thread(name = "NexaStableCheck") {
             try {
-                val pm = activity.packageManager
-                val current = pm.getPackageInfo(PACKAGE, signingFlags())
-                val pin = trustedSigner(activity)
-                if (signer(current) != pin) throw IOException("当前安装的 Stable 签名不同，请先备份并迁移到固定签名版")
-                val release = readRelease(pin)
-                cleanOldApks(activity, version(current), release.code, release.sha)
-                val reusable = cachedApk(activity, release.code).let { it.isFile && it.length() == release.size }
-                val partial = rangeDir(activity, release).listFiles()?.any { it.isFile && it.extension == "part" && it.length() > 0 } == true
-                val pending = pm.packageInstaller.mySessions.any { it.appPackageName == PACKAGE }
+                val checked = inspect(activity)
+                cleanOldApks(activity, checked.installed, checked.release.code, checked.release.sha)
                 finish(activity, progress) {
-                    if (release.code <= version(current)) {
-                        toast(activity, "当前已是最新 Stable 版本")
-                    } else {
-                        NexaUpdateDialog(activity, "发现 Nexa Stable ${release.name}",
-                            when {
-                                reusable -> "已找到上次下载的安装包，将重新校验并继续安装，无需重复下载。"
-                                pending -> "上次安装未完成。将清理旧的 Stable 安装会话并重新安装，保留应用数据。"
-                                partial -> "发现上次下载的分段，将继续下载剩余内容。"
-                                else -> "下载完成后会打开 Android 安装确认。覆盖更新会保留 Stable 数据。"
-                            },
-                            negative = "稍后", positive = if (reusable || pending) "继续安装" else if (partial) "继续下载" else "下载并安装", onPositive = { download(activity, release, pin) }).show()
-                    }
+                    if (checked.release.code <= checked.installed) toast(activity, "当前已是最新 Stable 版本")
+                    else showOffer(activity, checked)
                 }
             } catch (error: Exception) {
                 finish(activity, progress) {
@@ -86,6 +107,32 @@ internal object NexaStableUpdater {
                 }
             }
         }
+    }
+
+    private fun showOffer(activity: MainActivity, checked: CheckedRelease) {
+        if (activity.isFinishing || activity.isDestroyed || offer.get()?.isShowing == true) return
+        val release = checked.release
+        val reusable = cachedApk(activity, release.code).let { it.isFile && it.length() == release.size }
+        val partial = rangeDir(activity, release).listFiles()?.any { it.isFile && it.extension == "part" && it.length() > 0 } == true
+        val pending = activity.packageManager.packageInstaller.mySessions.any { it.appPackageName == PACKAGE }
+        val status = when {
+            reusable -> "已找到上次下载的安装包，将重新校验并继续安装，无需重复下载。"
+            pending -> "上次安装未完成。将清理旧的 Stable 安装会话并重新安装，保留应用数据。"
+            partial -> "发现上次下载的分段，将继续下载剩余内容。"
+            else -> "下载完成后会打开 Android 安装确认。覆盖更新会保留 Stable 数据。"
+        }
+        val notes = release.notes.ifBlank { "该版本未提供更新说明" }
+        val size = String.format(java.util.Locale.ROOT, "%.1f MB", release.size / 1048576.0)
+        val panel = NexaUpdateDialog(activity, "发现 Nexa Stable ${release.name}",
+            "更新内容（$size）\n$notes\n\n$status",
+            negative = "稍后", positive = if (reusable || pending) "继续安装" else if (partial) "继续下载" else "下载并安装",
+            onPositive = { download(activity, release, checked.pin) }, scrollMessage = true)
+        offer = java.lang.ref.WeakReference(panel)
+        panel.show()
+    }
+
+    internal fun dismissAutomaticOffer(activity: MainActivity) {
+        offer.get()?.takeIf { it.belongsTo(activity) && it.isShowing }?.dismiss()
     }
 
     // Keep only a fully verified APK in private, non-backed-up storage. A cancelled
@@ -127,8 +174,8 @@ internal object NexaStableUpdater {
         }
     }
 
-    private fun readRelease(pin: String): Release {
-        val data = JSONObject(withDownload(CHANNEL) { stream ->
+    internal fun readRelease(pin: String): Release {
+        return parseRelease(pin, withDownload(CHANNEL) { stream ->
             val output = java.io.ByteArrayOutputStream()
             val buffer = ByteArray(4096)
             while (true) {
@@ -139,8 +186,12 @@ internal object NexaStableUpdater {
             }
             output.toString(Charsets.UTF_8.name())
         })
+    }
+
+    internal fun parseRelease(pin: String, body: String): Release {
+        val data = JSONObject(body)
         val release = Release(data.getString("versionName"), data.getLong("versionCode"),
-            data.getString("apkUrl"), data.getLong("sizeBytes"), data.getString("sha256"))
+            data.getString("apkUrl"), data.getLong("sizeBytes"), data.getString("sha256"), data.optString("releaseNotes", "").trim().take(1200))
         if (data.getString("packageName") != PACKAGE || data.getString("channel") != "stable" ||
             data.getString("sourceBranch") != BRANCH || !Regex("[a-f0-9]{40}").matches(data.getString("sourceCommit")) ||
             data.getString("certificateSha256") != pin || !versionPattern.matches(release.name) ||
@@ -348,7 +399,8 @@ private class NexaUpdateDialog(
     positive: String? = null,
     onNegative: (() -> Unit)? = null,
     onPositive: (() -> Unit)? = null,
-    progressMode: Int = 0
+    progressMode: Int = 0,
+    scrollMessage: Boolean = false
 ) : Dialog(activity) {
     private val density = activity.resources.displayMetrics.density
     private fun dp(value: Int) = (value * density + .5f).toInt()
@@ -375,7 +427,15 @@ private class NexaUpdateDialog(
         body.apply {
             text = message; textSize = 14f; setTextColor(tone("#756451")); setLineSpacing(dp(3).toFloat(), 1f)
         }
-        panel.addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        if (scrollMessage) {
+            val scroll = object : android.widget.ScrollView(activity) {
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    super.onMeasure(widthMeasureSpec, android.view.View.MeasureSpec.makeMeasureSpec(dp(240), android.view.View.MeasureSpec.AT_MOST))
+                }
+            }
+            scroll.addView(body, android.widget.ScrollView.LayoutParams(-1, -2))
+            panel.addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        } else panel.addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         bar?.let {
             it.isIndeterminate = progressMode == 1
             it.max = 1000
@@ -416,6 +476,7 @@ private class NexaUpdateDialog(
         panel.alpha = 0f; panel.translationY = dp(12).toFloat()
         panel.animate().alpha(1f).translationY(0f).setDuration(220).start()
     }
+    fun belongsTo(owner: MainActivity) = activity === owner
     fun setMessage(value: String) { body.text = value }
     fun setDownloadProgress(value: Int) { bar?.setProgress(value.coerceIn(0, 1000), true) }
 }

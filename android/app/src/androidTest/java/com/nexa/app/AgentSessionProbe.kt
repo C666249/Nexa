@@ -60,9 +60,31 @@ class AgentSessionProbe(private val runner: Instrumentation) {
             check(checked==true){"archive owner mismatch"}
             history();eval("Array.from(document.querySelectorAll('.nexa-agent-history-item')).find(x=>x.textContent.includes('执行中任务')).dataset.qaRun='1';true");tap("[data-qa-run='1']");SystemClock.sleep(500)
             eval("Array.from(document.querySelectorAll('#aiChatMessages .ai-chat__msg--ai .ai-chat__bubble')).at(-1).dataset.qaReply='1';true");tap("[data-qa-reply='1']",600,true)
-            until("quote selection","!document.querySelector('.agent-text-selection-layer').hidden");until("quote toolbar real geometry","(()=>{const b=document.querySelector('.agent-selection-toolbar button:last-child');if(!b||b.closest('[hidden]'))return false;const r=b.getBoundingClientRect(),e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return r.width>0&&r.height>0&&(e===b||b.contains(e))})()");eval("window.qaTouches=[];for(const type of ['pointerdown','pointerup','click','touchstart','touchend'])document.addEventListener(type,e=>qaTouches.push([e.type,e.target?.className,e.clientX,e.clientY]),true);true");tap(".agent-selection-toolbar button:last-child")
-            until("quote attached","!document.querySelector('.nexa-agent-quote').hidden&&!!document.querySelector('.nexa-agent-quote-text').textContent")
-            return "PASS: Android real WebView Agent session isolation, physical navigation, model-next-round and quote selection"
+            until("native selected substring","(()=>{const t=window.getSelection()?.toString()||'',full=document.querySelector('[data-qa-reply]').innerText;return !!t&&t.length<full.length&&!document.querySelector('.agent-text-selection-layer,.nexa-agent-quote')})()")
+            val initial=eval("window.getSelection().toString()") as String
+            val geometry=eval("""(()=>{const s=window.getSelection(),r=s.getRangeAt(0),q=r.getBoundingClientRect(),b=document.querySelector('[data-qa-reply]'),w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){if(!n.textContent.trim())continue;let a=document.createRange();a.selectNodeContents(n);const z=a.getBoundingClientRect();if(z.width>0)return [q.right,q.bottom,z.right,z.bottom,devicePixelRatio]}return null})()""") as JSONArray
+            val origin=IntArray(2);runner.runOnMainSync{web.getLocationOnScreen(origin)}
+            fun x(n:Double)=(origin[0]+n*geometry.getDouble(4)).toFloat()
+            fun y(n:Double)=(origin[1]+n*geometry.getDouble(4)).toFloat()
+            val fromX=x(geometry.getDouble(0));val fromY=y(geometry.getDouble(1))+18f
+            val toX=x(geometry.getDouble(2));val toY=y(geometry.getDouble(3))+18f
+            val t=SystemClock.uptimeMillis()
+            fun move(action:Int,a:Float,b:Float){val event=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,a,b,0);event.source=InputDevice.SOURCE_TOUCHSCREEN;runner.sendPointerSync(event);event.recycle()}
+            move(MotionEvent.ACTION_DOWN,fromX,fromY);SystemClock.sleep(100)
+            for(k in 1..8){move(MotionEvent.ACTION_MOVE,fromX+(toX-fromX)*k/8,fromY+(toY-fromY)*k/8);SystemClock.sleep(40)}
+            move(MotionEvent.ACTION_UP,toX,toY);SystemClock.sleep(500)
+            val after=eval("window.getSelection()?.toString()||''") as String
+            check(after.isNotBlank()&&after!=initial){"native handle did not alter selection: '$initial' '$after'"}
+            fun flatten(node:android.view.accessibility.AccessibilityNodeInfo?):List<android.view.accessibility.AccessibilityNodeInfo>{if(node==null)return emptyList();return listOf(node)+(0 until node.childCount).flatMap{flatten(node.getChild(it))}}
+            val copy=flatten(runner.uiAutomation.rootInActiveWindow).firstOrNull{it.text?.toString() in listOf("Copy","复制")||it.contentDescription?.toString() in listOf("Copy","复制")}?:error("system Copy not found")
+            runner.uiAutomation.takeScreenshot()?.let{bitmap->java.io.File(runner.targetContext.filesDir,"native-selection-171.png").outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()}
+            val area=android.graphics.Rect();copy.getBoundsInScreen(area)
+            val now=SystemClock.uptimeMillis();for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)){val e=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,area.exactCenterX(),area.exactCenterY(),0);e.source=InputDevice.SOURCE_TOUCHSCREEN;runner.sendPointerSync(e);e.recycle();SystemClock.sleep(40)}
+            var copied="";runner.runOnMainSync{val clipboard=activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;copied=clipboard.primaryClip?.getItemAt(0)?.coerceToText(activity)?.toString().orEmpty()}
+            check(copied==after){"native clipboard mismatch '$copied' '$after'"}
+            check(eval("!document.querySelector('.agent-text-selection-layer,.agent-selection-toolbar,.nexa-agent-quote')")==true)
+            return "PASS: Android real WebView Agent session isolation, physical navigation, model-next-round and native system selection/copy"
+
         }catch(e:Throwable){runCatching{val bitmap=runner.uiAutomation.takeScreenshot();if(bitmap!=null){java.io.File(runner.targetContext.filesDir,"agent-session-failure.png").outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()}};throw e}finally{runner.runOnMainSync{activity.finish()}}
     }
 }

@@ -202,6 +202,68 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // An effective foreground visit is an onStart/onStop interval, not every onResume or WebView reload.
+    private val updateHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var updateVisit = 0
+    private var updateVisitActive = false
+    private var updateVisitConsumed = false
+    private var updateResumed = false
+    private val startUpdateCheck = Runnable {
+        if (updateVisitActive && !updateVisitConsumed && pageReady && updateResumed && hasWindowFocus()) {
+            updateVisitConsumed = true
+            if (!permissionFlowActive && !externalImportLaunched) NexaStableUpdater.checkAutomatically(this, updateVisit)
+        }
+    }
+
+    internal fun isUpdateVisit(visit: Int) = updateVisitActive && updateVisit == visit && !isFinishing && !isDestroyed
+    internal fun consumeUpdateVisit() {
+        updateVisitConsumed = true
+        updateHandler.removeCallbacks(startUpdateCheck)
+    }
+
+    private fun scheduleUpdateVisit() {
+        if (!updateVisitActive || updateVisitConsumed || !pageReady || !updateResumed || !hasWindowFocus()) return
+        updateHandler.removeCallbacks(startUpdateCheck)
+        updateHandler.postDelayed(startUpdateCheck, 900)
+    }
+
+    // Network I/O is already finished. Wait for a usable surface without running another check.
+    internal fun whenUpdateSurfaceReady(visit: Int, stillCurrent: () -> Boolean, present: () -> Unit) {
+        val deadline = android.os.SystemClock.elapsedRealtime() + 120_000
+        fun attempt() {
+            if (!isUpdateVisit(visit) || !stillCurrent() || android.os.SystemClock.elapsedRealtime() > deadline) return
+            if (!pageReady || !updateResumed || !hasWindowFocus() || permissionFlowActive || externalImportLaunched) {
+                updateHandler.postDelayed({ attempt() }, 400)
+                return
+            }
+            webView.evaluateJavascript("""(()=>{const active=document.activeElement;return !document.hidden&&!active?.matches('input,textarea,[contenteditable=true]')&&!document.querySelector('#onboardingWelcome.active,#onboardingOverlay.active,#helpGuideOverlay.active,#contextCoach.active,#confirmOverlay.active,#aiChatModal.agent-open,#noteImagePreview.active,#noteFileActionsOverlay.active,#noteFileImportOverlay.active,.ai-ime-visible,.note-ime-visible')})()""") { ready ->
+                if (!isUpdateVisit(visit) || !stillCurrent() || android.os.SystemClock.elapsedRealtime() > deadline) return@evaluateJavascript
+                if (ready == "true" && updateResumed && hasWindowFocus() && !permissionFlowActive && !externalImportLaunched) present()
+                else updateHandler.postDelayed({ attempt() }, 400)
+            }
+        }
+        attempt()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        updateVisit += 1
+        updateVisitActive = true
+        updateVisitConsumed = permissionFlowActive || externalImportLaunched
+        scheduleUpdateVisit()
+    }
+
+    override fun onStop() {
+        updateVisitActive = false
+        updateHandler.removeCallbacksAndMessages(null)
+        super.onStop()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) scheduleUpdateVisit()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingFocusTodoId = intent.getLongExtra(EXTRA_FOCUS_TODO_ID, -1L)
@@ -248,6 +310,7 @@ class MainActivity : AppCompatActivity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     pageReady = true
+                    scheduleUpdateVisit()
                     ViewCompat.requestApplyInsets(webView)
                     pullNativeMutationsIntoWeb()
                     deliverPendingFocus()
@@ -278,6 +341,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        updateResumed = true
+        scheduleUpdateVisit()
         try {
             ReminderScheduler.rescheduleAll(this, restoreFiredOverdue = false)
             if (ReminderScheduler.hasArmedWork(this)) FloatWindowService.refreshKeeper(this)
@@ -307,6 +372,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        updateResumed = false
+        updateHandler.removeCallbacks(startUpdateCheck)
         agentWake.reset()
         agentWakeConsumed = false
         if (externalImportLaunched) externalImportWentBackground = true
@@ -329,6 +396,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        updateHandler.removeCallbacksAndMessages(null)
+        NexaStableUpdater.dismissAutomaticOffer(this)
         try { unregisterReceiver(nativeMutationReceiver) } catch (_: Exception) {}
         super.onDestroy()
     }

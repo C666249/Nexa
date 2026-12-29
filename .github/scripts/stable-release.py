@@ -40,10 +40,15 @@ if not 0 < size <= limit_mb * 1024 * 1024:
     raise SystemExit("Installer exceeds app update size limit")
 with apk.open("rb") as stream:
     digest = hashlib.file_digest(stream, "sha256").hexdigest()
+notes_file = Path("release-notes") / f"{code}.md"
+release_notes = notes_file.read_text(encoding="utf-8").strip() if notes_file.exists() else ""
+if len(release_notes) > 1200:
+    raise SystemExit("Stable update notes exceed 1200 characters")
 manifest = dict(
     channel="stable", sourceBranch="stable", sourceCommit=commit,
     packageName=package, versionCode=code, versionName=name,
     certificateSha256=pin, sha256=digest, sizeBytes=size,
     apkUrl=f"https://github.com/{repo}/releases/download/{slug}-stable-{code}/{apk.name}",
+    releaseNotes=release_notes,
 )
 (out / "stable-update.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

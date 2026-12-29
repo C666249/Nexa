@@ -29,7 +29,7 @@ if gh release view "$pointer" >/dev/null 2>&1; then
 fi
 
 if ! gh release view "$tag" >/dev/null 2>&1; then
-  gh release create "$tag" "stable-out/$apk" "$manifest" stable-out/signer.txt --target "$GITHUB_SHA"     --title "$RELEASE_APP Stable $name" --notes 'Fixed-signature Stable update.' --latest
+  gh release create "$tag" "stable-out/$apk" "$manifest" stable-out/signer.txt --target "$GITHUB_SHA"     --title "$RELEASE_APP Stable $name" --notes "$(jq -r 'if (.releaseNotes // "") == "" then "Fixed-signature Stable update." else .releaseNotes end' "$manifest")" --latest
 fi
 gh release download "$tag" --pattern "$apk" --pattern stable-update.json --dir "$tmp/version"
 version_manifest="$tmp/version/stable-update.json"

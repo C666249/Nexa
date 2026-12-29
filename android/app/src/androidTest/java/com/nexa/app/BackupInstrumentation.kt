@@ -27,10 +27,12 @@ class BackupInstrumentation : Instrumentation() {
     }
     private var splitProbe = false
     private var agentProbe = false
-    override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); splitProbe = arguments?.getString("checklist_split") == "1"; agentProbe = arguments?.getString("agent_session") == "1"; start() }
+    private var autoProbe = false
+    override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); splitProbe = arguments?.getString("checklist_split") == "1"; agentProbe = arguments?.getString("agent_session") == "1"; autoProbe = arguments?.getString("auto_update") == "1"; start() }
     override fun onStart() {
         val result = Bundle()
         try {
+            if (autoProbe) { result.putString("stream", StableAutoUpdateProbe(this).run()+"\n"); finish(Activity.RESULT_OK,result); return }
             if (agentProbe) { result.putString("stream", AgentSessionProbe(this).run()+"\n"); finish(Activity.RESULT_OK,result); return }
             if (splitProbe) { result.putString("stream", ChecklistSplitProbe(this).run()+"\n"); finish(Activity.RESULT_OK,result); return }
             val run = System.nanoTime()
