@@ -86,7 +86,9 @@ class AgentSessionProbe(private val runner: Instrumentation) {
             runner.uiAutomation.takeScreenshot()?.let{bitmap->java.io.File(runner.targetContext.filesDir,"native-selection-171.png").outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()}
             val area=android.graphics.Rect();checkNotNull(copy).getBoundsInScreen(area)
             val now=SystemClock.uptimeMillis();for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)){val e=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,area.exactCenterX(),area.exactCenterY(),0);e.source=InputDevice.SOURCE_TOUCHSCREEN;runner.sendPointerSync(e);e.recycle();SystemClock.sleep(40)}
-            var copied="";runner.runOnMainSync{val clipboard=activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;copied=clipboard.primaryClip?.getItemAt(0)?.coerceToText(activity)?.toString().orEmpty()}
+            // FloatingToolbar dismiss/copy is asynchronous; wait until its clipboard write reaches the foreground WebView.
+            var copied="";val clipDeadline=SystemClock.uptimeMillis()+7000
+            while(copied!=after&&SystemClock.uptimeMillis()<clipDeadline){SystemClock.sleep(220);runner.runOnMainSync{val clipboard=activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;copied=clipboard.primaryClip?.getItemAt(0)?.coerceToText(activity)?.toString().orEmpty()}}
             check(copied==after){"native clipboard mismatch '$copied' '$after'"}
             check(eval("!document.querySelector('.agent-text-selection-layer,.agent-selection-toolbar,.nexa-agent-quote')")==true)
             return "PASS: Android real WebView Agent session isolation, physical navigation, model-next-round and native system selection/copy"
