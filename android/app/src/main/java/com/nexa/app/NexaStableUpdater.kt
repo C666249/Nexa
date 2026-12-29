@@ -433,7 +433,7 @@ private class NexaUpdateDialog(
                     super.onMeasure(widthMeasureSpec, android.view.View.MeasureSpec.makeMeasureSpec(dp(240), android.view.View.MeasureSpec.AT_MOST))
                 }
             }
-            scroll.addView(body, android.widget.ScrollView.LayoutParams(-1, -2))
+            scroll.addView(body, android.widget.FrameLayout.LayoutParams(-1, -2))
             panel.addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         } else panel.addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         bar?.let {
