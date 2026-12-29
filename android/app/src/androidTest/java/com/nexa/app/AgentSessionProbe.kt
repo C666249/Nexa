@@ -76,9 +76,15 @@ class AgentSessionProbe(private val runner: Instrumentation) {
             val after=eval("window.getSelection()?.toString()||''") as String
             check(after.isNotBlank()&&after!=initial){"native handle did not alter selection: '$initial' '$after'"}
             fun flatten(node:android.view.accessibility.AccessibilityNodeInfo?):List<android.view.accessibility.AccessibilityNodeInfo>{if(node==null)return emptyList();return listOf(node)+(0 until node.childCount).flatMap{flatten(node.getChild(it))}}
-            val copy=flatten(runner.uiAutomation.rootInActiveWindow).firstOrNull{it.text?.toString() in listOf("Copy","复制")||it.contentDescription?.toString() in listOf("Copy","复制")}?:error("system Copy not found")
+            val automation=runner.uiAutomation
+            automation.serviceInfo=automation.serviceInfo.apply{flags=flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS}
+            fun allNodes()=flatten(automation.rootInActiveWindow)+automation.windows.flatMap{flatten(it.root)}
+            var copy:android.view.accessibility.AccessibilityNodeInfo?=null
+            val copyDeadline=SystemClock.uptimeMillis()+7000
+            while(copy==null&&SystemClock.uptimeMillis()<copyDeadline){copy=allNodes().firstOrNull{it.text?.toString() in listOf("Copy","复制")||it.contentDescription?.toString() in listOf("Copy","复制")};if(copy==null)SystemClock.sleep(200)}
+            checkNotNull(copy){"system Copy not found; native windows: "+allNodes().map{listOf(it.text,it.contentDescription,it.className)}}
             runner.uiAutomation.takeScreenshot()?.let{bitmap->java.io.File(runner.targetContext.filesDir,"native-selection-171.png").outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()}
-            val area=android.graphics.Rect();copy.getBoundsInScreen(area)
+            val area=android.graphics.Rect();checkNotNull(copy).getBoundsInScreen(area)
             val now=SystemClock.uptimeMillis();for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)){val e=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,area.exactCenterX(),area.exactCenterY(),0);e.source=InputDevice.SOURCE_TOUCHSCREEN;runner.sendPointerSync(e);e.recycle();SystemClock.sleep(40)}
             var copied="";runner.runOnMainSync{val clipboard=activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;copied=clipboard.primaryClip?.getItemAt(0)?.coerceToText(activity)?.toString().orEmpty()}
             check(copied==after){"native clipboard mismatch '$copied' '$after'"}
