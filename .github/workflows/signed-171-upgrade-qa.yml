@@ -55,7 +55,7 @@ jobs:
             grep '57ad983bf70aec4d668d2a0e6f7ea850afd0f0724f021f926372bf27b28eeddb' "qa-evidence/$code-signer.txt"
           done
           cmp qa-evidence/current.json qa-evidence/171.json
-          python3 -c 'import json,pathlib; actual=json.load(open("qa-evidence/current.json")); expected=pathlib.Path("release-notes/171.md").read_text().strip(); assert expected and actual["releaseNotes"]==expected; print("PASS: public Stable update notes equal approved release notes")'
+          python3 -c 'import json,pathlib; actual=json.load(open("qa-evidence/current.json")); expected=pathlib.Path("release-notes/171.md").read_text().strip(); assert expected and actual["releaseNotes"]==expected; print("PASS: public Stable update notes equal approved release notes"); print("Verified manifest:",json.dumps(actual,ensure_ascii=False))'
           adb install "$RUNNER_TEMP/170.apk"
           adb shell pm grant com.nexa.app android.permission.POST_NOTIFICATIONS || true
           adb shell appops set com.nexa.app REQUEST_INSTALL_PACKAGES allow
@@ -70,6 +70,10 @@ jobs:
           adb shell 'cat /data/user/0/com.nexa.app/files/qa-upgrade-sentinel'
           adb unroot
           adb wait-for-device
+          adb shell wm dismiss-keyguard || true
+          adb shell input keyevent 82
+          adb shell am start -W -n com.nexa.app/.MainActivity
+          sleep 10
           adb exec-out screencap -p > qa-evidence/170.png
           cat > /tmp/nexa-update-ui.py <<'PY'
           import subprocess, time, re, xml.etree.ElementTree as ET
@@ -95,8 +99,10 @@ jobs:
               return False
           def has(term):
               return any(term in ((x.get("text") or "")+" "+(x.get("content-desc") or "")) for x in dump().iter("node"))
-          if tap(["跳过基础 · 直接使用"],8): time.sleep(2)
-          if not tap(["Space"],20): raise SystemExit("Space entry not found")
+          if tap(["跳过基础"],20): time.sleep(2)
+          if not tap(["Space"],30):
+              print(ET.tostring(dump(),encoding="unicode"),flush=True)
+              raise SystemExit("Space entry not found")
           time.sleep(2)
           if not tap(["工具与设置"]): 
               adb("shell","input","swipe","270","900","270","250","420")
