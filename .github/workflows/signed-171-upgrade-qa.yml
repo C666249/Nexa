@@ -41,6 +41,12 @@ jobs:
           adb shell input keyevent 82
           adb shell wm size 540x1170
           adb shell wm density 220
+          # Root adbd once in this isolated test emulator; never restart it during app interaction.
+          adb root || true
+          sleep 5
+          timeout 60 adb wait-for-device
+          adb shell id | grep -q "uid=0(root)"
+          adb shell am force-stop com.google.android.apps.nexuslauncher || true
           base=https://github.com/C666249/Nexa/releases/download
           for i in {1..100}; do
             if curl -fLsS --max-time 30 "$base/nexa-stable-channel/stable-update.json" -o qa-evidence/current.json && jq -e '.versionCode==171' qa-evidence/current.json >/dev/null; then break; fi
@@ -64,12 +70,8 @@ jobs:
           uid_before=$(adb shell dumpsys package com.nexa.app | grep -m1 -E 'userId=|appId=' | tr -d '\r' | xargs)
           test -n "$uid_before"
           # Only synthetic emulator data; no personal account is present.
-          adb root
-          adb wait-for-device
           adb shell 'echo stable-upgrade-fixture > /data/user/0/com.nexa.app/files/qa-upgrade-sentinel' 
           adb shell 'cat /data/user/0/com.nexa.app/files/qa-upgrade-sentinel'
-          adb unroot
-          adb wait-for-device
           adb shell wm dismiss-keyguard || true
           adb shell input keyevent 82
           adb shell am start -W -n com.nexa.app/.MainActivity
@@ -99,6 +101,12 @@ jobs:
               return False
           def has(term):
               return any(term in ((x.get("text") or "")+" "+(x.get("content-desc") or "")) for x in dump().iter("node"))
+          try:
+              if has("Pixel Launcher isn't responding"):
+                  assert tap(["Close app"],8)
+                  adb("shell","am","start","-W","-n","com.nexa.app/.MainActivity")
+                  time.sleep(4)
+          except Exception as exc: print("Launcher preflight",exc,flush=True)
           if tap(["跳过基础"],20): time.sleep(2)
           if not tap(["Space"],30):
               print(ET.tostring(dump(),encoding="unicode"),flush=True)
@@ -154,11 +162,7 @@ jobs:
           grep 'versionCode=171 ' qa-evidence/installed.txt
           uid_after=$(grep -m1 -E 'userId=|appId=' qa-evidence/installed.txt | tr -d '\r' | xargs)
           test "$uid_before" = "$uid_after"
-          adb root
-          adb wait-for-device
           test "$(adb shell cat /data/user/0/com.nexa.app/files/qa-upgrade-sentinel | tr -d '\r')" = stable-upgrade-fixture
-          adb unroot
-          adb wait-for-device
           adb shell am start -W -n com.nexa.app/.MainActivity
           echo 'PASS: signed 170 to 171 replacement retained same UID and synthetic private data' | tee qa-evidence/upgrade.txt
           test "$ui_status" = 0
