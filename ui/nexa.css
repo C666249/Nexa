@@ -1878,3 +1878,36 @@ body.nexa-agent-visible .nexa-nav{pointer-events:none!important}
 .nexa-agent-browse-bar button{border:0;border-radius:14px;padding:10px;background:#8aa8cd26;color:inherit;font:inherit}
 /* Archived 170 quote evidence remains readable; selection uses the original native WebView. */
 .nexa-agent-sent-quote{max-width:85%;font-size:12px;opacity:.8;margin:0 0 5px;padding:6px 10px;border-left:2px solid #7898c8;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Provider vertical box turnover — Study Hub's two-face rotateX mechanism.
+   Actual provider text remains as an accessible, clipped label, and button
+   identity, click/hold/config behavior, routing and width never change. */
+.ai-chat__provider{position:relative}
+.nexa-provider-current{
+ position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+ clip-path:inset(50%);white-space:nowrap
+}
+.nexa-provider-window{
+ display:grid;overflow:hidden;perspective:90px;line-height:1.4em;height:1.4em;
+ pointer-events:none;user-select:none;-webkit-user-select:none
+}
+.nexa-provider-cube{
+ display:grid;grid-template-areas:"label";height:100%;min-width:0;
+ transform-style:preserve-3d;transform:translateZ(-.7em) rotateX(0deg)
+}
+.ai-chat-modal.agent-open .nexa-provider-cube{
+ transition:transform 280ms cubic-bezier(.22,.72,.25,1)
+}
+.ai-chat__provider[data-provider="deepseek"] .nexa-provider-cube{
+ transform:translateZ(-.7em) rotateX(-90deg)
+}
+.nexa-provider-cube::before,.nexa-provider-cube::after{
+ grid-area:label;display:grid;place-items:center;white-space:nowrap;
+ height:1.4em;line-height:1.4em;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+ transform:translateZ(.7em)
+}
+.nexa-provider-cube::before{content:"Agnes"}
+.nexa-provider-cube::after{content:"DeepSeek";transform:rotateX(90deg) translateZ(.7em)}
+@media(prefers-reduced-motion:reduce){
+ .ai-chat-modal.agent-open .nexa-provider-cube{transition:none}
+}

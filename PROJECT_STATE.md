@@ -1,5 +1,9 @@
 # Nexa Project State
 
+## Stable 172 candidate — provider vertical box turnover
+
+以正式 171（4f36719e0c3ae44f82c03eca731e241375b8cdf0）为基线，仅 UI 层复用 Study Hub 的垂直 90° 双面方盒机制，保持胶囊实际宽度、原生手势、模型路由和列表数据。Chrome/Android 候选验收与 release notes 随独立分支，未经授权不发布正式版。
+
 ## Stable 169 candidate — natural checklist detach
 
 基线 168 Stable 272a813f97b337822df14f21f3145aea308f8498。用户明确要求取消底部选择面板：子项长按拖出原清单、松手到普通区域，即独立待办；直接拖到另一清单即迁移，返回原位置取消；拆出的卡片可用原全卡合并拖回。保留现有全卡操作、状态及 FMV 动画、固定签名。候选等待真实模拟器与发布授权。

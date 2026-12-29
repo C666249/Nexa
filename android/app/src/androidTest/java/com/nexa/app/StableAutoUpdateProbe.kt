@@ -60,7 +60,7 @@ class StableAutoUpdateProbe(private val runner: Instrumentation) {
     }
     private fun fixture():String {
         // Known, isolated public-style JSON fixture served by a real socket; it has no user data and is never installed.
-        val code=172
+        val code=173
         return JSONObject().put("versionName","1.0.$code").put("versionCode",code)
             .put("apkUrl","https://github.com/C666249/Nexa/releases/download/nexa-stable-$code/Nexa-Stable-$code.apk")
             .put("sizeBytes",7340032).put("sha256","a".repeat(64)).put("packageName","com.nexa.app")
@@ -85,11 +85,11 @@ class StableAutoUpdateProbe(private val runner: Instrumentation) {
             }
         }
         val released=NexaStableUpdater.readRelease(pin)
-        check(released.code==170L){"unexpected real channel ${released.code}"}
+        check(released.code==171L){"unexpected real channel ${released.code}"}
         NexaStableUpdater.setDebugProbe(runner.targetContext) {
             requests.incrementAndGet()
             try {
-                if(mode.get()==0) NexaStableUpdater.CheckedRelease(released,171L,pin)
+                if(mode.get()==0) NexaStableUpdater.CheckedRelease(released,172L,pin)
                 else {
                     val body=Socket(java.net.InetAddress.getLoopbackAddress(),server.localPort).use { socket ->
                         socket.soTimeout=3000
@@ -98,7 +98,7 @@ class StableAutoUpdateProbe(private val runner: Instrumentation) {
                         if(!response.startsWith("HTTP/1.0 200"))throw IOException("fixture connection dropped")
                         response.substringAfter("\r\n\r\n")
                     }
-                    NexaStableUpdater.CheckedRelease(NexaStableUpdater.parseRelease(pin,body),171L,pin)
+                    NexaStableUpdater.CheckedRelease(NexaStableUpdater.parseRelease(pin,body),172L,pin)
                 }
             } finally { finished.incrementAndGet() }
         }
@@ -119,13 +119,13 @@ class StableAutoUpdateProbe(private val runner: Instrumentation) {
             check(requests.get()==2 && texts().none{it.contains("检查更新失败")||it.contains("发现 Nexa")})
             mode.set(2);background();launch()
             waitFor("third entry manifests"){finished.get()==3}
-            waitFor("real native new version dialog",20000){texts().any{it.contains("发现 Nexa Stable 1.0.172")}}
+            waitFor("real native new version dialog",20000){texts().any{it.contains("发现 Nexa Stable 1.0.173")}}
             check(texts().any{it.contains("自动检查新版") && it.contains("保留手动更新")})
             check(texts().any{it=="下载并安装"})
             runner.uiAutomation.takeScreenshot()?.let{bitmap->java.io.File(runner.targetContext.filesDir,"auto-update-171.png").outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()}
             click("稍后")
             SystemClock.sleep(1600)
-            check(requests.get()==3 && texts().none{it.contains("发现 Nexa Stable 1.0.172")})
+            check(requests.get()==3 && texts().none{it.contains("发现 Nexa Stable 1.0.173")})
             // No repeated prompt in one visit; a fresh actual foreground visit checks only once again.
             mode.set(0);background();launch()
             waitFor("fourth entry current channel"){finished.get()==4};SystemClock.sleep(1500)

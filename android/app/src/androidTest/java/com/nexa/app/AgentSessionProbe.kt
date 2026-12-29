@@ -52,7 +52,12 @@ class AgentSessionProbe(private val runner: Instrumentation) {
             until("browse old","!!document.querySelector('.nexa-agent-browsing')&&document.querySelector('.nexa-agent-browse-log').innerText.includes('测试真实来源1')")
             check(eval("document.querySelector('#aiChatSend').getBoundingClientRect().width===0")==true)
             eval("document.querySelector('.nexa-agent-browse-bar textarea').value='旧草稿';document.querySelector('.nexa-agent-browse-bar textarea').dispatchEvent(new Event('input'));true")
+            eval("""window.qaProviderRect=document.querySelector('#aiProviderBtn').getBoundingClientRect().toJSON();window.qaProviderFrames=[];(()=>{const e=document.querySelector('.nexa-provider-cube'),started=performance.now();function frame(){const m=new DOMMatrixReadOnly(getComputedStyle(e).transform);qaProviderFrames.push([m.m11,m.m22,m.m23,m.m41,m.m42]);if(performance.now()-started<1000)requestAnimationFrame(frame)}requestAnimationFrame(frame)})();true""")
             tap("#aiProviderBtn");until("next provider","localStorage.getItem('todo_ai_provider')==='agnes'")
+            until("provider settled","Math.abs(new DOMMatrixReadOnly(getComputedStyle(document.querySelector('.nexa-provider-cube')).transform).m22-1)<.01")
+            check(eval("""(()=>{const r=document.querySelector('#aiProviderBtn').getBoundingClientRect(),before=qaProviderRect;return ['x','y','width','height'].every(k=>Math.abs(before[k]-r[k])<1)&&qaProviderFrames.some(m=>Math.abs(m[0]-1)<.01&&m[1]>.02&&m[1]<.98&&m[2]<-.02&&m[2]>-.98&&Math.abs(m[3])<.01&&Math.abs(m[4])<.01)})()""")==true){"provider cube did not rotate vertically through stationary geometry"}
+            runner.uiAutomation.takeScreenshot()?.let{bitmap->java.io.File(runner.targetContext.filesDir,"provider-turn-172.png").outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()}
+
             tap(".nexa-agent-browse-bar button");until("running owner","document.querySelector('#aiChatSend').dataset.mode==='stop'&&!document.querySelector('.nexa-agent-browsing')")
             history();eval("Array.from(document.querySelectorAll('.nexa-agent-history-item')).find(x=>x.textContent.includes('旧会话任务')).dataset.qaOld='1';true");tap("[data-qa-old='1']")
             eval("window.qaRelease();true");until("settled other draft","!document.querySelector('.nexa-agent-browsing')&&document.querySelector('#aiChatInput').value==='旧草稿'")
@@ -91,7 +96,7 @@ class AgentSessionProbe(private val runner: Instrumentation) {
             while(copied!=after&&SystemClock.uptimeMillis()<clipDeadline){SystemClock.sleep(220);runner.runOnMainSync{val clipboard=activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;copied=clipboard.primaryClip?.getItemAt(0)?.coerceToText(activity)?.toString().orEmpty()}}
             check(copied==after){"native clipboard mismatch '$copied' '$after'"}
             check(eval("!document.querySelector('.agent-text-selection-layer,.agent-selection-toolbar,.nexa-agent-quote')")==true)
-            return "PASS: Android real WebView Agent session isolation, physical navigation, model-next-round and native system selection/copy"
+            return "PASS: Android real WebView Agent session isolation, physical navigation, model-next-round, vertical provider turnover and native system selection/copy"
 
         }catch(e:Throwable){runCatching{val bitmap=runner.uiAutomation.takeScreenshot();if(bitmap!=null){java.io.File(runner.targetContext.filesDir,"agent-session-failure.png").outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()}};throw e}finally{runner.runOnMainSync{activity.finish()}}
     }

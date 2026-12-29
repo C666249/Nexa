@@ -1,0 +1,134 @@
+name: Nexa 172 candidate · vertical provider turn
+on:
+  push:
+    branches: ['feature/provider-vertical-turn-172']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Full regression and mirrored assets
+        run: |
+          set -e
+          for asset in ui/*; do cmp "$asset" "android/app/src/main/assets/${asset#ui/}"; done
+          for js in ui/*.js; do node --check "$js"; done
+          node --test tests/*.test.cjs tests/*.test.js
+      - name: Real Chromium synthetic gateway UI
+        run: |
+          npm install --no-save --no-package-lock playwright
+          CHROME_BIN="$(command -v google-chrome)" node tools/provider-turn-172-browser.cjs
+          CHROME_BIN="$(command -v google-chrome)" node tools/agent-session-170-browser.cjs
+          CHROME_BIN="$(command -v google-chrome)" node tools/agent-session-170-boundaries.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-browser-evidence
+          path: |
+            /tmp/nexa170-browser.png
+            /tmp/nexa172-*-turn.png
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Compile candidate without publishing or fixed signing secrets
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+      - name: Real API35 startup update, system selection, session owner and old merge regression
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager 'emulator' "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/nexa-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n NexaSplitCI -p "$ANDROID_AVD_HOME/NexaSplitCI.avd" -k "$image" --device pixel_6
+          # Emulator 37 and avdmanager must agree on the exact AVD home.
+          test -s "$ANDROID_AVD_HOME/NexaSplitCI.avd/config.ini"
+          if [[ ! -s "$ANDROID_AVD_HOME/NexaSplitCI.ini" ]]; then
+            printf "avd.ini.encoding=UTF-8\npath=%s/NexaSplitCI.avd\ntarget=android-35\n" "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/NexaSplitCI.ini"
+          fi
+          emulator -list-avds | tee /tmp/nexa-avds.txt
+          grep -x NexaSplitCI /tmp/nexa-avds.txt
+          adb start-server
+          emulator -avd NexaSplitCI -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect > emulator.log 2>&1 &
+          emu_pid=$!
+          trap 'tail -50 emulator.log || true; adb -s emulator-5554 emu kill || true' EXIT
+          for i in {1..150}; do
+            kill -0 "$emu_pid" || { cat emulator.log; exit 1; }
+            if [[ $(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 shell wm size 540x1170
+          adb -s emulator-5554 shell wm density 220
+          adb -s emulator-5554 install -r android/app/build/outputs/apk/debug/Nexa-Stable-1.0.172-debug.apk
+          testapk=$(find android/app/build/outputs/apk/androidTest -name '*.apk' | head -1)
+          adb -s emulator-5554 install -r "$testapk"
+          mkdir -p qa-artifacts
+          # Collect independent probes before deciding the release gate. This avoids
+          # a slow initial WebView or Android system window starving the other probe.
+          prepare_app() {
+            adb -s emulator-5554 shell am force-stop com.nexa.app || true
+            adb -s emulator-5554 shell pm clear com.nexa.app
+            adb -s emulator-5554 shell pm grant com.nexa.app android.permission.POST_NOTIFICATIONS || true
+            adb -s emulator-5554 shell wm dismiss-keyguard || true
+            adb -s emulator-5554 shell input keyevent 82
+            sleep 8
+          }
+          prepare_app
+          set +e
+          adb -s emulator-5554 shell am instrument -w -r -e agent_session 1 com.nexa.app.test/com.nexa.app.BackupInstrumentation | tee qa-artifacts/agent.txt
+          agent_result=${PIPESTATUS[0]}
+          set -e
+          adb -s emulator-5554 exec-out run-as com.nexa.app cat files/agent-session-failure.png > qa-artifacts/agent-failure.png || true
+          adb -s emulator-5554 exec-out screencap -p > qa-artifacts/agent-end.png
+          adb -s emulator-5554 exec-out run-as com.nexa.app cat files/native-selection-171.png > qa-artifacts/native-selection.png || true
+          adb -s emulator-5554 exec-out run-as com.nexa.app cat files/provider-turn-172.png > qa-artifacts/provider-turn.png || true
+          prepare_app
+          set +e
+          adb -s emulator-5554 shell am instrument -w -r -e checklist_split 1 com.nexa.app.test/com.nexa.app.BackupInstrumentation | tee qa-artifacts/result.txt
+          split_result=${PIPESTATUS[0]}
+          set -e
+          adb -s emulator-5554 exec-out screencap -p > qa-artifacts/final.png
+          adb -s emulator-5554 exec-out run-as com.nexa.app cat files/split-drag.png > qa-artifacts/split-drag.png || true
+          prepare_app
+          set +e
+          adb -s emulator-5554 shell am instrument -w -r -e auto_update 1 com.nexa.app.test/com.nexa.app.BackupInstrumentation | tee qa-artifacts/auto-update.txt
+          auto_result=${PIPESTATUS[0]}
+          set -e
+          adb -s emulator-5554 exec-out run-as com.nexa.app cat files/auto-update-171.png > qa-artifacts/auto-update.png || true
+          test "$auto_result" = 0
+          grep -q 'PASS: Android cold entry' qa-artifacts/auto-update.txt
+          ! grep -q 'FAIL:' qa-artifacts/auto-update.txt
+          test "$agent_result" = 0
+          test "$split_result" = 0
+          grep -q 'PASS: Android real WebView Agent session isolation' qa-artifacts/agent.txt
+          grep -q 'PASS: Android real WebView physical touch' qa-artifacts/result.txt
+          ! grep -q 'FAIL:' qa-artifacts/agent.txt
+          ! grep -q 'FAIL:' qa-artifacts/result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nexa-172-native-evidence
+          path: qa-artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nexa-172-candidate-apk
+          path: android/app/build/outputs/apk/**/*.apk

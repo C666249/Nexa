@@ -3475,7 +3475,7 @@ button.icon:active,
     <div class="ai-chat__header">
       <span class="ai-chat__title">🤖 AI 助手</span>
       <div style="display:flex;align-items:center;gap:8px">
-        <button class="ai-chat__provider" id="aiProviderBtn" title="切换模型">Agnes</button>
+        <button class="ai-chat__provider" id="aiProviderBtn" title="切换模型" data-provider="agnes"><span class="nexa-provider-current">Agnes</span><span class="nexa-provider-window" aria-hidden="true"><span class="nexa-provider-cube"></span></span></button>
         <button class="ai-chat__close" id="aiChatClose">✕</button>
       </div>
     </div>
@@ -9077,9 +9077,15 @@ function getAiProvider() {
   return localStorage.getItem('todo_ai_provider') || 'agnes';
 }
 
+function paintAiProvider(id) {
+  var button = document.getElementById('aiProviderBtn');
+  button.dataset.provider = id;
+  button.querySelector('.nexa-provider-current').textContent = AI_PROVIDERS[id].label;
+}
+
 function setAiProvider(id) {
   localStorage.setItem('todo_ai_provider', id);
-  document.getElementById('aiProviderBtn').textContent = AI_PROVIDERS[id].label;
+  paintAiProvider(id);
 }
 
 function getDeepseekKey() {
@@ -9115,7 +9121,7 @@ function switchAiProvider() {
 }
 
 // Init provider button label
-document.getElementById('aiProviderBtn').textContent = AI_PROVIDERS[getAiProvider()].label;
+paintAiProvider(getAiProvider());
 document.getElementById('aiProviderBtn').addEventListener('click', switchAiProvider);
 
 // ===== Reminder natural-language parser (Route A + LLM shared) =====
