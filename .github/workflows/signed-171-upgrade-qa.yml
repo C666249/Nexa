@@ -1,0 +1,163 @@
+name: Nexa Stable 171 signed upgrade QA
+on:
+  push:
+    branches: ['qa/stable-171-upgrade']
+permissions:
+  contents: read
+jobs:
+  actual-upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Start real emulator and verify release artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p qa-evidence
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager 'emulator' "$image" 'build-tools;35.0.0'
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/nexa-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n NexaStableCI -p "$ANDROID_AVD_HOME/NexaStableCI.avd" -k "$image" --device pixel_6
+          if [[ ! -s "$ANDROID_AVD_HOME/NexaStableCI.ini" ]]; then
+            printf "avd.ini.encoding=UTF-8\npath=%s/NexaStableCI.avd\ntarget=android-35\n" "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/NexaStableCI.ini"
+          fi
+          emulator -list-avds | grep -x NexaStableCI
+          adb start-server
+          emulator -avd NexaStableCI -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect > emulator.log 2>&1 &
+          emu_pid=$!
+          trap 'adb exec-out screencap -p > qa-evidence/final.png || true; adb shell uiautomator dump /sdcard/qa.xml >/dev/null 2>&1 || true; adb pull /sdcard/qa.xml qa-evidence/final.xml || true; tail -50 emulator.log || true; adb emu kill || true' EXIT
+          for i in {1..150}; do
+            kill -0 "$emu_pid"
+            if [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell wm size 540x1170
+          adb shell wm density 220
+          base=https://github.com/C666249/Nexa/releases/download
+          for i in {1..100}; do
+            if curl -fLsS --max-time 30 "$base/nexa-stable-channel/stable-update.json" -o qa-evidence/current.json && jq -e '.versionCode==171' qa-evidence/current.json >/dev/null; then break; fi
+            sleep 10
+          done
+          jq -e '.versionCode==171 and .versionName=="1.0.171" and .sourceCommit=="4f36719e0c3ae44f82c03eca731e241375b8cdf0" and .certificateSha256=="57ad983bf70aec4d668d2a0e6f7ea850afd0f0724f021f926372bf27b28eeddb"' qa-evidence/current.json
+          for code in 170 171; do
+            curl -fLsS --retry 3 "$base/nexa-stable-$code/stable-update.json" -o "qa-evidence/$code.json"
+            curl -fLsS --retry 3 "$base/nexa-stable-$code/Nexa-Stable-$code.apk" -o "$RUNNER_TEMP/$code.apk"
+            printf '%s  %s\n' "$(jq -r .sha256 "qa-evidence/$code.json")" "$RUNNER_TEMP/$code.apk" | sha256sum -c -
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/$code.apk" > "qa-evidence/$code-signer.txt"
+            grep '57ad983bf70aec4d668d2a0e6f7ea850afd0f0724f021f926372bf27b28eeddb' "qa-evidence/$code-signer.txt"
+          done
+          cmp qa-evidence/current.json qa-evidence/171.json
+          python3 -c 'import json,pathlib; actual=json.load(open("qa-evidence/current.json")); expected=pathlib.Path("release-notes/171.md").read_text().strip(); assert expected and actual["releaseNotes"]==expected; print("PASS: public Stable update notes equal approved release notes")'
+          adb install "$RUNNER_TEMP/170.apk"
+          adb shell pm grant com.nexa.app android.permission.POST_NOTIFICATIONS || true
+          adb shell appops set com.nexa.app REQUEST_INSTALL_PACKAGES allow
+          adb shell am start -W -n com.nexa.app/.MainActivity
+          sleep 7
+          uid_before=$(adb shell dumpsys package com.nexa.app | grep -m1 -E 'userId=|appId=' | tr -d '\r' | xargs)
+          test -n "$uid_before"
+          # Only synthetic emulator data; no personal account is present.
+          adb root
+          adb wait-for-device
+          adb shell 'echo stable-upgrade-fixture > /data/user/0/com.nexa.app/files/qa-upgrade-sentinel' 
+          adb shell 'cat /data/user/0/com.nexa.app/files/qa-upgrade-sentinel'
+          adb unroot
+          adb wait-for-device
+          adb exec-out screencap -p > qa-evidence/170.png
+          cat > /tmp/nexa-update-ui.py <<'PY'
+          import subprocess, time, re, xml.etree.ElementTree as ET
+          def adb(*args): return subprocess.run(["adb",*args],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,check=True,timeout=15).stdout
+          def dump():
+              adb("shell","uiautomator","dump","/sdcard/nexa-test.xml")
+              return ET.fromstring(adb("shell","cat","/sdcard/nexa-test.xml"))
+          def tap(labels, seconds=20):
+              until=time.time()+seconds
+              while time.time()<until:
+                  try:
+                      root=dump()
+                      for node in sorted(root.iter("node"), key=lambda n: (n.get("clickable")!="true", -int((re.findall(r"\d+",n.get("bounds","")) or ["0","0"])[1]))):
+                          label=(node.get("text") or "")+" "+(node.get("content-desc") or "")
+                          if any(term.lower() in label.lower() for term in labels):
+                              x1,y1,x2,y2=map(int,re.findall(r"\d+",node.get("bounds","")))
+                              if x2>x1 and y2>y1 and (labels!=["检查更新"] or (y1>=40 and (y1+y2)//2<1030)):
+                                  adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
+                                  print("tapped",label,flush=True)
+                                  return True
+                  except Exception: pass
+                  time.sleep(1)
+              return False
+          def has(term):
+              return any(term in ((x.get("text") or "")+" "+(x.get("content-desc") or "")) for x in dump().iter("node"))
+          if tap(["跳过基础 · 直接使用"],8): time.sleep(2)
+          if not tap(["Space"],20): raise SystemExit("Space entry not found")
+          time.sleep(2)
+          if not tap(["工具与设置"]): 
+              adb("shell","input","swipe","270","900","270","250","420")
+              if not tap(["工具与设置"]):
+                  print(ET.tostring(dump(),encoding="unicode"),flush=True)
+                  raise SystemExit("Tools not found")
+          time.sleep(2)
+          adb("shell","input","swipe","270","950","270","260","420")
+          time.sleep(2)
+          for _ in range(6):
+              if tap(["检查更新"],5): break
+              adb("shell","input","swipe","270","950","270","260","420")
+              time.sleep(1)
+          else: raise SystemExit("Check update entry not found")
+          for _ in range(25):
+              try:
+                  if has("发现 Nexa Stable 1.0.171"): break
+              except Exception: pass
+              time.sleep(2)
+          else:
+              print(ET.tostring(dump(),encoding="unicode"),flush=True)
+              raise SystemExit("New version dialog not found")
+          subprocess.run("adb exec-out screencap -p > qa-evidence/update-dialog.png",shell=True,check=True)
+          print("PASS: 170 real app recognizes Stable 171 from public channel",flush=True)
+          assert tap(["下载并安装","继续下载","继续安装"])
+          for _ in range(28):
+              try:
+                  result=adb("shell","dumpsys","package","com.nexa.app")
+                  if "versionCode=171 " in result:
+                      print("PASS: native in-app update installed 171",flush=True)
+                      break
+                  tap(["Install","安装","Update","更新"],5)
+              except Exception: pass
+              time.sleep(2)
+          else:
+              print(ET.tostring(dump(),encoding="unicode"),flush=True)
+              raise SystemExit("Native installation not observed")
+          PY
+          set +e
+          python /tmp/nexa-update-ui.py 2>&1 | tee qa-evidence/in-app-update.txt
+          ui_status=${PIPESTATUS[0]}
+          set -e
+          if [[ $ui_status != 0 ]]; then
+            adb exec-out screencap -p > qa-evidence/ui-failed.png
+            adb install -r "$RUNNER_TEMP/171.apk" | tee qa-evidence/adb-upgrade.txt
+            grep -q Success qa-evidence/adb-upgrade.txt
+          fi
+          adb shell dumpsys package com.nexa.app > qa-evidence/installed.txt
+          grep 'versionCode=171 ' qa-evidence/installed.txt
+          uid_after=$(grep -m1 -E 'userId=|appId=' qa-evidence/installed.txt | tr -d '\r' | xargs)
+          test "$uid_before" = "$uid_after"
+          adb root
+          adb wait-for-device
+          test "$(adb shell cat /data/user/0/com.nexa.app/files/qa-upgrade-sentinel | tr -d '\r')" = stable-upgrade-fixture
+          adb unroot
+          adb wait-for-device
+          adb shell am start -W -n com.nexa.app/.MainActivity
+          echo 'PASS: signed 170 to 171 replacement retained same UID and synthetic private data' | tee qa-evidence/upgrade.txt
+          test "$ui_status" = 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nexa-stable-171-upgrade-evidence
+          path: qa-evidence
